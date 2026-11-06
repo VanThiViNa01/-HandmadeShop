@@ -139,11 +139,11 @@ function createImageGenerationGate({ env = process.env, now = Date.now, quotaSto
         if (!quotaStatus.allowed) {
             res.set('Retry-After', String(Math.max(1, quotaStatus.retryAfterSeconds)));
             const message = quotaStatus.code === 'AI_GENERATION_LIMIT'
-                ? 'Bạn đã tạo mẫu AI thành công trong 24 giờ gần đây. Vui lòng thử lại sau.'
+                ? 'Bạn đã dùng đủ 3 lượt tạo mẫu AI trong 24 giờ gần đây. Vui lòng thử lại khi có lượt mới.'
                 : quotaStatus.code === 'AI_GENERATION_BUSY'
                     ? 'Lượt tạo trước vẫn đang được xử lý. Vui lòng đợi trước khi thử lại.'
                 : 'Lượt trước chưa tạo được ảnh. Vui lòng đợi 5 phút rồi thử lại để tránh tiêu hao hạn mức dịch vụ AI.';
-            return res.status(429).json({ success: false, code: quotaStatus.code, message });
+            return res.status(429).json({ success: false, code: quotaStatus.code, message, quota: quotaSummary(quotaStatus) });
         }
         if (siteBusy || active.has(userId)) {
             res.set('Retry-After', '30');
@@ -153,7 +153,7 @@ function createImageGenerationGate({ env = process.env, now = Date.now, quotaSto
             const reservation = quota.reserve(userId, timestamp);
             if (!reservation.allowed) {
                 res.set('Retry-After', String(Math.max(1, reservation.retryAfterSeconds)));
-                return res.status(429).json({ success: false, code: reservation.code, message: 'Lượt tạo vừa thay đổi trạng thái. Vui lòng thử lại sau.' });
+                return res.status(429).json({ success: false, code: reservation.code, message: 'Lượt tạo vừa thay đổi trạng thái. Vui lòng thử lại sau.', quota: quotaSummary(reservation) });
             }
         } catch (error) {
             console.error('Handmade AI quota reservation error:', error.message);
@@ -179,7 +179,44 @@ function createImageGenerationGate({ env = process.env, now = Date.now, quotaSto
     };
 }
 
-function createHandmadeAiPreviewController({ imageService = createHandmadeCloudflareImageService(), store = previewStore } = {}) {
+function quotaSummary(status = {}) {
+    return {
+        used: Number.isInteger(status.successCount) ? status.successCount : 0,
+        remaining: Number.isInteger(status.remaining) ? status.remaining : 3,
+        max: Number.isInteger(status.max) ? status.max : 3,
+        windowHours: 24,
+        ...(Number.isFinite(status.retryAfterSeconds) ? { retryAfterSeconds: status.retryAfterSeconds } : {}),
+    };
+}
+
+function createHandmadeAiQuotaStatusController({ quotaStore = createHandmadeAiGenerationQuota() } = {}) {
+    return function getHandmadeAiQuotaStatus(req, res) {
+        res.set('Cache-Control', 'no-store');
+        if (!req.user || req.user.role !== 'customer') {
+            return res.status(req.user ? 403 : 401).json({ success: false, code: req.user ? 'CUSTOMER_ONLY' : 'AUTH_REQUIRED', message: 'Tính năng này chỉ dành cho khách hàng đã đăng nhập.' });
+        }
+        try {
+            const status = quotaStore.status(String(req.user.id), Date.now());
+            return res.status(200).json({ success: true, data: quotaSummary(status) });
+        } catch {
+            return res.status(503).json({ success: false, code: 'AI_QUOTA_STATE_UNAVAILABLE', message: 'Chưa thể đọc số lượt tạo AI lúc này.' });
+        }
+    };
+}
+
+function buildReferencePromptDescription({ description, productType, color = '', size = '' } = {}) {
+    const details = [
+        `Product type: ${String(productType || '').trim()}`,
+        String(color || '').trim() ? `Requested color: ${String(color).trim().slice(0, 120)}` : '',
+        String(size || '').trim() ? `Requested size: ${String(size).trim().slice(0, 120)}` : '',
+    ].filter(Boolean).join('. ');
+    const suffix = details ? `. ${details}` : '';
+    const descriptionBudget = Math.max(1, 700 - suffix.length);
+    const shortDescription = String(description || '').normalize('NFC').trim().slice(0, descriptionBudget).trimEnd();
+    return `${shortDescription}${suffix}`.slice(0, 700);
+}
+
+function createHandmadeAiPreviewController({ imageService = createHandmadeCloudflareImageService(), referenceImageService, store = previewStore, env = process.env } = {}) {
     return async function createHandmadeAiPreview(req, res) {
         res.set('Cache-Control', 'no-store');
         try {
@@ -191,8 +228,31 @@ function createHandmadeAiPreviewController({ imageService = createHandmadeCloudf
             if (!description) return res.status(400).json({ success: false, code: 'AI_PROMPT_REQUIRED', message: 'Nhập mô tả ý tưởng trước khi tạo mẫu.' });
             if (description.length > 2000) return res.status(400).json({ success: false, code: 'AI_PROMPT_TOO_LONG', message: 'Mô tả ý tưởng tối đa 2.000 ký tự.' });
             if (!PRODUCT_TYPES.has(productType)) return res.status(400).json({ success: false, code: 'AI_PRODUCT_TYPE_INVALID', message: 'Vui lòng chọn đúng loại sản phẩm handmade.' });
-            const prompt = buildHandmadeImagePrompt({ description, productType, color: req.body?.color, size: req.body?.size });
-            const result = await imageService.generate({ prompt, count: 3, requestId: req.aiGenerationRequestId });
+            let result;
+            if (req.file) {
+                const { validateReferenceImage } = require('../services/handmadeCloudflareKleinTestService');
+                validateReferenceImage(req.file);
+                const referenceDescription = buildReferencePromptDescription({
+                    description,
+                    productType,
+                    color: req.body?.color,
+                    size: req.body?.size,
+                });
+                const service = referenceImageService || require('../services/handmadeCloudflareKleinTestService')
+                    .createHandmadeCloudflareKleinImageService({ env });
+                const generated = await service.generate({
+                    description: referenceDescription,
+                    referenceImage: req.file,
+                    requestId: req.aiGenerationRequestId,
+                });
+                result = {
+                    ...generated,
+                    items: generated.outputs,
+                };
+            } else {
+                const prompt = buildHandmadeImagePrompt({ description, productType, color: req.body?.color, size: req.body?.size });
+                result = await imageService.generate({ prompt, count: 3, requestId: req.aiGenerationRequestId });
+            }
             if (!Array.isArray(result?.items) || result.items.length < 1 || result.items.length > 3) {
                 throw Object.assign(new Error('Dịch vụ tạo ảnh không trả về ảnh hợp lệ. Lượt này chưa được tính là tạo thành công.'), { code: 'AI_INVALID_RESPONSE', status: 502 });
             }
@@ -252,6 +312,8 @@ module.exports = {
     PRODUCT_TYPES,
     translateHandmadeText,
     buildHandmadeImagePrompt,
+    buildReferencePromptDescription,
     createImageGenerationGate,
+    createHandmadeAiQuotaStatusController,
     createHandmadeAiPreviewController,
 };

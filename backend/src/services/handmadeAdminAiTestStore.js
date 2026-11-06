@@ -213,7 +213,10 @@ function createHandmadeAdminAiTestStore({ root = storeRoot, savedRoot = savedSto
         const candidate = path.join(rootPath, option.fileName);
         const realFile = await fs.realpath(candidate).catch(() => null);
         if (!realRoot || !realFile || !realFile.startsWith(`${realRoot}${path.sep}`)) return null;
-        return { filePath: realFile, ext: path.extname(option.fileName).toLowerCase(), imageId: option.imageId };
+        const ext = path.extname(option.fileName).toLowerCase();
+        const buffer = await fs.readFile(realFile).catch(() => null);
+        if (!buffer || !validateImageContent(buffer, EXTENSION_MIME[ext], option.fileName)) return null;
+        return { buffer, ext, imageId: option.imageId };
     }
 
     async function getOwnedPreview(adminId, testId, timestamp = now()) {
@@ -264,7 +267,7 @@ function createHandmadeAdminAiTestStore({ root = storeRoot, savedRoot = savedSto
                 for (const option of sourceMetadata.options) {
                     const source = await getOwnedImage(ownerId, testId, option.index, timestamp);
                     if (!source) throw new Error('Source preview unavailable');
-                    const buffer = await fs.readFile(source.filePath);
+                    const buffer = source.buffer;
                     const ext = source.ext;
                     if (!validateImageContent(buffer, EXTENSION_MIME[ext], `saved${ext}`)) throw new Error('Source preview is not a valid image');
                     const fileName = savedImageName(savedId, option.index, ext);
@@ -321,7 +324,7 @@ function createHandmadeAdminAiTestStore({ root = storeRoot, savedRoot = savedSto
         const buffer = await fs.readFile(realFile).catch(() => null);
         if (!buffer || crypto.createHash('sha256').update(buffer).digest('hex') !== option.sha256
             || !validateImageContent(buffer, EXTENSION_MIME[path.extname(option.fileName).toLowerCase()], option.fileName)) return null;
-        return { filePath: realFile, ext: path.extname(option.fileName).toLowerCase(), imageId: option.imageId };
+        return { buffer, ext: path.extname(option.fileName).toLowerCase(), imageId: option.imageId };
     }
 
     async function restoreLegacyPreview(run, timestamp = now()) {

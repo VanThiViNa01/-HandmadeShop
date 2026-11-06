@@ -30,7 +30,7 @@ test('preview index survives store recreation and remains private to its owning 
     for (const option of restored.options) {
         const image = await restartedStore.getOwnedImage(ownerId, saved.id, option.index);
         assert.ok(image);
-        assert.equal((await fs.readFile(image.filePath)).equals(jpegFixture()), true);
+        assert.equal(image.buffer.equals(jpegFixture()), true);
     }
     assert.equal(await restartedStore.getOwnedPreview('different-admin', saved.id), null);
     assert.equal(await restartedStore.getOwnedImage('different-admin', saved.id, 0), null);
@@ -77,7 +77,7 @@ test('legacy preview is restored only from a matching run and expires from the o
     assert.equal((await afterRestart.getOwnedPreview(run.adminId, testId)).options.length, 3);
     const afterHashes = await Promise.all([0, 1, 2].map(async (index) => {
         const image = await afterRestart.getOwnedImage(run.adminId, testId, index);
-        return crypto.createHash('sha256').update(await fs.readFile(image.filePath)).digest('hex');
+        return crypto.createHash('sha256').update(image.buffer).digest('hex');
     }));
     assert.deepEqual(afterHashes, hashes);
 

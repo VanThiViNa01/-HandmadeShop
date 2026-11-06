@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('node:zlib');
-const { createHandmadeCloudflareKleinTestService, MODEL, MAX_OUTPUT_BYTES, jpegDimensions, validateReferenceImage, buildVariantPrompts, ESTIMATED_USD_PER_IMAGE } = require('../src/services/handmadeCloudflareKleinTestService');
+const { createHandmadeCloudflareKleinImageService, createHandmadeCloudflareKleinTestService, MODEL, MAX_OUTPUT_BYTES, jpegDimensions, validateReferenceImage, buildVariantPrompts, ESTIMATED_USD_PER_IMAGE } = require('../src/services/handmadeCloudflareKleinTestService');
 
 function crc32(buffer) {
     let crc = 0xffffffff;
@@ -76,6 +76,24 @@ test('posts three sequential multipart requests with the reference image and dis
     assert.equal(new Set(calls.map((call) => call.form.get('prompt'))).size, 3);
     assert.ok(calls.every((call) => call.form.get('width') === '1024' && call.form.get('height') === '1024'));
     assert.ok(calls.every((call) => call.auth === `Bearer ${validEnv.CLOUDFLARE_API_TOKEN}`));
+});
+
+test('shared FLUX.2 reference service is independent of the admin test flag (mock only)', async () => {
+    let calls = 0;
+    const service = createHandmadeCloudflareKleinImageService({
+        env: { ...validEnv, HANDMADE_AI_ADMIN_TEST_ENABLED: 'false' },
+        timeoutMs: 1000,
+        fetchImpl: async (url, init) => {
+            calls += 1;
+            const form = await new Request(url, init).formData();
+            assert.ok(form.get('input_image_0') instanceof File);
+            assert.equal(form.get('input_image_0').size, reference.buffer.length);
+            return new Response(JSON.stringify({ result: { image: pngFixture().toString('base64') } }), { status: 200, headers: { 'content-type': 'application/json' } });
+        },
+    });
+    const result = await service.generate({ description: 'Túi len màu kem', referenceImage: reference });
+    assert.equal(result.outputs.length, 3);
+    assert.equal(calls, 3);
 });
 
 test('stops after a later mocked quota failure and returns already generated sample(s)', async () => {

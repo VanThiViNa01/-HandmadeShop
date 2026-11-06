@@ -50,7 +50,7 @@ function validateReferenceImage(file) {
         throw errorWith('AI_REFERENCE_INVALID', 400, 'Ảnh tham khảo không hợp lệ hoặc vượt quá 5MB.');
     }
     if (file.mimetype !== 'image/jpeg' || !validateImageContent(file.buffer, file.mimetype, 'reference.jpg')) {
-        throw errorWith('AI_REFERENCE_RESIZE_REQUIRED', 400, 'Ảnh cần được thu nhỏ ở trình duyệt trước khi gửi thử nghiệm.');
+        throw errorWith('AI_REFERENCE_RESIZE_REQUIRED', 400, 'Ảnh cần được thu nhỏ ở trình duyệt trước khi gửi tạo mẫu AI.');
     }
     const dimensions = jpegDimensions(file.buffer);
     if (!dimensions || dimensions.width < 1 || dimensions.height < 1 || dimensions.width >= 512 || dimensions.height >= 512) {
@@ -107,11 +107,8 @@ function providerError(response, payload) {
     return errorWith('AI_PROVIDER_FAILED', 502, 'Không thể tạo ảnh thử nghiệm lúc này.');
 }
 
-function createHandmadeCloudflareKleinTestService({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 90000 } = {}) {
+function createHandmadeCloudflareKleinImageService({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 90000 } = {}) {
     async function generate({ description, referenceImage, requestId = randomUUID() } = {}) {
-        if (String(env.HANDMADE_AI_ADMIN_TEST_ENABLED || '').toLowerCase() !== 'true') {
-            throw errorWith('AI_ADMIN_TEST_DISABLED', 404, 'Chế độ thử nghiệm AI đang tắt.');
-        }
         const accountId = String(env.CLOUDFLARE_ACCOUNT_ID || '').trim();
         const token = String(env.CLOUDFLARE_API_TOKEN || '').trim();
         if (!/^[a-f\d]{32}$/i.test(accountId) || !token) throw errorWith('AI_PROVIDER_NOT_CONFIGURED', 503, 'Cloudflare AI chưa được cấu hình trên máy chủ.');
@@ -170,9 +167,23 @@ function createHandmadeCloudflareKleinTestService({ env = process.env, fetchImpl
     return { generate };
 }
 
+function createHandmadeCloudflareKleinTestService(options = {}) {
+    const env = options.env || process.env;
+    const imageService = createHandmadeCloudflareKleinImageService(options);
+    return {
+        async generate(input) {
+            if (String(env.HANDMADE_AI_ADMIN_TEST_ENABLED || '').toLowerCase() !== 'true') {
+                throw errorWith('AI_ADMIN_TEST_DISABLED', 404, 'Chế độ thử nghiệm AI đang tắt.');
+            }
+            return imageService.generate(input);
+        },
+    };
+}
+
 module.exports = {
     MODEL, API_ORIGIN, OUTPUT_SIZE, MAX_REFERENCE_BYTES, MAX_OUTPUT_BYTES, OUTPUT_TILES,
     INPUT_TILE_USD, OUTPUT_TILE_USD, ESTIMATED_USD_PER_IMAGE, ESTIMATED_VND_PER_USD,
     VARIATIONS, jpegDimensions, validateReferenceImage, buildVariantPrompts,
+    createHandmadeCloudflareKleinImageService,
     createHandmadeCloudflareKleinTestService,
 };

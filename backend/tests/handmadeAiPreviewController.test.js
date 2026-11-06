@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createImageGenerationGate, createHandmadeAiPreviewController, translateHandmadeText, buildHandmadeImagePrompt } = require('../src/controllers/handmadeAiPreviewController');
+const { createImageGenerationGate, createHandmadeAiPreviewController, createHandmadeAiQuotaStatusController, translateHandmadeText, buildHandmadeImagePrompt } = require('../src/controllers/handmadeAiPreviewController');
 const { FAILURE_COOLDOWN_MS } = require('../src/services/handmadeAiGenerationQuota');
 
 function response() {
@@ -13,10 +13,12 @@ function quotaFixture() {
         status(userId, now) {
             const entry = state.get(String(userId)) || {};
             const active = [...state.values()].find((candidate) => candidate.inFlight);
-            if (active) return { allowed: false, code: 'AI_GENERATION_BUSY', retryAfterSeconds: 1 };
-            if (entry.successAt && now - entry.successAt < 24 * 60 * 60 * 1000) return { allowed: false, code: 'AI_GENERATION_LIMIT', retryAfterSeconds: 3600 };
-            if (entry.cooldownUntil > now) return { allowed: false, code: 'AI_GENERATION_COOLDOWN', retryAfterSeconds: Math.ceil((entry.cooldownUntil - now) / 1000) };
-            return { allowed: true };
+            const successes = (entry.successTimestamps || []).filter(successAt => now < successAt + 24 * 60 * 60 * 1000);
+            const remaining = Math.max(0, 3 - successes.length);
+            if (successes.length >= 3) return { allowed: false, code: 'AI_GENERATION_LIMIT', successCount: 3, remaining: 0, max: 3, retryAfterSeconds: Math.ceil((Math.min(...successes.map(successAt => successAt + 24 * 60 * 60 * 1000)) - now) / 1000) };
+            if (active) return { allowed: false, code: 'AI_GENERATION_BUSY', successCount: successes.length, remaining, max: 3, retryAfterSeconds: 1 };
+            if (entry.cooldownUntil > now) return { allowed: false, code: 'AI_GENERATION_COOLDOWN', successCount: successes.length, remaining, max: 3, retryAfterSeconds: Math.ceil((entry.cooldownUntil - now) / 1000) };
+            return { allowed: true, successCount: successes.length, remaining, max: 3 };
         },
         reserve(userId, now) {
             const current = this.status(userId, now);
@@ -25,14 +27,32 @@ function quotaFixture() {
             return { allowed: true };
         },
         finish(userId, succeeded, now) {
-            state.set(String(userId), { ...state.get(String(userId)), inFlight: false, ...(succeeded ? { successAt: now, cooldownUntil: 0 } : { cooldownUntil: now + FAILURE_COOLDOWN_MS }) });
+            const existing = state.get(String(userId)) || {};
+            state.set(String(userId), { ...existing, inFlight: false, ...(succeeded ? { successTimestamps: [...(existing.successTimestamps || []), now], cooldownUntil: 0 } : { cooldownUntil: now + FAILURE_COOLDOWN_MS }) });
         },
     }) };
 }
 
 const enabledEnv = { HANDMADE_AI_ENABLED: 'true', HANDMADE_AI_PROVIDER: 'cloudflare-workers-ai', HANDMADE_AI_QUOTA_APPROVED: 'true', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', CLOUDFLARE_API_TOKEN: 'cf_test_only' };
 
-test('tracks in-flight work separately and persists a successful 24-hour limit across gate instances', (t) => {
+test('customer quota status reports only that account quota and does not invoke AI', () => {
+    const handler = createHandmadeAiQuotaStatusController({ quotaStore: { status(userId) { assert.equal(userId, '14'); return { allowed: true, successCount: 2, remaining: 1, max: 3 }; } } });
+    const res = response();
+    handler({ user: { id: 14, role: 'customer' } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.headers['Cache-Control'], 'no-store');
+    assert.deepEqual(res.body.data, { used: 2, remaining: 1, max: 3, windowHours: 24 });
+});
+
+test('customer quota status rejects non-customer users', () => {
+    const handler = createHandmadeAiQuotaStatusController({ quotaStore: { status() { throw new Error('must not read'); } } });
+    const res = response();
+    handler({ user: { id: 1, role: 'admin' } }, res);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, 'CUSTOMER_ONLY');
+});
+
+test('tracks in-flight work separately and blocks only after three successful turns across gate instances', (t) => {
     let now = 1000;
     const fixture = quotaFixture(() => now);
     const gate = createImageGenerationGate({ env: enabledEnv, now: () => now, quotaStore: fixture.create() });
@@ -51,9 +71,18 @@ test('tracks in-flight work separately and persists a successful 24-hour limit a
     req.finishAiGeneration(true);
 
     const afterReload = createImageGenerationGate({ env: enabledEnv, now: () => now, quotaStore: fixture.create() });
+    for (let turn = 1; turn < 3; turn += 1) {
+        const nextReq = { ...req };
+        const nextResponse = response();
+        let passed = false;
+        afterReload(nextReq, nextResponse, () => { passed = true; });
+        assert.equal(passed, true);
+        nextReq.finishAiGeneration(true);
+    }
     const blocked = response();
     afterReload(req, blocked, () => {});
     assert.equal(blocked.body.code, 'AI_GENERATION_LIMIT');
+    assert.equal(blocked.body.quota.remaining, 0);
     now += 24 * 60 * 60 * 1000 + 1;
     const allowed = response(); let retried = false;
     afterReload(req, allowed, () => { retried = true; });

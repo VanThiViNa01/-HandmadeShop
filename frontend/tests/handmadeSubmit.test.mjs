@@ -30,15 +30,15 @@ test('original form blocks oversized image selection and double submit without c
  globalThis.sessionStorage={getItem:()=>null,setItem(){},removeItem(){}}
  globalThis.__createFormHooks={useState(initial){const i=cursor++;if(!(i in states))states[i]=initial;return [states[i],v=>{states[i]=v}]},useRef(initial){const i=refCursor++;return refs[i]||=( {current:initial} )},useMemo:fn=>fn(),useEffect:()=>{}}
  globalThis.__createFormSubmit=async args=>{calls++;assert.equal(args.images.length,1);assert.equal(args.form.color,'Tím');return new Promise(r=>{resolve=r})}
- globalThis.__ideaService={mergeIdeaSuggestions:(_current,suggestions)=>suggestions,requestHandmadeIdeaAnalysis:async()=>({})}
+ globalThis.__createFormResize=async file=>file
  globalThis.__createFormNavigate=value=>{navigated=value}
  let code=await fs.readFile(new URL('../src/pages/CustomRequest.jsx',import.meta.url),'utf8')
  code=code.replace("import './CustomRequestSimple.css'", '').replace("import { useEffect, useMemo, useRef, useState } from 'react'",'const {useEffect,useMemo,useRef,useState}=globalThis.__createFormHooks')
   .replace("import { Link, useNavigate } from 'react-router-dom'","const Link=props=>React.createElement('a',props);const useNavigate=()=>globalThis.__createFormNavigate")
   .replace("import api from '../services/api'",'const api={}')
   .replace("import { submitHandmade } from '../services/handmadeSubmit'",'const submitHandmade=globalThis.__createFormSubmit')
-  .replace("import { mergeIdeaSuggestions, requestHandmadeIdeaAnalysis } from '../services/handmadeIdeaSuggestions'",'const {mergeIdeaSuggestions,requestHandmadeIdeaAnalysis}=globalThis.__ideaService')
-   .replace("import { getImageSrc } from '../utils/imageUrl'",'const getImageSrc=value=>value')
+  .replace("import { resizeAiTestReference } from '../utils/resizeAiTestReference'",'const resizeAiTestReference=globalThis.__createFormResize')
+  .replace("import { getImageSrc } from '../utils/imageUrl'",'const getImageSrc=value=>value')
   .replaceAll('import.meta.env.VITE_HANDMADE_COMBINED_ENABLED',"'false'").replaceAll('import.meta.env.VITE_HANDMADE_TEST_CREATE_V2',"'true'")
  const output=await transformWithOxc(code,'CustomRequest.jsx',{jsx:{runtime:'classic'}})
  const Component=(await import('data:text/javascript;base64,'+Buffer.from('import React from '+JSON.stringify(pathToFileURL(require.resolve('react')).href)+';\n'+output.code).toString('base64'))).default
@@ -46,13 +46,12 @@ test('original form blocks oversized image selection and double submit without c
  const find=(node,predicate)=>{if(!node||typeof node!=='object')return null;if(predicate(node))return node;for(const child of React.Children.toArray(node.props?.children)){const found=find(child,predicate);if(found)return found}return null}
  try{
   let node=render(),file=new File(['image'],'ref.png',{type:'image/png'})
-  assert.equal(find(node,n=>n.type==='button'&&['Tạo 1 ảnh (test)','Đặt lại giới hạn nội bộ'].includes(n.props.children)),null)
   find(node,n=>n.type==='input'&&n.props.name==='images').props.onChange({target:{files:Array(6).fill(file)}})
-  node=render();await find(node,n=>n.type==='form').props.onSubmit({preventDefault(){}});assert.equal(calls,0);assert.match(states[4],/5 ảnh/)
+   node=render();await find(node,n=>n.type==='form').props.onSubmit({preventDefault(){}});assert.equal(calls,0);assert.match(states[9],/5 ảnh/)
   find(node,n=>n.type==='input'&&n.props.name==='images').props.onChange({target:{files:[file]}})
   states[0]={...form};node=render();const submit=find(node,n=>n.type==='form').props.onSubmit
   const first=submit({preventDefault(){}});await submit({preventDefault(){}});assert.equal(calls,1)
   assert.equal(find(render(),n=>n.type==='button'&&n.props.type==='submit').props.disabled,true)
   resolve({id:'52',request_code:'TEST'});await first;assert.equal(navigated,'/custom-requests/52')
- }finally{if(oldStorage===undefined)delete globalThis.localStorage;else globalThis.localStorage=oldStorage;if(oldSession===undefined)delete globalThis.sessionStorage;else globalThis.sessionStorage=oldSession;delete globalThis.__createFormHooks;delete globalThis.__createFormSubmit;delete globalThis.__createFormNavigate;delete globalThis.__ideaService}
+ }finally{if(oldStorage===undefined)delete globalThis.localStorage;else globalThis.localStorage=oldStorage;if(oldSession===undefined)delete globalThis.sessionStorage;else globalThis.sessionStorage=oldSession;delete globalThis.__createFormHooks;delete globalThis.__createFormSubmit;delete globalThis.__createFormResize;delete globalThis.__createFormNavigate}
 });

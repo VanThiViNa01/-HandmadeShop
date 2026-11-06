@@ -78,6 +78,11 @@ const uploadAiReferenceImages = multer({
     fileFilter: imageFileFilter,
     limits: { fileSize: 5 * 1024 * 1024, files: 5 }
 });
+const uploadOptionalAiReference = multer({
+    storage: multer.memoryStorage(),
+    fileFilter: imageFileFilter,
+    limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 4, fieldSize: 16 * 1024, parts: 5 }
+});
 
 const handleUploadError = (res, error, fileSizeMessage, fallbackMessage) => {
     if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
@@ -126,6 +131,18 @@ const handleAiReferenceImagesUpload = (req, res, next) => {
         const files = req.files || [];
         if (files.some(file => !validateImageContent(file.buffer, file.mimetype, file.originalname))) {
             return res.status(400).json({ success: false, code: 'AI_REFERENCE_INVALID', message: "Ảnh tham khảo không hợp lệ" });
+        }
+        return next();
+    });
+};
+
+// Customer preview accepts an optional single reference in memory only; original
+// customer attachments still use the existing disk-backed request upload route.
+const handleOptionalAiReferenceUpload = (req, res, next) => {
+    uploadOptionalAiReference.single("reference")(req, res, (error) => {
+        if (error) return handleUploadError(res, error, "Ảnh tham khảo tối đa 5MB", "Ảnh tham khảo không hợp lệ");
+        if (req.file && !validateImageContent(req.file.buffer, req.file.mimetype, req.file.originalname)) {
+            return res.status(400).json({ success: false, code: 'AI_REFERENCE_INVALID', message: 'Ảnh tham khảo không hợp lệ.' });
         }
         return next();
     });
@@ -210,6 +227,7 @@ module.exports = {
     handleCombinedDesignSamplesUpload,
     handleCombinedRequestImagesUpload,
     handleAiReferenceImagesUpload,
+    handleOptionalAiReferenceUpload,
     handleAdminAiTestReferenceUpload,
     handleProductImageUpload,
     handleCategoryImageUpload

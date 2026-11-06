@@ -3,6 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_SUCCESSFUL_GENERATIONS = 3;
 const FAILURE_COOLDOWN_MS = 5 * 60 * 1000;
 // A 3-image batch is serial, with 90 seconds allowed per image plus startup/upload slack.
 const RESERVATION_MS = 15 * 60 * 1000;
@@ -43,18 +44,32 @@ function createHandmadeAiGenerationQuota({
     }
 
     function prune(current, timestamp) {
+        let changed = false;
         for (const [userId, record] of Object.entries(current.users)) {
-            const expiredSuccess = !record.successAt || timestamp >= record.successAt + DAY_MS;
+            // Migrate the old single-success field in memory so existing quota state
+            // remains valid and its still-active success continues to count.
+            const storedSuccesses = Array.isArray(record.successTimestamps)
+                ? record.successTimestamps
+                : (Number.isFinite(record.successAt) ? [record.successAt] : []);
+            const activeSuccesses = storedSuccesses.filter((successAt) => Number.isFinite(successAt) && timestamp < successAt + DAY_MS);
+            if (!Array.isArray(record.successTimestamps) || record.successAt !== undefined || activeSuccesses.length !== storedSuccesses.length) changed = true;
+            if (activeSuccesses.length) record.successTimestamps = activeSuccesses;
+            else delete record.successTimestamps;
+            delete record.successAt;
+            const expiredSuccess = activeSuccesses.length === 0;
             const expiredCooldown = !record.retryAfterAt || timestamp >= record.retryAfterAt;
             const expiredReservation = !record.inFlightUntil || timestamp >= record.inFlightUntil;
-            if (expiredSuccess && expiredCooldown && expiredReservation) delete current.users[userId];
+            if (expiredSuccess && expiredCooldown && expiredReservation) {
+                delete current.users[userId];
+                changed = true;
+            }
         }
+        return changed;
     }
 
     function status(userId, timestamp = now()) {
         const current = readState();
-        prune(current, timestamp);
-        let changed = false;
+        let changed = prune(current, timestamp);
         for (const record of Object.values(current.users)) {
             if (record.inFlightUntil && timestamp >= record.inFlightUntil) {
                 const leaseEnd = record.inFlightUntil;
@@ -64,25 +79,35 @@ function createHandmadeAiGenerationQuota({
             }
         }
         const record = current.users[String(userId)];
-        if (record?.successAt && timestamp < record.successAt + DAY_MS) {
+        const successes = record?.successTimestamps || [];
+        const remaining = Math.max(0, MAX_SUCCESSFUL_GENERATIONS - successes.length);
+        if (successes.length >= MAX_SUCCESSFUL_GENERATIONS) {
             if (changed) persist();
-            return { allowed: false, code: 'AI_GENERATION_LIMIT', retryAfterSeconds: Math.ceil((record.successAt + DAY_MS - timestamp) / 1000) };
+            const nextAvailableAt = Math.min(...successes.map((successAt) => successAt + DAY_MS));
+            return {
+                allowed: false,
+                code: 'AI_GENERATION_LIMIT',
+                successCount: successes.length,
+                remaining: 0,
+                max: MAX_SUCCESSFUL_GENERATIONS,
+                retryAfterSeconds: Math.ceil((nextAvailableAt - timestamp) / 1000),
+            };
         }
         const pending = Object.values(current.users).find((item) => item.inFlightUntil && timestamp < item.inFlightUntil);
         if (pending) {
             if (changed) persist();
-            return { allowed: false, code: 'AI_GENERATION_BUSY', retryAfterSeconds: Math.ceil((pending.inFlightUntil - timestamp) / 1000) };
+            return { allowed: false, code: 'AI_GENERATION_BUSY', successCount: successes.length, remaining, max: MAX_SUCCESSFUL_GENERATIONS, retryAfterSeconds: Math.ceil((pending.inFlightUntil - timestamp) / 1000) };
         }
         if (!record) {
             if (changed) persist();
-            return { allowed: true };
+            return { allowed: true, successCount: 0, remaining: MAX_SUCCESSFUL_GENERATIONS, max: MAX_SUCCESSFUL_GENERATIONS };
         }
         if (record.retryAfterAt && timestamp < record.retryAfterAt) {
             if (changed) persist();
-            return { allowed: false, code: 'AI_GENERATION_COOLDOWN', retryAfterSeconds: Math.ceil((record.retryAfterAt - timestamp) / 1000) };
+            return { allowed: false, code: 'AI_GENERATION_COOLDOWN', successCount: successes.length, remaining, max: MAX_SUCCESSFUL_GENERATIONS, retryAfterSeconds: Math.ceil((record.retryAfterAt - timestamp) / 1000) };
         }
         if (changed) persist();
-        return { allowed: true };
+        return { allowed: true, successCount: successes.length, remaining, max: MAX_SUCCESSFUL_GENERATIONS };
     }
 
     function reserve(userId, timestamp = now()) {
@@ -90,6 +115,7 @@ function createHandmadeAiGenerationQuota({
         const existing = status(userId, timestamp);
         if (!existing.allowed) return existing;
         current.users[String(userId)] = {
+            ...(current.users[String(userId)] || {}),
             inFlightUntil: timestamp + reservationMs,
             // If this process exits before recording the outcome, the lease is followed by a cooldown.
             retryAfterAt: timestamp + reservationMs + cooldownMs,
@@ -100,12 +126,18 @@ function createHandmadeAiGenerationQuota({
 
     function finish(userId, succeeded, timestamp = now()) {
         const current = readState();
-        if (succeeded) current.users[String(userId)] = { successAt: timestamp };
-        else current.users[String(userId)] = { retryAfterAt: timestamp + cooldownMs };
+        const existing = current.users[String(userId)] || {};
+        const successTimestamps = Array.isArray(existing.successTimestamps)
+            ? existing.successTimestamps
+            : (Number.isFinite(existing.successAt) ? [existing.successAt] : []);
+        const activeSuccesses = successTimestamps.filter((successAt) => Number.isFinite(successAt) && timestamp < successAt + DAY_MS);
+        current.users[String(userId)] = succeeded
+            ? { successTimestamps: [...activeSuccesses, timestamp], inFlightUntil: 0, retryAfterAt: 0 }
+            : { ...existing, successTimestamps: activeSuccesses, inFlightUntil: 0, retryAfterAt: timestamp + cooldownMs };
         persist();
     }
 
     return { status, reserve, finish };
 }
 
-module.exports = { DAY_MS, FAILURE_COOLDOWN_MS, RESERVATION_MS, DEFAULT_STATE_FILE, createHandmadeAiGenerationQuota };
+module.exports = { DAY_MS, MAX_SUCCESSFUL_GENERATIONS, FAILURE_COOLDOWN_MS, RESERVATION_MS, DEFAULT_STATE_FILE, createHandmadeAiGenerationQuota };

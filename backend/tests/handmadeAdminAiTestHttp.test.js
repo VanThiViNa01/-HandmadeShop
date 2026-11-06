@@ -29,7 +29,7 @@ function createApp({ store, env }) {
     return app;
 }
 
-test('HTTP flow authenticates image loads, saves exact bytes, survives store restart, and keeps saved copies after temp expiry', async (t) => {
+test('HTTP flow authenticates image loads, avoids sendFile path races, saves exact bytes, survives restart, and keeps saved copies after temp expiry', async (t) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'handmade-ai-http-'));
     const tempRoot = path.join(root, 'temporary');
     const savedRoot = path.join(root, 'saved');
@@ -42,7 +42,16 @@ test('HTTP flow authenticates image loads, saves exact bytes, survives store res
     const store = createHandmadeAdminAiTestStore({ root: tempRoot, savedRoot, now: () => now });
     const originals = [jpegFixture(10), jpegFixture(20), jpegFixture(30)];
     const preview = await store.save('admin-1', originals.map((buffer, index) => ({ index, buffer, ext: '.jpg' })), { runId: crypto.randomUUID(), now });
-    const app = createApp({ store, env: { HANDMADE_AI_ADMIN_TEST_ENABLED: 'true' } });
+    const raceStore = Object.create(store);
+    raceStore.getOwnedImage = async (...args) => {
+        const found = await store.getOwnedImage(...args);
+        if (found && args[2] === 0) {
+            const metadata = JSON.parse(await fs.readFile(path.join(tempRoot, `admin-ai-test-${preview.id}.json`), 'utf8'));
+            await fs.unlink(path.join(tempRoot, metadata.options[0].fileName));
+        }
+        return found;
+    };
+    const app = createApp({ store: raceStore, env: { HANDMADE_AI_ADMIN_TEST_ENABLED: 'true' } });
     const server = await new Promise((resolve, reject) => {
         const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
         instance.once('error', reject);
@@ -53,11 +62,17 @@ test('HTTP flow authenticates image loads, saves exact bytes, survives store res
     const admin2 = jwt.sign({ id: 'admin-2', role: 'admin' }, process.env.JWT_SECRET);
     const customer = jwt.sign({ id: 'customer-1', role: 'customer' }, process.env.JWT_SECRET);
 
+    // Simulate cleanup immediately after authorization/path validation. The response
+    // must use the validated bytes already read by the store, not reopen a stale path.
     for (let index = 0; index < 3; index += 1) {
         const response = await fetch(`${baseUrl}/${preview.id}/images/${index}`, { headers: { Authorization: `Bearer ${admin1}` } });
         assert.equal(response.status, 200);
         assert.match(response.headers.get('content-type'), /image\/jpeg/);
         assert.deepEqual(Buffer.from(await response.arrayBuffer()), originals[index]);
+        if (index === 0) {
+            const metadata = JSON.parse(await fs.readFile(path.join(tempRoot, `admin-ai-test-${preview.id}.json`), 'utf8'));
+            await fs.writeFile(path.join(tempRoot, metadata.options[0].fileName), originals[0], { flag: 'wx' });
+        }
     }
     assert.equal((await fetch(`${baseUrl}/${preview.id}/images/0`)).status, 401);
     assert.equal((await fetch(`${baseUrl}/${preview.id}/images/0`, { headers: { Authorization: `Bearer ${customer}` } })).status, 403);

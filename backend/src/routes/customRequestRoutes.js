@@ -17,14 +17,14 @@ const {
 } = require("../controllers/customRequestController");
 const { verifyToken } = require("../middleware/authMiddleware");
 const { requireAdmin } = require("../middleware/adminMiddleware");
-const { handleCustomRequestImagesUpload } = require("../middleware/uploadMiddleware");
+const { handleCustomRequestImagesUpload, handleOptionalAiReferenceUpload } = require("../middleware/uploadMiddleware");
 const { createOrderFromCustomRequest } = require("../controllers/orderController");
 const { handleDesignSampleUpload } = require('../middleware/uploadMiddleware');
 const workflow = require('../controllers/handmadeWorkflowController');
 const { getReadStatus, getReadDetail } = require('../controllers/handmadeReadController');
 const { mountLegacyCombinedOfferRoutes } = require('./legacyCombinedOfferRoutes');
 const { customerOnly, ideaRateLimit, analyzeHandmadeIdea } = require('../controllers/handmadeIdeaController');
-const { createImageGenerationGate, createHandmadeAiPreviewController } = require('../controllers/handmadeAiPreviewController');
+const { createImageGenerationGate, createHandmadeAiPreviewController, createHandmadeAiQuotaStatusController } = require('../controllers/handmadeAiPreviewController');
 const { createHandmadeAiGenerationQuota } = require('../services/handmadeAiGenerationQuota');
 const depositIntent = require('../controllers/handmadeDepositIntentController');
 
@@ -33,7 +33,8 @@ const router = express.Router();
 // Analysis is an authenticated, no-database-write endpoint; AI stays disabled unless explicitly configured.
 router.post('/ai/analyze-idea', verifyToken, customerOnly, ideaRateLimit, analyzeHandmadeIdea);
 const handmadeAiQuota = createHandmadeAiGenerationQuota();
-router.post('/ai-design-previews', verifyToken, customerOnly, createImageGenerationGate({ quotaStore: handmadeAiQuota }), createHandmadeAiPreviewController());
+router.get('/ai-design-previews/quota', verifyToken, customerOnly, createHandmadeAiQuotaStatusController({ quotaStore: handmadeAiQuota }));
+router.post('/ai-design-previews', verifyToken, customerOnly, handleOptionalAiReferenceUpload, createImageGenerationGate({ quotaStore: handmadeAiQuota }), createHandmadeAiPreviewController());
 
 router.get('/:id/workflow', verifyToken, workflow.getWorkflow);
 router.get('/:id/workflow-status', verifyToken, getReadStatus);

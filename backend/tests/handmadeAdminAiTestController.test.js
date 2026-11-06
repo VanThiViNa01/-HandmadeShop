@@ -11,7 +11,7 @@ function response() {
         status(code) { this.statusCode = code; return this; },
         json(body) { this.body = body; return this; },
         set(name, value) { if (typeof name === 'string') this.headers[name] = value; else Object.assign(this.headers, name); return this; },
-        sendFile(filePath) { this.filePath = filePath; return this; },
+        end(body) { this.body = body; return this; },
     };
 }
 const enabledEnv = { HANDMADE_AI_ADMIN_TEST_ENABLED: 'true', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', CLOUDFLARE_API_TOKEN: 'mock-only' };

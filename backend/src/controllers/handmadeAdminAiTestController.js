@@ -128,8 +128,8 @@ function createHandmadeAdminAiTestController({ env = process.env, service = crea
         if (!found) return res.status(404).json({ success: false, code: 'AI_TEST_IMAGE_NOT_FOUND', message: 'Ảnh thử nghiệm đã hết hạn hoặc không tồn tại.' });
         const mime = EXTENSION_MIME[found.ext];
         if (!mime) return res.status(404).json({ success: false, code: 'AI_TEST_IMAGE_NOT_FOUND', message: 'Ảnh thử nghiệm không tồn tại.' });
-        res.set({ 'Content-Type': mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
-        return res.sendFile(found.filePath);
+        res.set({ 'Content-Type': mime, 'Content-Length': String(found.buffer.length), 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.status(200).end(found.buffer);
     }
 
     async function savePreview(req, res) {
@@ -167,8 +167,8 @@ function createHandmadeAdminAiTestController({ env = process.env, service = crea
         if (!found) return res.status(404).json({ success: false, code: 'AI_TEST_SAVED_IMAGE_NOT_FOUND', message: 'Ảnh đã lưu không tồn tại hoặc không thuộc tài khoản của bạn.' });
         const mime = EXTENSION_MIME[found.ext];
         if (!mime) return res.status(404).json({ success: false, code: 'AI_TEST_SAVED_IMAGE_NOT_FOUND', message: 'Ảnh đã lưu không tồn tại.' });
-        res.set({ 'Content-Type': mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
-        return res.sendFile(found.filePath);
+        res.set({ 'Content-Type': mime, 'Content-Length': String(found.buffer.length), 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.status(200).end(found.buffer);
     }
 
     return { capability, create, image, savePreview, savedPreviews, savedImage };
