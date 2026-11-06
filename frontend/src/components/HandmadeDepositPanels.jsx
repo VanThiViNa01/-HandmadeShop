@@ -1,0 +1,144 @@
+import { useRef, useState } from 'react'
+import api from '../services/api'
+import BankTransferQr from './BankTransferQr'
+import { formatVnd, formatVndCents, parseVndCents, handmadeDepositCents } from '../utils/vndMoney'
+import { depositConfirmationSignature, readConfirmedDeposit, readCreatedCustomerDeposit } from '../utils/handmadeDepositFlow'
+
+const value = (item) => item == null || item === '' ? '—' : item
+
+export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent, onCreated }) {
+  const [createdIntent, setCreatedIntent] = useState(null)
+  const intent = initialIntent || createdIntent
+  const [form, setForm] = useState({ recipient_name: '', recipient_phone: '', shipping_address: '', delivery_note: '' })
+  const [busy, setBusy] = useState(false)
+  const [reportBusy, setReportBusy] = useState(false)
+  const [transferReported, setTransferReported] = useState(false)
+  const [reportMessage, setReportMessage] = useState('')
+  const [error, setError] = useState('')
+
+  const submit = async (event) => {
+    event.preventDefault()
+    if (!request?.quotation?.id || busy) return
+    setBusy(true); setError('')
+    try {
+      const response = await api.post(`/custom-requests/${request.id}/deposit-intents`, { quotation_id: request.quotation.id, ...form })
+      const result = readCreatedCustomerDeposit(response, request.id)
+      setCreatedIntent(result.intent)
+      onCreated?.(result)
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || requestError.message || 'Chưa thể tạo thông tin đặt cọc. Vui lòng tải lại trang.')
+    } finally { setBusy(false) }
+  }
+
+  if (intent) return <section className="quotation-card handmade-deposit-panel" aria-labelledby="handmade-deposit-title">
+    <div className="handmade-deposit-panel__heading">
+      <div><span className="section-eyebrow">THANH TOÁN TRƯỚC KHI TẠO ĐƠN</span><h2 id="handmade-deposit-title">Khoản cọc handmade</h2></div>
+      <span className={`handmade-deposit-status handmade-deposit-status--${intent.status}`}>{intent.status === 'confirmed' ? 'Đã xác nhận' : 'Chờ shop xác nhận'}</span>
+    </div>
+    <div className="handmade-deposit-amounts">
+      <div><span>Tiền hàng</span><strong>{formatVnd(intent.subtotal_snapshot)}</strong></div>
+      <div><span>Phí vận chuyển</span><strong>{formatVnd(intent.shipping_fee_snapshot)}</strong></div>
+      <div><span>Cọc 50% tiền hàng</span><strong>{formatVnd(intent.deposit_amount)}</strong></div>
+      <div><span>Tổng báo giá</span><strong>{formatVnd(intent.total_snapshot)}</strong></div>
+    </div>
+    {intent.status === 'pending' && <>
+      <BankTransferQr amount={Number(intent.deposit_amount)} content={intent.qr_reference} config={qrConfig} title="VietQR tiền cọc handmade" />
+      <p className="handmade-deposit-reference">Mã tham chiếu: <strong>{intent.qr_reference}</strong></p>
+      <p className="handmade-deposit-disclaimer" role="status">Quét QR không xác nhận đã thanh toán. Shop sẽ kiểm tra giao dịch ngân hàng trước khi tạo đơn.</p>
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
+      {reportMessage && <div className="alert alert-success" role="status">{reportMessage}</div>}
+      <button className="btn btn-outline-custom" type="button" disabled={reportBusy || transferReported}
+        onClick={async () => {
+          if (reportBusy || transferReported) return
+          setReportBusy(true); setError('')
+          try {
+            await api.post(`/custom-requests/${request.id}/deposit-intents/report-transfer`)
+            setTransferReported(true)
+            setReportMessage('Đã báo shop. Khoản cọc chỉ được xác nhận sau khi shop đối soát ngân hàng.')
+          } catch (requestError) {
+            setError(requestError.response?.data?.message || requestError.message || 'Chưa thể báo shop lúc này.')
+          } finally { setReportBusy(false) }
+        }}>{reportBusy ? 'Đang báo shop…' : transferReported ? 'Đã báo shop' : 'Tôi đã chuyển khoản'}</button>
+    </>}
+    {intent.status === 'confirmed' && <p className="handmade-deposit-disclaimer" role="status">Shop đã xác nhận tiền cọc. Đơn hàng handmade đã được tạo sau khi xác nhận.</p>}
+  </section>
+
+  let deposit = 'Chưa có'
+  try {
+    const subtotalCents = parseVndCents(request.quotation.unit_price) * BigInt(request.quotation.quantity)
+    deposit = formatVndCents(handmadeDepositCents(subtotalCents))
+  } catch { /* The backend validates the quote before creating the intent. */ }
+  return <section className="quotation-card handmade-deposit-panel" aria-labelledby="handmade-deposit-title">
+    <div className="handmade-deposit-panel__heading">
+      <div><span className="section-eyebrow">BÁO GIÁ ĐÃ ĐƯỢC XÁC NHẬN</span><h2 id="handmade-deposit-title">Thông tin nhận hàng và đặt cọc</h2></div>
+    </div>
+    <p className="handmade-deposit-summary">Cọc 50% tiền hàng: <strong>{deposit}</strong>. Phí vận chuyển không tính vào tiền cọc.</p>
+    {error && <div className="alert alert-danger" role="alert">{error}</div>}
+    <form className="handmade-deposit-form" onSubmit={submit}>
+      <label>Người nhận<input className="form-control" maxLength="120" required value={form.recipient_name} onChange={(e) => setForm({ ...form, recipient_name: e.target.value })} /></label>
+      <label>Số điện thoại<input className="form-control" maxLength="30" required value={form.recipient_phone} onChange={(e) => setForm({ ...form, recipient_phone: e.target.value })} /></label>
+      <label className="handmade-deposit-form__wide">Địa chỉ giao hàng<textarea className="form-control" maxLength="500" rows="3" required value={form.shipping_address} onChange={(e) => setForm({ ...form, shipping_address: e.target.value })} /></label>
+      <label className="handmade-deposit-form__wide">Ghi chú nhận hàng <span>(không bắt buộc)</span><textarea className="form-control" maxLength="2000" rows="2" value={form.delivery_note} onChange={(e) => setForm({ ...form, delivery_note: e.target.value })} /></label>
+      <button className="btn btn-primary-custom handmade-deposit-form__wide" type="submit" disabled={busy}>{busy ? 'Đang tạo mã thanh toán…' : 'Tạo thông tin thanh toán cọc'}</button>
+    </form>
+  </section>
+}
+
+export function AdminHandmadeDepositPanel({ intent, onConfirmed }) {
+  const [transactionCode, setTransactionCode] = useState('')
+  const [amountDraft, setAmountDraft] = useState(null)
+  const amount = amountDraft?.intentId === String(intent?.id) ? amountDraft.value : intent?.deposit_amount || ''
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const confirmation = useRef(null)
+  if (!intent) return <section className="quotation-card handmade-deposit-panel">
+    <span className="section-eyebrow">CHỜ KHÁCH TẠO KHOẢN CỌC</span>
+    <h2>Chưa có thông tin thanh toán cọc</h2>
+    <p>Đơn hàng chỉ được tạo sau khi khách gửi thông tin nhận hàng và shop xác nhận giao dịch.</p>
+  </section>
+
+  const confirm = async (event) => {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true); setError('')
+    try {
+      const signature = depositConfirmationSignature(intent.id, amount, transactionCode)
+      if (confirmation.current?.signature !== signature) {
+        confirmation.current = { signature, key: globalThis.crypto?.randomUUID?.() || `hdi-${Date.now()}-${Math.random().toString(36).slice(2, 12)}` }
+      }
+      const response = await api.post(`/custom-requests/admin/deposit-intents/${intent.id}/confirm`, {
+        amount, bank_transaction_code: transactionCode.trim(),
+        confirmation_key: confirmation.current.key,
+      })
+      const result = readConfirmedDeposit(response, intent.id)
+      await onConfirmed?.(result)
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || requestError.message || 'Không thể xác nhận tiền cọc. Vui lòng kiểm tra lại giao dịch.')
+    } finally { setBusy(false) }
+  }
+
+  return <section className="quotation-card handmade-deposit-panel" aria-labelledby="admin-handmade-deposit-title">
+    <div className="handmade-deposit-panel__heading">
+      <div><span className="section-eyebrow">ĐỐI SOÁT CỌC</span><h2 id="admin-handmade-deposit-title">Xác nhận tiền cọc</h2></div>
+      <span className={`handmade-deposit-status handmade-deposit-status--${intent.status}`}>{intent.status === 'confirmed' ? 'Đã xác nhận' : intent.status === 'cancelled' ? 'Đã hủy' : 'Chờ xác nhận'}</span>
+    </div>
+    <dl className="handmade-deposit-admin-summary">
+      <div><dt>Mã tham chiếu QR</dt><dd>{value(intent.qr_reference)}</dd></div>
+      <div><dt>Tiền hàng</dt><dd>{formatVnd(intent.subtotal_snapshot)}</dd></div>
+      <div><dt>Phí vận chuyển</dt><dd>{formatVnd(intent.shipping_fee_snapshot)}</dd></div>
+      <div><dt>Cọc cần xác nhận</dt><dd>{formatVnd(intent.deposit_amount)}</dd></div>
+      <div><dt>Người nhận</dt><dd>{value(intent.recipient_name)} · {value(intent.recipient_phone)}</dd></div>
+      <div><dt>Địa chỉ</dt><dd>{value(intent.shipping_address)}</dd></div>
+    </dl>
+    {intent.status === 'pending' && <>
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
+      <form className="handmade-deposit-form" onSubmit={confirm}>
+        <label>Mã giao dịch ngân hàng<input className="form-control" required maxLength="120" value={transactionCode} onChange={(e) => setTransactionCode(e.target.value)} /></label>
+        <label>Số tiền shop đã đối soát<input className="form-control" type="number" min="1" step="1" required value={amount} onChange={(e) => setAmountDraft({ intentId: String(intent.id), value: e.target.value })} /></label>
+        <button className="btn btn-primary-custom handmade-deposit-form__wide" type="submit" disabled={busy}>{busy ? 'Đang xác nhận và tạo đơn…' : 'Xác nhận đã nhận cọc và tạo đơn'}</button>
+      </form>
+      <p className="handmade-deposit-disclaimer">Chỉ xác nhận sau khi đối chiếu giao dịch ngân hàng thực tế. Không xác nhận dựa trên ảnh QR hoặc thông báo của khách.</p>
+    </>}
+    {intent.status === 'confirmed' && <p className="handmade-deposit-disclaimer">Đã xác nhận giao dịch. Đơn: {intent.order_id ? <a href={`/admin/orders/${intent.order_id}`}>xem đơn hàng</a> : 'đã được tạo'}.</p>}
+  </section>
+}

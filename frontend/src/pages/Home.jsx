@@ -1,0 +1,489 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import api from '../services/api'
+import { getImageSrc } from '../utils/imageUrl'
+import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
+
+const heroImages = [
+  '/images/home-hero-main-new.png',
+  'https://images.unsplash.com/photo-1676097880772-63b75f95c1c0?auto=format&fit=crop&w=900&q=90',
+  'https://i.etsystatic.com/56004773/r/il/2788dc/6483994068/il_1080xN.6483994068_ljqi.jpg',
+]
+
+const fallbackCategoryImages = [
+  heroImages[0],
+  heroImages[1],
+  'https://images.unsplash.com/photo-1618354691373-d851c5c3a990?auto=format&fit=crop&w=600&q=85',
+  heroImages[2],
+  'https://images.unsplash.com/photo-1606722590583-6951b5ea92ad?auto=format&fit=crop&w=600&q=85',
+  'https://images.unsplash.com/photo-1516762689617-e1cffcef479d?auto=format&fit=crop&w=600&q=85',
+]
+
+const fallbackCategories = [
+  ['Thú len', fallbackCategoryImages[0]],
+  ['Hoa len', fallbackCategoryImages[1]],
+  ['Móc khóa', fallbackCategoryImages[2]],
+  ['Túi len', fallbackCategoryImages[3]],
+  ['Trang trí', fallbackCategoryImages[4]],
+  ['Phụ kiện', fallbackCategoryImages[5]],
+]
+
+const getCategoryImage = (category, index) => {
+  const name = `${category.name || ''} ${category.slug || ''}`.toLowerCase()
+
+  if (name.includes('hoa')) return fallbackCategoryImages[1]
+  if (name.includes('moc') || name.includes('móc')) return fallbackCategoryImages[2]
+  if (name.includes('tui') || name.includes('túi')) return fallbackCategoryImages[3]
+  if (name.includes('trang')) return fallbackCategoryImages[4]
+  if (name.includes('phu') || name.includes('phụ')) return fallbackCategoryImages[5]
+  if (name.includes('thu') || name.includes('thú')) return fallbackCategoryImages[0]
+
+  return fallbackCategoryImages[index % fallbackCategoryImages.length]
+}
+
+const processSteps = [
+  ['01', 'Gửi yêu cầu', 'Khách gửi ảnh mẫu, mô tả, màu sắc và kích thước mong muốn.', 'Gửi ý tưởng'],
+  ['02', 'Shop tư vấn', 'Shop xem yêu cầu và trao đổi lại về mẫu, chất liệu, màu sắc.', 'Gửi ý tưởng'],
+  ['03', 'Nhận mẫu thiết kế', 'Shop gửi hình hoặc mẫu dự kiến để khách xem trước.', 'Chốt thiết kế'],
+  ['04', 'Báo giá & xác nhận', 'Khách nhận báo giá và xác nhận đặt sản phẩm.', 'Chốt thiết kế'],
+  ['05', 'Tiến hành làm', 'Shop bắt đầu làm sản phẩm và cập nhật trạng thái.', 'Nhận sản phẩm'],
+  ['06', 'Hoàn thiện & giao hàng', 'Kiểm tra sản phẩm, đóng gói và giao cho khách.', 'Nhận sản phẩm'],
+]
+
+
+
+const occasionGuides = [
+  {
+    title: 'Quà sinh nhật',
+    description: 'Thú len, móc khóa và bó hoa nhỏ xinh để tặng người thân.',
+    image: '/images/about-gallery-01.png',
+    to: '/products',
+    tag: 'Dễ thương',
+  },
+  {
+    title: 'Quà kỷ niệm',
+    description: 'Hoa len và set quà giữ được lâu, hợp những dịp thật đặc biệt.',
+    image: '/images/about-gallery-02.png',
+    to: '/products',
+    tag: 'Lưu giữ lâu',
+  },
+  {
+    title: 'Phụ kiện đi chơi',
+    description: 'Túi len, móc khóa và món nhỏ phối cùng outfit hằng ngày.',
+    image: '/images/about-gallery-03.png',
+    to: '/products',
+    tag: 'Nổi bật',
+  },
+  {
+    title: 'Ý tưởng riêng',
+    description: 'Gửi ảnh mẫu, chọn màu và để shop làm món đồ chỉ dành cho bạn.',
+    image: '/images/about-gallery-04.png',
+    to: '/custom-request',
+    tag: 'Cá nhân hóa',
+  },
+]
+const trustReasons = [
+  ['handmade', 'Làm thủ công', 'Từng mũi len được hoàn thiện cẩn thận.'],
+  ['custom', 'Thiết kế riêng', 'Linh hoạt theo màu sắc, kích thước và ý tưởng.'],
+  ['material', 'Chất liệu tốt', 'Ưu tiên sợi len mềm, an toàn và bền màu.'],
+  ['package', 'Đóng gói đẹp', 'Gói quà chỉn chu, phù hợp để tặng người thân.'],
+  ['support', 'Hỗ trợ tận tâm', 'Trao đổi rõ ràng trong suốt quá trình đặt hàng.'],
+]
+
+const trustIconLabels = {
+  handmade: '✦',
+  custom: '✎',
+  material: '✓',
+  package: '▣',
+  support: '♡',
+}
+
+const customerReviews = [
+  ['Minh Anh', 'Móc khóa len rất xinh, màu lên đúng như mình yêu cầu. Shop tư vấn nhẹ nhàng và gửi ảnh mẫu trước khi làm.'],
+  ['Hoài Thương', 'Mình đặt thú len làm quà sinh nhật, đóng gói đẹp và sản phẩm nhìn còn đáng yêu hơn ảnh.'],
+  ['Gia Hân', 'Hoa len chắc tay, màu dịu, giao đúng hẹn. Sẽ quay lại đặt thêm mẫu riêng.'],
+]
+
+const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
+
+function Home() {
+  const navigate = useNavigate()
+  const [featuredProducts, setFeaturedProducts] = useState([])
+  const [homeCategories, setHomeCategories] = useState(fallbackCategories)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [addingProductId, setAddingProductId] = useState(null)
+  const [favoritingProductId, setFavoritingProductId] = useState(null)
+
+  useEffect(() => {
+    api.get('/products')
+      .then((response) => setFeaturedProducts((response.data.data || []).sort((first, second) => Number(second.favorite_count || 0) - Number(first.favorite_count || 0)).slice(0, 10)))
+      .catch(() => setFeaturedProducts([]))
+
+    api.get('/categories')
+      .then((response) => {
+        const apiCategories = response.data.data || []
+
+        if (apiCategories.length > 0) {
+          setHomeCategories(
+            apiCategories.map((category, index) => [
+              category.name,
+              category.image_url ? getImageSrc(category.image_url) : getCategoryImage(category, index),
+              category.id,
+            ]),
+          )
+        }
+      })
+      .catch(() => setHomeCategories(fallbackCategories))
+  }, [])
+
+  const handleAddToCart = async (product, redirectToCart = false) => {
+    setMessage('')
+    setError('')
+
+    if (!localStorage.getItem('token')) {
+      navigate('/login')
+      return
+    }
+
+    if (product.stock_quantity < 1) {
+      setError('Sản phẩm đã hết hàng.')
+      return
+    }
+
+    try {
+      setAddingProductId(product.id)
+      await api.post('/cart/items', {
+        product_id: product.id,
+        quantity: 1,
+      })
+      window.dispatchEvent(new Event('cartChanged'))
+
+      if (redirectToCart) {
+        navigate('/cart')
+        return
+      }
+
+      setMessage('Đã thêm sản phẩm vào giỏ hàng.')
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Không thể thêm sản phẩm vào giỏ hàng.')
+    } finally {
+      setAddingProductId(null)
+    }
+  }
+
+  const handleToggleFavorite = async (event, product) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setMessage('')
+    setError('')
+
+    try {
+      setFavoritingProductId(product.id)
+      await toggleProductFavorite({
+        product,
+        api,
+        navigate,
+        onSuccess: (favorite) => setFeaturedProducts((current) => applyFavoriteChange(current, favorite)),
+        onMessage: setMessage,
+        onError: setError,
+      })
+    } finally {
+      setFavoritingProductId(null)
+    }
+  }
+
+  return (
+    <main className="home-redesign">
+      <section className="home-hero">
+        <div className="home-shell home-hero-grid">
+          <div className="home-hero-copy">
+            <span className="home-badge">Handmade with love</span>
+            <h1>
+              Những món len nhỏ,
+              <strong> niềm vui thật lớn</strong>
+            </h1>
+            <p>
+              Những sản phẩm len được làm thủ công với màu sắc dịu dàng,
+              phù hợp làm quà tặng hoặc đặt riêng theo ý tưởng của bạn.
+            </p>
+            <div className="home-hero-actions">
+              <Link to="/products">Khám phá sản phẩm</Link>
+              <Link to="/custom-request">Đặt làm theo yêu cầu</Link>
+            </div>
+          </div>
+
+          <div className="home-hero-visual">
+            <img src={heroImages[0]} alt="Sản phẩm len handmade" />
+            <div className="home-hero-note">
+              <strong>Handmade</strong>
+              <span>mềm mại, đáng yêu, làm riêng</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="home-categories home-category-strip">
+        <div className="home-shell">
+          <div className="home-section-head split home-category-strip-head">
+            <div>
+              <span>Danh mục</span>
+              <h2>Danh mục nổi bật</h2>
+            </div>
+            <Link to="/products">Xem tất cả</Link>
+          </div>
+
+          <div className="home-category-strip-grid">
+            {homeCategories.slice(0, 6).map(([category, image, categoryId]) => (
+              <Link
+                className="home-category-card-v2"
+                to={categoryId ? `/products?category=${categoryId}` : '/products'}
+                key={category}
+              >
+                <span className="home-category-photo">
+                  <img src={image} alt={category} />
+                </span>
+                <span className="home-category-name">{category}</span>
+                <span className="home-category-link-text">→</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="home-products">
+        <div className="home-shell">
+          <div className="home-section-head split">
+            <div>
+              <span>Sản phẩm nổi bật</span>
+              <h2>Những món len được yêu thích</h2>
+            </div>
+            <Link to="/products">Xem toàn bộ</Link>
+          </div>
+
+          <div className="home-product-area">
+            {message && <div className="alert alert-success">{message}</div>}
+            {error && <div className="alert alert-danger">{error}</div>}
+
+            <div className="home-product-grid">
+              {featuredProducts.map((product) => {
+                const badge = getProductBadge(product)
+
+                return (
+                <article className="home-product-card home-product-card-new" key={product.id}>
+                  <Link className="home-product-image home-product-image-new" to={`/products/${product.id}`}>
+                    {product.image_url ? (
+                      <img src={getImageSrc(product.image_url)} alt={product.name} />
+                    ) : (
+                      <span>Len Handmade</span>
+                    )}
+                    <button className={`home-product-favorite ${product.is_favorited ? 'is-favorited' : ''}`} type="button" disabled={favoritingProductId === product.id} onClick={(event) => handleToggleFavorite(event, product)}>{product.is_favorited ? '♥ Đã thích' : '♡ Yêu thích'}</button>
+                    {badge && <span className="home-product-soldout">{badge}</span>}
+                  </Link>
+                  <div className="home-product-info home-product-info-new">
+                    <small>{product.category_name || 'Len Handmade'}</small>
+                    <h3>{product.name}</h3>
+                    <div className="home-product-price-row">
+                      <strong>{formatCurrency(product.price)}</strong>
+                      <span>{getProductRatingText(product)}</span>
+                    </div>
+                    <div className="home-product-action-row">
+                      <button
+                        className="home-cart-button"
+                        aria-label={`Thêm ${product.name} vào giỏ hàng`}
+                        type="button"
+                        disabled={addingProductId === product.id || product.stock_quantity < 1}
+                        onClick={() => handleAddToCart(product)}
+                      >
+                        {addingProductId === product.id ? 'Đang thêm' : 'Thêm giỏ'}
+                      </button>
+                      <button
+                        className="home-buy-button"
+                        type="button"
+                        disabled={addingProductId === product.id || product.stock_quantity < 1}
+                        onClick={() => handleAddToCart(product, true)}
+                      >
+                        Mua ngay
+                      </button>
+                    </div>
+                  </div>
+                </article>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="home-custom home-custom-spotlight">
+        <div className="home-shell home-custom-spotlight-panel">
+          <div className="home-custom-copy">
+            <span>Handmade dành riêng cho bạn</span>
+            <h2>Bạn có ý tưởng riêng? Chúng mình sẽ biến nó thành hiện thực</h2>
+            <p>
+              Chọn mẫu, màu sắc, kích thước và chi tiết cá nhân hóa theo sở thích.
+              Shop sẽ trao đổi, gửi mẫu thiết kế và báo giá rõ ràng trước khi làm.
+            </p>
+            <div className="home-custom-tags">
+              <small>Chọn mẫu</small>
+              <small>Chọn màu</small>
+              <small>Cá nhân hóa</small>
+            </div>
+            <Link to="/custom-request">Gửi yêu cầu thiết kế</Link>
+          </div>
+
+          <div className="home-custom-visual-large">
+            <img src={heroImages[0]} alt="Sản phẩm len đang được làm theo yêu cầu" />
+            <div className="home-custom-note-card">
+              <strong>Làm theo yêu cầu</strong>
+              <span>Mỗi sản phẩm được hoàn thiện theo câu chuyện riêng.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="home-new-products home-occasion-section">
+        <div className="home-shell">
+          <div className="home-section-head split home-new-products-head home-occasion-head">
+            <div>
+              <span>Gợi ý quà tặng</span>
+              <h2>Chọn món handmade theo từng dịp</h2>
+            </div>
+            <Link to="/products">Xem sản phẩm</Link>
+          </div>
+
+          <div className="home-occasion-grid">
+            {occasionGuides.map((guide) => (
+              <Link className="home-occasion-card" key={guide.title} to={guide.to}>
+                <span className="home-occasion-image">
+                  <img src={guide.image} alt={guide.title} />
+                  <small>{guide.tag}</small>
+                </span>
+                <span className="home-occasion-copy">
+                  <strong>{guide.title}</strong>
+                  <em>{guide.description}</em>
+                  <span>Khám phá →</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+      <section className="home-process home-process-stages">
+        <div className="home-shell">
+          <div className="home-section-head compact home-process-stage-head">
+            <span>Đặt handmade thật dễ dàng</span>
+            <h2>Từ ý tưởng của bạn đến món đồ hoàn thiện</h2>
+          </div>
+          <div className="home-stage-grid">
+            {[0, 1, 2].map((stageIndex) => {
+              const stageSteps = processSteps.slice(stageIndex * 2, stageIndex * 2 + 2)
+              const stageTitle = stageSteps[0][3]
+
+              return (
+                <article className="home-stage-card" key={stageTitle}>
+                  <div className="home-stage-title">
+                    <strong>{String(stageIndex + 1).padStart(2, '0')}</strong>
+                    <span>{stageTitle}</span>
+                  </div>
+                  <div className="home-stage-steps">
+                    {stageSteps.map(([number, title, description]) => (
+                      <div className="home-stage-step" key={number}>
+                        <small>{number}</small>
+                        <div>
+                          <strong>{title}</strong>
+                          <p>{description}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      <section className="home-why home-why-band">
+        <div className="home-shell">
+          <div className="home-section-head compact home-why-head">
+            <span>Vì sao chọn chúng mình?</span>
+            <h2>Mỗi sản phẩm đều được chăm chút từ những điều nhỏ nhất</h2>
+          </div>
+          <div className="home-why-grid">
+            {trustReasons.map(([icon, title, description]) => (
+              <article key={title}>
+                <span className={`home-why-icon ${icon}`} aria-hidden="true">
+                  <span className="home-why-symbol">{trustIconLabels[icon]}</span>
+                </span>
+                <strong>{title}</strong>
+                <small>{description}</small>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="home-reviews home-reviews-stories">
+        <div className="home-shell">
+          <div className="home-section-head compact home-review-head">
+            <span>Khách hàng nói gì về chúng mình?</span>
+            <h2>Những lời nhắn nhỏ sau khi món len được trao tay</h2>
+          </div>
+
+          <div className="home-review-grid">
+            {customerReviews.map(([name, content]) => (
+              <article className="home-review-card" key={name}>
+                <div className="home-review-stars">★★★★★</div>
+                <p>“{content}”</p>
+                <div className="home-review-author">
+                  <span>{name.charAt(0)}</span>
+                  <div>
+                    <strong>{name}</strong>
+                    <small>Đã mua hàng ✓</small>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="home-gallery-head">
+            <span></span>
+            <strong>Góc nhỏ của khách hàng</strong>
+            <span></span>
+          </div>
+
+          <div className="home-customer-gallery home-customer-gallery-masonry">
+            {(featuredProducts.length > 0 ? featuredProducts.slice(0, 5) : heroImages).map((item, index) => {
+              const image = typeof item === 'string' ? item : item.image_url ? getImageSrc(item.image_url) : heroImages[index % heroImages.length]
+              const name = typeof item === 'string' ? `Ảnh sản phẩm ${index + 1}` : item.name
+
+              return (
+                <Link className={`gallery-item item-${index + 1}`} to={typeof item === 'string' ? '/products' : `/products/${item.id}`} key={`${name}-${index}`}>
+                  <img src={image} alt={name} />
+                </Link>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+    </main>
+  )
+}
+
+export default Home
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

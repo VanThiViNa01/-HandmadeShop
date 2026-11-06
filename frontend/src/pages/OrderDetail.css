@@ -1,0 +1,1809 @@
+.order-detail-customer-modern {
+  --customer-ink: #213a2e;
+  --customer-muted: #6d7b72;
+  --customer-green: #38634a;
+  --customer-line: #e2e9e1;
+  padding: 22px 0 56px !important;
+  background:
+    radial-gradient(ellipse at 90% 0%, rgba(221, 235, 220, 0.72), transparent 34%),
+    linear-gradient(180deg, #f7f8f2 0%, #fbfaf7 58%, #f8f7f2 100%) !important;
+}
+
+.order-detail-customer-modern .order-detail-polished-container {
+  width: min(1320px, calc(100vw - 48px));
+  max-width: 1320px !important;
+}
+
+.order-detail-customer-modern .order-detail-breadcrumb {
+  margin-bottom: 12px !important;
+  font-size: 0.86rem;
+}
+
+.order-detail-customer-modern .order-detail-hero {
+  grid-template-columns: minmax(0, 1fr) 218px !important;
+  align-items: center !important;
+  gap: 22px !important;
+  margin-bottom: 14px !important;
+  padding: 22px 26px !important;
+  overflow: hidden;
+  border: 1px solid rgba(54, 94, 68, 0.13) !important;
+  border-radius: 24px !important;
+  background: linear-gradient(115deg, #fff 0%, #fff 68%, #f0f6ed 100%) !important;
+  box-shadow: 0 14px 34px rgba(39, 67, 47, 0.07) !important;
+}
+
+.order-detail-customer-modern .order-detail-hero .text-action {
+  display: inline-flex;
+  margin-bottom: 12px;
+  font-weight: 750;
+}
+
+.order-detail-customer-modern .order-detail-hero h1 {
+  margin: 4px 0 5px !important;
+  color: var(--customer-ink) !important;
+  font-size: clamp(1.75rem, 3vw, 2.5rem) !important;
+  letter-spacing: -0.035em !important;
+}
+
+.order-detail-customer-modern .order-detail-hero p {
+  color: var(--customer-muted) !important;
+  font-size: 0.91rem !important;
+}
+
+.order-detail-customer-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  max-width: 760px;
+  margin-top: 17px;
+}
+
+.order-detail-customer-metrics > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 13px;
+  border: 1px solid #e8eee6;
+  border-radius: 14px;
+  background: rgba(248, 251, 247, 0.9);
+}
+
+.order-detail-customer-metrics small {
+  color: var(--customer-muted);
+  font-size: 0.69rem;
+  font-weight: 850;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.order-detail-customer-metrics strong {
+  overflow: hidden;
+  color: var(--customer-ink);
+  font-size: 1.02rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-detail-customer-modern .order-detail-status-pill {
+  min-height: 116px !important;
+  border-radius: 18px !important;
+  background: #edf5ed !important;
+  box-shadow: inset 0 0 0 1px rgba(53, 95, 68, 0.04);
+}
+
+.order-detail-customer-modern .order-detail-status-pill.is-progress {
+  background: #fff4dc !important;
+}
+
+.order-detail-customer-modern .order-detail-status-pill.is-danger {
+  background: #fff0ed !important;
+}
+
+.order-detail-customer-modern .order-detail-handmade-source {
+  margin: 0 0 14px !important;
+  padding: 12px 16px !important;
+  border-radius: 15px !important;
+}
+
+.order-detail-customer-modern .order-tracking-card {
+  margin: 0 0 14px !important;
+  padding: 17px 20px !important;
+  border: 1px solid var(--customer-line) !important;
+  border-radius: 20px !important;
+  background: #fff !important;
+  box-shadow: 0 9px 23px rgba(39, 67, 47, 0.045) !important;
+}
+
+.order-detail-customer-modern .order-tracking-card .order-detail-card-head {
+  margin-bottom: 10px !important;
+}
+
+.order-detail-customer-modern .order-tracking-card .order-detail-card-head h2 {
+  font-size: 1.1rem !important;
+}
+
+.order-detail-customer-modern .order-tracking-card > p {
+  max-width: none;
+  margin: 12px 0 0 !important;
+  padding: 9px 13px !important;
+  border-radius: 12px !important;
+  background: #f4f8f2 !important;
+  font-size: 0.88rem;
+  text-align: left !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid {
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.9fr) !important;
+  gap: 14px !important;
+  align-items: stretch !important;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  margin: 0 !important;
+  padding: 17px 20px !important;
+  border: 1px solid var(--customer-line) !important;
+  border-radius: 20px !important;
+  background: #fff !important;
+  box-shadow: 0 9px 23px rgba(39, 67, 47, 0.045) !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-products-card {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-summary-card {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-payment-card {
+  grid-column: 1 !important;
+  grid-row: 3 !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-total-card {
+  grid-column: 2 !important;
+  grid-row: 2 !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-customer-history {
+  grid-column: 2 !important;
+  grid-row: 3 !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-card {
+  min-height: 0 !important;
+  padding: 20px !important;
+  border: 1px solid var(--customer-line) !important;
+  border-radius: 20px !important;
+  background: rgba(255, 255, 255, 0.97) !important;
+  box-shadow: 0 9px 23px rgba(39, 67, 47, 0.045) !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-card-head {
+  margin-bottom: 13px !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-card-head h2 {
+  color: var(--customer-ink) !important;
+  font-size: 1.13rem !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-row {
+  border-color: #e9eee8 !important;
+  border-radius: 15px !important;
+  background: #fcfdfa !important;
+}
+
+.order-detail-customer-modern .order-detail-summary-card .order-detail-info-list p {
+  padding: 9px 0;
+  border-bottom: 1px solid #edf0eb;
+}
+
+.order-detail-customer-modern .order-detail-summary-card .order-detail-info-list p:last-child {
+  border-bottom: 0;
+}
+
+.order-detail-customer-modern .order-detail-total-box {
+  padding: 14px;
+  border: 1px solid #e8eee6;
+  border-radius: 15px;
+  background: #f8faf6;
+}
+
+.order-detail-customer-modern .order-detail-total-card .summary-line.total {
+  margin-top: 9px;
+  padding-top: 12px;
+  border-top: 1px dashed #cdd9ce;
+}
+
+.order-detail-customer-modern .order-detail-total-card .summary-line.total strong {
+  color: var(--customer-green) !important;
+}
+
+.order-detail-customer-modern .order-detail-total-card > .btn {
+  margin-top: 13px;
+}
+
+.order-detail-customer-history-event {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid #e7eee5;
+  border-radius: 14px;
+  background: #f8faf6;
+}
+
+.order-detail-customer-history-event > span {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e7f1e6;
+  color: var(--customer-green);
+  font-weight: 900;
+}
+
+.order-detail-customer-history-event > div {
+  display: grid;
+  gap: 4px;
+}
+
+.order-detail-customer-history-event strong {
+  color: var(--customer-ink);
+  font-size: 0.92rem;
+}
+
+.order-detail-customer-history-event small,
+.order-detail-customer-history > p {
+  color: var(--customer-muted);
+  font-size: 0.81rem;
+}
+
+.order-detail-customer-history > p {
+  margin: 11px 0 0;
+  line-height: 1.5;
+}
+
+.order-detail-customer-modern .order-detail-recommend-section {
+  margin-top: 24px;
+}
+
+@media (max-width: 960px) {
+  .order-detail-customer-modern .order-detail-hero {
+    grid-template-columns: minmax(0, 1fr) 190px !important;
+  }
+
+  .order-detail-customer-modern .order-detail-ticket-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(270px, 0.85fr) !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .order-detail-customer-modern .order-detail-polished-container {
+    width: min(100% - 28px, 600px);
+  }
+
+  .order-detail-customer-modern .order-detail-hero,
+  .order-detail-customer-modern .order-detail-ticket-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .order-detail-customer-modern .order-detail-status-pill,
+  .order-detail-customer-modern .order-detail-customer-tracking,
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-products-card,
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-summary-card,
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-payment-card,
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-total-card,
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-customer-history {
+    grid-column: 1 !important;
+    grid-row: auto !important;
+  }
+
+  .order-detail-customer-modern .order-detail-status-pill {
+    min-height: 86px !important;
+    padding: 15px 18px !important;
+  }
+
+  .order-detail-customer-metrics {
+    gap: 6px;
+  }
+
+  .order-detail-customer-metrics > div {
+    padding: 9px 8px;
+  }
+
+  .order-detail-customer-metrics small {
+    font-size: 0.59rem;
+    letter-spacing: 0;
+  }
+
+  .order-detail-customer-metrics strong {
+    font-size: 0.86rem;
+  }
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-tracking-steps.order-detail-handmade-steps {
+  grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+  overflow: visible !important;
+  gap: 2px !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-handmade-steps .order-tracking-step span {
+  max-width: 100%;
+  font-size: 0.68rem !important;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-handmade-steps .order-tracking-step small {
+  font-size: 0.58rem !important;
+}
+
+@media (max-width: 760px) {
+  .order-detail-customer-modern.order-detail-readable-page .order-tracking-steps.order-detail-handmade-steps {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 11px !important;
+    overflow: visible !important;
+    padding: 3px 0 !important;
+  }
+}
+
+.order-detail-customer-modern .order-detail-bank-guide {
+  margin-top: 12px !important;
+  padding: 12px !important;
+  border: 1px solid #e4eadf !important;
+  border-radius: 15px !important;
+  background: #f8faf5 !important;
+}
+
+.order-detail-customer-modern .order-detail-bank-guide > h3 {
+  margin-bottom: 7px !important;
+  color: #315541 !important;
+  font-size: 0.9rem !important;
+}
+
+.order-detail-customer-modern .order-detail-bank-guide .order-detail-bank-transfer-panel {
+  grid-template-columns: minmax(128px, 156px) minmax(0, 1fr) !important;
+  gap: 13px !important;
+  margin: 0 !important;
+  padding: 11px !important;
+  border: 1px solid #e4eadf !important;
+  border-radius: 13px !important;
+  background: #fff !important;
+  text-align: left !important;
+}
+
+.order-detail-customer-modern .order-detail-bank-transfer-visual {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding: 9px;
+  border-radius: 11px;
+  background: #f3f7ef;
+}
+
+.order-detail-customer-modern .order-detail-bank-transfer-kicker,
+.order-detail-customer-modern .order-detail-bank-transfer-caption {
+  color: #64766a;
+  font-size: 0.66rem;
+  font-weight: 750;
+  text-align: center;
+}
+
+.order-detail-customer-modern .order-detail-bank-guide .bank-transfer-qr-image {
+  width: 126px !important;
+  height: 126px !important;
+  border: 1px solid #e1e8de !important;
+  border-radius: 10px !important;
+  background: #fff !important;
+}
+
+.order-detail-customer-modern .order-detail-bank-guide .bank-transfer-qr-image img {
+  width: 116px !important;
+  height: 116px !important;
+}
+
+.order-detail-customer-modern .order-detail-bank-transfer-heading {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.order-detail-customer-modern .order-detail-bank-transfer-heading .section-eyebrow {
+  color: #718176 !important;
+  font-size: 0.57rem !important;
+}
+
+.order-detail-customer-modern .order-detail-bank-transfer-heading > strong {
+  color: #2e4e39 !important;
+  font-size: 0.87rem !important;
+}
+
+.order-detail-customer-modern .order-detail-bank-guide .bank-transfer-qr-info dl {
+  gap: 4px !important;
+}
+
+.order-detail-customer-modern .order-detail-bank-guide .bank-transfer-qr-info dl div {
+  grid-template-columns: 82px minmax(0, 1fr) !important;
+  gap: 7px !important;
+  padding: 4px 0;
+  border-bottom: 1px solid #eff2ed;
+}
+
+.order-detail-customer-modern .order-detail-bank-guide .bank-transfer-qr-info dt,
+.order-detail-customer-modern .order-detail-bank-guide .bank-transfer-qr-info dd {
+  font-size: 0.7rem !important;
+  line-height: 1.35;
+}
+
+.order-detail-customer-modern .order-detail-bank-guide .bank-transfer-qr-info dd {
+  color: #294d37 !important;
+}
+
+.order-detail-customer-modern .order-detail-bank-transfer-notice {
+  margin: 8px 0 0 !important;
+  padding: 7px 9px;
+  border: 1px solid #e6e9dc;
+  border-radius: 9px;
+  color: #6d705d !important;
+  background: #faf9f2;
+  font-size: 0.68rem !important;
+  line-height: 1.4;
+}
+
+@media (max-width: 520px) {
+  .order-detail-customer-modern .order-detail-bank-guide .order-detail-bank-transfer-panel {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .order-detail-customer-modern .order-detail-bank-guide .bank-transfer-qr-info dl div {
+    grid-template-columns: 76px minmax(0, 1fr) !important;
+  }
+}
+
+/* Compact the order heading and progress panel without hiding key order details. */
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero {
+  min-height: 0 !important;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 190px) !important;
+  gap: 10px !important;
+  margin-bottom: 10px !important;
+  padding: 11px 15px !important;
+  border-radius: 15px !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero .section-eyebrow {
+  display: block;
+  margin: 0 0 2px !important;
+  font-size: 0.62rem !important;
+  line-height: 1.2;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero h1 {
+  margin: 0 !important;
+  font-size: 1.35rem !important;
+  line-height: 1.25;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero p {
+  margin: 2px 0 0 !important;
+  font-size: 0.76rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics {
+  max-width: 620px;
+  margin-top: 7px !important;
+  gap: 5px !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics > div {
+  min-height: 38px !important;
+  gap: 1px !important;
+  padding: 4px 8px !important;
+  border-radius: 8px !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics small {
+  font-size: 0.55rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics strong {
+  font-size: 0.78rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill {
+  min-height: 54px !important;
+  padding: 8px 11px !important;
+  border-radius: 11px !important;
+  text-align: left !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill span {
+  font-size: 0.58rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill strong {
+  font-size: 0.83rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking {
+  margin-bottom: 10px !important;
+  padding: 9px 13px !important;
+  border-radius: 13px !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-detail-card-head {
+  margin-bottom: 4px !important;
+  padding-bottom: 0 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .section-eyebrow {
+  font-size: 0.58rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-detail-card-head h2 {
+  margin: 0 !important;
+  font-size: 0.82rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-tracking-step b {
+  width: 27px !important;
+  height: 27px !important;
+  font-size: 0.7rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-tracking-steps::before {
+  top: 13px !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-tracking-step span {
+  font-size: 0.68rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-tracking-step small {
+  margin-top: 2px !important;
+  font-size: 0.56rem !important;
+  line-height: 1.2;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking > p {
+  margin-top: 5px !important;
+  padding: 5px 8px !important;
+  font-size: 0.68rem !important;
+}
+
+@media (max-width: 760px) {
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-hero {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill {
+    min-height: 45px !important;
+  }
+}
+
+/* Fresh order-detail direction: deep forest header, warm paper and stitched journey. */
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr) minmax(170px, 205px) !important;
+  padding: 17px 19px !important;
+  border: 0 !important;
+  border-radius: 19px !important;
+  color: #fff;
+  background:
+    radial-gradient(circle at 88% 16%, rgba(201, 222, 177, 0.16) 0 2px, transparent 3px) 0 0 / 22px 22px,
+    radial-gradient(ellipse at 85% 50%, rgba(140, 173, 133, 0.22), transparent 34%),
+    linear-gradient(118deg, #254b38 0%, #315d46 58%, #426c50 100%) !important;
+  box-shadow: 0 12px 26px rgba(34, 69, 48, 0.16) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero > div,
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero > aside {
+  position: relative;
+  z-index: 1;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero .section-eyebrow {
+  color: #d2e5d1 !important;
+  letter-spacing: 0.12em;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero h1 {
+  color: #fff !important;
+  font-size: clamp(1.3rem, 2.4vw, 1.75rem) !important;
+  letter-spacing: -0.025em !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero p {
+  color: rgba(244, 248, 239, 0.74) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics > div {
+  min-height: 40px !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  background: rgba(255, 255, 255, 0.09) !important;
+  backdrop-filter: blur(5px);
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics small {
+  color: rgba(239, 246, 235, 0.68) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics strong {
+  color: #fff !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill {
+  min-height: 58px !important;
+  border: 1px solid rgba(255, 255, 255, 0.42) !important;
+  background: #f1f6e9 !important;
+  box-shadow: 0 7px 18px rgba(12, 36, 21, 0.13) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill span {
+  color: #738276 !important;
+  letter-spacing: 0.09em;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill strong {
+  color: #294c38 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill.is-progress {
+  background: #fff0d5 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill.is-danger {
+  background: #ffebe7 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill.is-progress strong {
+  color: #865b24 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill.is-danger strong {
+  color: #9a493d !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking {
+  position: relative;
+  padding: 12px 16px 11px !important;
+  border: 1px solid #e7e4d8 !important;
+  border-radius: 17px !important;
+  background: linear-gradient(135deg, #fffefa 0%, #f8f6ee 100%) !important;
+  box-shadow: 0 7px 18px rgba(73, 69, 43, 0.055) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .section-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #53745c !important;
+  letter-spacing: 0.12em;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .section-eyebrow::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c78a5a;
+  content: '';
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-tracking-steps::before {
+  height: 3px !important;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #527b5c, #d9e4d7 72%) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-tracking-step b {
+  width: 29px !important;
+  height: 29px !important;
+  border: 2px solid #dce6da !important;
+  color: #86948a !important;
+  background: #fffefa !important;
+  box-shadow: 0 0 0 4px #f8f6ee;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-tracking-step.is-done b,
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-tracking-step.is-current b {
+  border-color: #426d4f !important;
+  color: #fff !important;
+  background: #426d4f !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-tracking-step.is-current b {
+  outline: 3px solid rgba(199, 138, 90, 0.26);
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-tracking-step span {
+  color: #304d39 !important;
+  font-weight: 800;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-tracking-step small {
+  color: #818b7f !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking > p {
+  display: inline-block;
+  width: auto !important;
+  max-width: 100%;
+  border: 1px solid #e9e6d9;
+  border-radius: 999px !important;
+  color: #687465;
+  background: #fffefa !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-card {
+  border-radius: 17px !important;
+  box-shadow: 0 7px 20px rgba(39, 67, 47, 0.055) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-card-head .section-eyebrow {
+  color: #718176 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-products-card .order-detail-product-row {
+  border: 1px solid #edf0e9;
+  background: #fbfcf8;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-total-card .summary-line.total {
+  margin-top: 5px;
+  padding-top: 9px;
+  border-top: 1px dashed #d8e2d6;
+}
+
+@media (max-width: 760px) {
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-hero {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 9px !important;
+    padding: 14px !important;
+  }
+
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill {
+    min-height: 48px !important;
+  }
+
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking > p {
+    border-radius: 10px !important;
+  }
+}
+
+/* Compact refresh for the customer-facing order dashboard. */
+.order-detail-customer-modern {
+  --customer-ink: #19372c;
+  --customer-muted: #697c72;
+  --customer-green: #38654c;
+  --customer-line: #e5ebe4;
+  padding-top: 16px !important;
+  background: #f5f7f3 !important;
+}
+
+.order-detail-customer-modern .order-detail-polished-container {
+  width: min(1280px, calc(100vw - 40px));
+}
+
+.order-detail-customer-modern .order-detail-breadcrumb {
+  margin-bottom: 10px !important;
+  font-size: 0.8rem;
+}
+
+.order-detail-customer-modern .order-detail-hero {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) 190px !important;
+  gap: 18px !important;
+  margin-bottom: 12px !important;
+  padding: 20px 22px !important;
+  border: 0 !important;
+  border-radius: 22px !important;
+  background: linear-gradient(118deg, #19392d 0%, #285640 64%, #467456 100%) !important;
+  box-shadow: 0 14px 30px rgba(29, 68, 47, 0.16) !important;
+  color: #fff;
+}
+
+.order-detail-customer-modern .order-detail-hero::after {
+  position: absolute;
+  top: -88px;
+  right: 160px;
+  width: 240px;
+  height: 240px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  box-shadow: 0 0 0 28px rgba(255, 255, 255, 0.035), 0 0 0 58px rgba(255, 255, 255, 0.025);
+  content: "";
+  pointer-events: none;
+}
+
+.order-detail-customer-modern .order-detail-hero > div {
+  position: relative;
+  z-index: 1;
+}
+
+.order-detail-customer-modern .order-detail-hero .text-action {
+  margin-bottom: 8px;
+  color: #d5ead9 !important;
+  font-size: 0.86rem;
+}
+
+.order-detail-customer-modern .order-detail-hero .section-eyebrow {
+  color: #b9d5c0 !important;
+}
+
+.order-detail-customer-modern .order-detail-hero h1 {
+  margin: 3px 0 4px !important;
+  color: #fff !important;
+  font-size: clamp(1.65rem, 3vw, 2.3rem) !important;
+}
+
+.order-detail-customer-modern .order-detail-hero p {
+  color: #d7e5da !important;
+  font-size: 0.84rem !important;
+}
+
+.order-detail-customer-modern .order-detail-status-pill {
+  position: relative;
+  z-index: 1;
+  min-height: 92px !important;
+  padding: 15px 17px !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  border-radius: 17px !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  backdrop-filter: blur(8px);
+}
+
+.order-detail-customer-modern .order-detail-status-pill span,
+.order-detail-customer-modern .order-detail-status-pill strong {
+  color: #fff !important;
+}
+
+.order-detail-customer-modern .order-detail-status-pill span {
+  font-size: 0.67rem !important;
+}
+
+.order-detail-customer-modern .order-detail-status-pill strong {
+  margin-top: 5px;
+  font-size: 1.08rem !important;
+}
+
+.order-detail-customer-modern .order-detail-status-pill.is-progress {
+  background: rgba(255, 221, 153, 0.18) !important;
+}
+
+.order-detail-customer-modern .order-detail-status-pill.is-danger {
+  background: rgba(255, 201, 190, 0.18) !important;
+}
+
+.order-detail-customer-modern .order-detail-customer-metrics {
+  gap: 7px;
+  max-width: 700px;
+  margin-top: 13px;
+}
+
+.order-detail-customer-modern .order-detail-customer-metrics > div {
+  min-height: 55px;
+  padding: 8px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.order-detail-customer-modern .order-detail-customer-metrics small {
+  color: #c7ddcb;
+  font-size: 0.62rem;
+}
+
+.order-detail-customer-modern .order-detail-customer-metrics strong {
+  color: #fff;
+  font-size: 0.94rem;
+}
+
+.order-detail-customer-modern .order-detail-handmade-source {
+  margin-bottom: 12px !important;
+  padding: 10px 14px !important;
+  border-radius: 13px !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid {
+  grid-template-columns: minmax(0, 1.65fr) minmax(285px, 0.9fr) !important;
+  gap: 12px !important;
+  align-items: start !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-card,
+.order-detail-customer-modern .order-detail-customer-tracking {
+  padding: 16px !important;
+  border: 1px solid var(--customer-line) !important;
+  border-radius: 17px !important;
+  background: #fff !important;
+  box-shadow: 0 5px 16px rgba(31, 57, 42, 0.045) !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-card-head {
+  margin-bottom: 10px !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-card-head h2,
+.order-detail-customer-modern .order-detail-customer-tracking .order-detail-card-head h2 {
+  font-size: 1.02rem !important;
+  letter-spacing: -0.01em;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking .order-detail-card-head {
+  justify-content: flex-start !important;
+  margin-bottom: 12px !important;
+  text-align: left !important;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking .order-tracking-step b {
+  width: 38px;
+  height: 38px;
+  border-width: 2px;
+  font-size: 0.82rem;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking .order-tracking-steps::before {
+  top: 18px;
+  height: 2px;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking .order-tracking-step span {
+  font-size: 0.78rem;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking .order-tracking-step small {
+  font-size: 0.67rem;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking > p {
+  width: auto;
+  max-width: none;
+  margin: 11px 0 0 !important;
+  padding: 9px 11px !important;
+  border-radius: 11px !important;
+  background: #f2f7f2 !important;
+  font-size: 0.82rem;
+  text-align: left !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-row {
+  grid-template-columns: 76px minmax(0, 1fr) auto !important;
+  min-height: 94px !important;
+  padding: 10px !important;
+  border-radius: 13px !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-row .order-item-image {
+  width: 76px;
+  height: 76px;
+  border-radius: 11px;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-payment-grid {
+  gap: 8px 12px;
+  font-size: 0.86rem;
+}
+
+.order-detail-customer-modern .order-detail-total-box {
+  padding: 11px;
+  border-radius: 12px;
+}
+
+.order-detail-customer-modern .order-detail-total-card .summary-line {
+  padding: 4px 0;
+  font-size: 0.88rem;
+}
+
+.order-detail-customer-modern .order-detail-total-card .summary-line.total strong {
+  font-size: 1.3rem !important;
+}
+
+.order-detail-customer-modern .order-detail-customer-support {
+  display: grid;
+  gap: 4px;
+  margin-top: 11px;
+  padding: 10px 11px;
+  border: 1px solid #e8eee7;
+  border-radius: 12px;
+  background: #f7faf6;
+}
+
+.order-detail-customer-modern .order-detail-customer-support strong {
+  color: var(--customer-ink);
+  font-size: 0.83rem;
+}
+
+.order-detail-customer-modern .order-detail-customer-support span {
+  color: var(--customer-muted);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.order-detail-customer-modern .order-detail-total-card > .btn {
+  min-height: 40px;
+  margin-top: 10px;
+  border-radius: 11px !important;
+  font-size: 0.87rem;
+}
+
+.order-detail-customer-modern .order-detail-recommend-section {
+  margin-top: 18px;
+}
+
+@media (max-width: 960px) {
+  .order-detail-customer-modern .order-detail-ticket-grid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.9fr) !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .order-detail-customer-modern .order-detail-polished-container {
+    width: min(100% - 28px, 600px);
+  }
+
+  .order-detail-customer-modern .order-detail-hero {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 17px !important;
+  }
+
+  .order-detail-customer-modern .order-detail-status-pill {
+    min-height: 70px !important;
+    padding: 11px 13px !important;
+  }
+
+  .order-detail-customer-modern .order-detail-ticket-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .order-detail-customer-modern .order-detail-customer-tracking .order-tracking-steps {
+    grid-template-columns: repeat(5, minmax(82px, 1fr)) !important;
+    overflow-x: auto;
+    padding: 0 2px 8px;
+  }
+
+  .order-detail-customer-modern .order-detail-customer-tracking .order-tracking-step small {
+    max-width: 86px;
+  }
+
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-card,
+  .order-detail-customer-modern .order-detail-customer-tracking {
+    padding: 14px !important;
+  }
+
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-row {
+    grid-template-columns: 64px minmax(0, 1fr) auto !important;
+    gap: 9px !important;
+  }
+
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-row .order-item-image {
+    width: 64px;
+    height: 64px;
+  }
+
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-row > strong {
+    font-size: 0.88rem;
+  }
+
+  .order-detail-customer-modern .order-detail-customer-metrics > div {
+    padding: 8px 7px;
+  }
+
+  .order-detail-customer-modern .order-detail-customer-metrics small {
+    font-size: 0.56rem;
+  }
+
+  .order-detail-customer-modern .order-detail-customer-metrics strong {
+    font-size: 0.82rem;
+  }
+}
+
+/* Clear hierarchy: full-width tracking, then products/payment beside delivery/total. */
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking {
+  width: 100%;
+  margin: 0 0 14px !important;
+  padding: 15px 18px !important;
+  border: 1px solid #dce8dd !important;
+  border-radius: 16px !important;
+  background: linear-gradient(120deg, #fff 0%, #f4f8f3 100%) !important;
+  box-shadow: 0 4px 14px rgba(39, 67, 47, 0.045) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid {
+  grid-template-columns: minmax(0, 1.45fr) minmax(290px, 0.85fr) !important;
+  grid-template-rows: auto auto !important;
+  align-items: start !important;
+  gap: 12px !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-products-card {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-payment-card {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-summary-card {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-total-card {
+  grid-column: 2 !important;
+  grid-row: 2 !important;
+}
+
+@media (max-width: 1120px) {
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-products-card,
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-payment-card,
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-summary-card,
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-total-card {
+    grid-column: 1 !important;
+    grid-row: auto !important;
+  }
+}
+
+/* Leaner order detail: keep the essential status, product, payment and delivery info. */
+.order-detail-customer-modern .order-detail-breadcrumb {
+  margin-bottom: 7px !important;
+}
+
+.order-detail-customer-modern .order-detail-hero {
+  grid-template-columns: minmax(0, 1fr) 170px !important;
+  gap: 12px !important;
+  margin-bottom: 9px !important;
+  padding: 14px 17px !important;
+  border-radius: 17px !important;
+}
+
+.order-detail-customer-modern .order-detail-hero::after {
+  display: none;
+}
+
+.order-detail-customer-modern .order-detail-hero .text-action {
+  margin-bottom: 4px;
+  font-size: 0.78rem;
+}
+
+.order-detail-customer-modern .order-detail-hero h1 {
+  font-size: clamp(1.4rem, 2.2vw, 1.85rem) !important;
+}
+
+.order-detail-customer-modern .order-detail-status-pill {
+  min-height: 70px !important;
+  padding: 10px 12px !important;
+  border-radius: 13px !important;
+}
+
+.order-detail-customer-modern .order-detail-status-pill strong {
+  font-size: 0.92rem !important;
+}
+
+.order-detail-customer-modern .order-detail-customer-metrics {
+  max-width: 620px;
+  margin-top: 9px;
+  gap: 6px;
+}
+
+.order-detail-customer-modern .order-detail-customer-metrics > div {
+  min-height: 46px;
+  padding: 6px 9px;
+  border-radius: 10px;
+}
+
+.order-detail-customer-modern .order-detail-customer-metrics strong {
+  font-size: 0.86rem;
+}
+
+.order-detail-customer-modern .order-detail-handmade-source {
+  margin-bottom: 9px !important;
+  padding: 8px 11px !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid {
+  gap: 9px !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-card,
+.order-detail-customer-modern .order-detail-customer-tracking {
+  padding: 12px !important;
+  border-radius: 14px !important;
+  box-shadow: 0 3px 11px rgba(31, 57, 42, 0.035) !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-card-head {
+  margin-bottom: 8px !important;
+  padding-bottom: 7px !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-card-head h2,
+.order-detail-customer-modern .order-detail-customer-tracking .order-detail-card-head h2 {
+  font-size: 0.94rem !important;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking .order-detail-card-head {
+  margin-bottom: 8px !important;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking .order-tracking-step b {
+  width: 32px;
+  height: 32px;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking .order-tracking-steps::before {
+  top: 15px;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking .order-tracking-step span {
+  font-size: 0.72rem;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking .order-tracking-step small {
+  font-size: 0.62rem;
+}
+
+.order-detail-customer-modern .order-detail-customer-tracking > p {
+  margin-top: 8px !important;
+  padding: 7px 9px !important;
+  font-size: 0.75rem !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-list {
+  gap: 7px;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-row {
+  grid-template-columns: 58px minmax(0, 1fr) auto !important;
+  min-height: 70px !important;
+  gap: 9px !important;
+  padding: 7px !important;
+  border-radius: 11px !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-row .order-item-image {
+  width: 58px;
+  height: 58px;
+}
+
+.order-detail-customer-modern .order-detail-product-info > strong {
+  font-size: 0.84rem !important;
+}
+
+.order-detail-customer-modern .order-detail-product-info > span,
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-row > strong {
+  font-size: 0.76rem !important;
+}
+
+.order-detail-customer-modern .order-detail-ticket-grid .order-detail-payment-grid {
+  gap: 6px 10px;
+  padding: 9px;
+  border-radius: 11px;
+}
+
+.order-detail-customer-modern .order-detail-payment-grid span,
+.order-detail-customer-modern .order-detail-payment-grid strong {
+  font-size: 0.77rem !important;
+}
+
+.order-detail-customer-modern .order-detail-info-list {
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.order-detail-customer-modern .order-detail-info-list p {
+  grid-template-columns: 94px minmax(0, 1fr);
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 10px;
+}
+
+.order-detail-customer-modern .order-detail-info-list strong,
+.order-detail-customer-modern .order-detail-info-list span {
+  font-size: 0.76rem;
+}
+
+.order-detail-customer-modern .order-detail-total-box {
+  padding: 8px 10px;
+}
+
+.order-detail-customer-modern .order-detail-total-card .summary-line {
+  padding: 3px 0;
+  font-size: 0.79rem;
+}
+
+.order-detail-customer-modern .order-detail-total-card .summary-line.total strong {
+  font-size: 1.12rem !important;
+}
+
+.order-detail-customer-modern .order-detail-total-card > .btn {
+  min-height: 36px;
+  margin-top: 7px;
+  font-size: 0.8rem;
+}
+
+.order-detail-customer-modern .order-detail-payment-history {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid #e8eee7;
+}
+
+.order-detail-customer-modern .order-detail-payment-history summary {
+  color: #42654f;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.order-detail-customer-modern .order-detail-payment-history p {
+  margin: 6px 0 0;
+  color: #68786f;
+  font-size: 0.73rem;
+}
+
+@media (max-width: 760px) {
+  .order-detail-customer-modern .order-detail-hero {
+    gap: 9px !important;
+    padding: 13px !important;
+  }
+
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-card,
+  .order-detail-customer-modern .order-detail-customer-tracking {
+    padding: 11px !important;
+  }
+
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-row {
+    grid-template-columns: 52px minmax(0, 1fr) auto !important;
+  }
+
+  .order-detail-customer-modern .order-detail-ticket-grid .order-detail-product-row .order-item-image {
+    width: 52px;
+    height: 52px;
+  }
+}
+
+/* Order detail v3: compact overview, clear two-column hierarchy and phone-first QR. */
+.order-detail-customer-modern.order-detail-readable-page .order-detail-breadcrumb {
+  margin-bottom: 10px !important;
+  font-size: 0.78rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 200px !important;
+  align-items: center !important;
+  gap: 16px !important;
+  min-height: 0 !important;
+  margin-bottom: 12px !important;
+  padding: 18px 20px !important;
+  border: 0 !important;
+  border-radius: 20px !important;
+  color: #294536 !important;
+  background: linear-gradient(125deg, #f0f4eb 0%, #e8f0e5 58%, #dfeadd 100%) !important;
+  box-shadow: 0 9px 22px rgba(45, 74, 51, 0.08) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero > div,
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero > aside {
+  position: relative;
+  z-index: 1;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero .section-eyebrow {
+  display: block;
+  margin: 0 0 4px !important;
+  color: #738978 !important;
+  font-size: 0.62rem !important;
+  letter-spacing: 0.13em;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-hero h1 {
+  margin: 0 !important;
+  color: #294536 !important;
+  font-size: clamp(1.35rem, 2.4vw, 1.8rem) !important;
+  letter-spacing: -0.03em !important;
+  line-height: 1.2;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-code-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 0 0 !important;
+  color: #718075 !important;
+  font-size: 0.74rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-code-line strong {
+  color: #31533d;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px !important;
+  max-width: 720px;
+  margin-top: 12px !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics > div {
+  min-width: 0;
+  min-height: 46px !important;
+  gap: 2px !important;
+  padding: 7px 10px !important;
+  border: 1px solid rgba(74, 108, 78, 0.12) !important;
+  border-radius: 11px !important;
+  background: rgba(255, 255, 255, 0.72) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics small {
+  color: #78877a !important;
+  font-size: 0.56rem !important;
+  letter-spacing: 0.07em;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics strong {
+  overflow: hidden;
+  color: #294536 !important;
+  font-size: 0.79rem !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill {
+  min-height: 62px !important;
+  padding: 10px 13px !important;
+  border: 1px solid #d6e2d3 !important;
+  border-radius: 14px !important;
+  background: #fffefa !important;
+  box-shadow: 0 5px 14px rgba(45, 74, 51, 0.07) !important;
+  text-align: left !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill span {
+  color: #738276 !important;
+  font-size: 0.57rem !important;
+  letter-spacing: 0.1em;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill strong {
+  color: #294c38 !important;
+  font-size: 0.88rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill.is-progress { background: #fff0d5 !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill.is-progress strong { color: #865b24 !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill.is-danger { background: #ffebe7 !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill.is-danger strong { color: #9a493d !important; }
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-handmade-source {
+  margin: 0 0 12px !important;
+  padding: 9px 13px !important;
+  border: 1px solid #e2e9dd !important;
+  border-radius: 12px !important;
+  background: #fffefa !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking {
+  margin: 0 0 12px !important;
+  padding: 12px 15px !important;
+  border: 1px solid #e7e4d8 !important;
+  border-radius: 16px !important;
+  background: linear-gradient(135deg, #fffefa 0%, #f8f6ee 100%) !important;
+  box-shadow: 0 6px 17px rgba(73, 69, 43, 0.055) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-detail-card-head {
+  justify-content: flex-start !important;
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  text-align: left !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .section-eyebrow {
+  color: #53745c !important;
+  font-size: 0.59rem !important;
+  letter-spacing: 0.12em;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking .order-detail-card-head h2 {
+  margin: 1px 0 0 !important;
+  color: #294a35 !important;
+  font-size: 0.95rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-tracking-steps::before {
+  height: 3px !important;
+  border-radius: 99px;
+  background: #dce5d9 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-tracking-step b {
+  width: 34px !important;
+  height: 34px !important;
+  border: 2px solid #dce6da !important;
+  color: #86948a !important;
+  background: #fffefa !important;
+  box-shadow: 0 0 0 4px #f8f6ee;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-tracking-step.is-done b,
+.order-detail-customer-modern.order-detail-readable-page .order-tracking-step.is-current b {
+  border-color: #426d4f !important;
+  color: #fff !important;
+  background: #426d4f !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-tracking-step.is-current b {
+  outline: 3px solid rgba(199, 138, 90, 0.24);
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-tracking-step span {
+  color: #304d39 !important;
+  font-size: 0.72rem !important;
+  font-weight: 850;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-tracking-step small {
+  color: #818b7f !important;
+  font-size: 0.6rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-customer-tracking > p {
+  width: fit-content !important;
+  max-width: 100%;
+  margin: 8px 0 0 !important;
+  padding: 6px 10px !important;
+  border: 1px solid #e9e6d9;
+  border-radius: 10px !important;
+  color: #687465 !important;
+  background: #fffefa !important;
+  font-size: 0.72rem !important;
+  text-align: left !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-cancelled-banner {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border: 1px solid #f0d6d1;
+  border-radius: 12px;
+  background: #fff2ef;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-cancelled-banner > span {
+  display: grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: #b75e51;
+  font-size: 1.2rem;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-cancelled-banner div {
+  display: grid;
+  gap: 2px;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-cancelled-banner strong { color: #8c4339; font-size: 0.82rem; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-cancelled-banner small { color: #8f6d68; font-size: 0.72rem; }
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.88fr) !important;
+  grid-template-rows: auto auto !important;
+  align-items: start !important;
+  gap: 13px !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-products-card { grid-column: 1 !important; grid-row: 1 !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-summary-card { grid-column: 1 !important; grid-row: 2 !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-payment-card { grid-column: 2 !important; grid-row: 1 !important; margin-top: 0 !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-total-card { grid-column: 2 !important; grid-row: 2 !important; }
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-card {
+  min-width: 0 !important;
+  padding: 15px !important;
+  border: 1px solid #e2e9df !important;
+  border-radius: 17px !important;
+  background: #fff !important;
+  box-shadow: 0 7px 20px rgba(39, 67, 47, 0.055) !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-card-head {
+  margin-bottom: 10px !important;
+  padding-bottom: 8px !important;
+  border-bottom: 1px solid #edf0e9;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-card-head h2 {
+  margin: 1px 0 0 !important;
+  color: #294a35 !important;
+  font-size: 1rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-product-list { gap: 8px !important; }
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-product-row {
+  grid-template-columns: 72px minmax(0, 1fr) auto !important;
+  min-height: 84px !important;
+  gap: 11px !important;
+  padding: 9px !important;
+  border: 1px solid #edf0e9 !important;
+  border-radius: 13px !important;
+  background: #fbfcf8 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-product-row .order-item-image {
+  width: 72px !important;
+  height: 72px !important;
+  border-radius: 11px !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-product-info > strong {
+  color: #294a35 !important;
+  font-size: 0.88rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-product-info > span {
+  color: #758176 !important;
+  font-size: 0.75rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-product-info > span small {
+  color: #929b91;
+  font-size: 0.66rem;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-item-subtotal {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  color: #315b40;
+  font-size: 0.83rem;
+  white-space: nowrap;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-item-subtotal small {
+  color: #8a9489;
+  font-size: 0.59rem;
+  font-weight: 700;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-info-list { gap: 7px !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-info-list p { grid-template-columns: 112px minmax(0, 1fr) !important; padding: 8px 10px !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-info-list strong,
+.order-detail-customer-modern.order-detail-readable-page .order-detail-info-list span { font-size: 0.78rem !important; }
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-payment-grid {
+  grid-template-columns: minmax(112px, 0.7fr) minmax(0, 1fr) !important;
+  gap: 7px 10px !important;
+  margin: 0 0 10px !important;
+  padding: 10px !important;
+  border: 1px solid #edf0e9;
+  border-radius: 12px;
+  background: #f8faf5;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-payment-grid span { color: #748176 !important; font-size: 0.72rem !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-payment-grid strong { color: #31553d !important; font-size: 0.75rem !important; text-align: right; }
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-total-box {
+  padding: 10px 11px !important;
+  border: 1px solid #edf0e9;
+  border-radius: 12px;
+  background: #f9fbf7;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-total-card .summary-line { padding: 5px 0 !important; font-size: 0.78rem !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-total-card .summary-line.total { margin-top: 5px; padding-top: 9px !important; border-top: 1px dashed #d8e2d6; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-total-card .summary-line.total strong { color: #294d37 !important; font-size: 1.12rem !important; }
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-guide {
+  margin: 10px 0 0 !important;
+  padding: 10px !important;
+  border: 1px solid #e3eadf !important;
+  border-radius: 14px !important;
+  background: #f7faf4 !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-guide > h3 {
+  margin: 0 0 8px !important;
+  color: #315541 !important;
+  font-size: 0.84rem !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-transfer-panel {
+  grid-template-columns: minmax(180px, 198px) minmax(0, 1fr) !important;
+  gap: 12px !important;
+  margin: 0 !important;
+  padding: 10px !important;
+  border: 1px solid #e3eadf !important;
+  border-radius: 12px !important;
+  background: #fff !important;
+  text-align: left !important;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-transfer-visual {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #f3f7ef;
+}
+
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-transfer-kicker,
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-transfer-caption { color: #64766a; font-size: 0.65rem; font-weight: 750; text-align: center; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-guide .bank-transfer-qr-image { width: 178px !important; height: 178px !important; border: 1px solid #e1e8de !important; border-radius: 10px !important; background: #fff !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-guide .bank-transfer-qr-image img { width: 166px !important; height: 166px !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-transfer-heading { display: grid; gap: 3px; margin-bottom: 7px; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-transfer-heading .section-eyebrow { color: #718176 !important; font-size: 0.56rem !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-transfer-heading > strong { color: #2e4e39 !important; font-size: 0.86rem !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-guide .bank-transfer-qr-info dl { gap: 3px !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-guide .bank-transfer-qr-info dl div { grid-template-columns: 78px minmax(0, 1fr) !important; gap: 6px !important; padding: 4px 0; border-bottom: 1px solid #eff2ed; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-guide .bank-transfer-qr-info dt,
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-guide .bank-transfer-qr-info dd { font-size: 0.68rem !important; line-height: 1.35; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-guide .bank-transfer-qr-info dd { color: #294d37 !important; }
+.order-detail-customer-modern.order-detail-readable-page .order-detail-bank-transfer-notice { margin: 7px 0 0 !important; padding: 7px 8px; border: 1px solid #e6e9dc; border-radius: 9px; color: #6d705d !important; background: #faf9f2; font-size: 0.66rem !important; line-height: 1.4; }
+
+@media (max-width: 1080px) and (min-width: 861px) {
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid { grid-template-columns: minmax(0, 1.05fr) minmax(290px, 0.95fr) !important; gap: 10px !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-bank-transfer-panel { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
+@media (max-width: 860px) {
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-products-card,
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-summary-card,
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-payment-card,
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-main-grid .order-detail-total-card { grid-column: 1 !important; grid-row: auto !important; }
+}
+
+@media (max-width: 760px) {
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-hero { grid-template-columns: minmax(0, 1fr) !important; gap: 10px !important; padding: 14px !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-status-pill { min-height: 48px !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-tracking-steps { grid-template-columns: minmax(0, 1fr) !important; gap: 11px !important; overflow: visible !important; padding: 3px 0 !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-tracking-steps::before { top: 17px !important; bottom: 17px !important; left: 16px !important; right: auto !important; width: 2px !important; height: auto !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-tracking-step { display: grid !important; grid-template-columns: 34px minmax(0, 1fr) !important; grid-template-areas: "icon label" "icon time" !important; justify-items: start !important; gap: 2px 10px !important; text-align: left !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-tracking-step b { grid-area: icon !important; width: 31px !important; height: 31px !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-tracking-step span { grid-area: label !important; align-self: end; }
+  .order-detail-customer-modern.order-detail-readable-page .order-tracking-step small { grid-area: time !important; max-width: none !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-product-row { grid-template-columns: 60px minmax(0, 1fr) auto !important; min-height: 70px !important; gap: 8px !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-product-row .order-item-image { width: 60px !important; height: 60px !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-info-list p { grid-template-columns: 96px minmax(0, 1fr) !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-bank-transfer-panel { grid-template-columns: minmax(0, 1fr) !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-bank-guide .bank-transfer-qr-image { width: 194px !important; height: 194px !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-bank-guide .bank-transfer-qr-image img { width: 182px !important; height: 182px !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 420px) {
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics { grid-template-columns: 1fr 1fr; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-customer-metrics > div:first-child { grid-column: 1 / -1; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-code-line { flex-wrap: wrap; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-product-row { grid-template-columns: 52px minmax(0, 1fr) !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-product-row .order-item-image { width: 52px !important; height: 52px !important; }
+  .order-detail-customer-modern.order-detail-readable-page .order-detail-item-subtotal { grid-column: 2; justify-items: start; }
+}

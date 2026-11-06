@@ -1,0 +1,27 @@
+{
+  "name": "handmade-shop-backend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "prepare:cancel-reject": "node scripts/prepareCancelRejectWorkflow.js",
+    "prepare:handmade-workflow": "node scripts/prepareHandmadeWorkflow.js",
+    "test:handmade-workflow": "node --test tests/handmadeWorkflow.test.js",
+    "test:payments": "node --test tests/payment*.test.js",
+    "test:cancellation": "node --test tests/cancellation*.test.js"
+  },
+  "dependencies": {
+    "@gradio/client": "^2.7.2",
+    "bcrypt": "latest",
+    "cors": "latest",
+    "dotenv": "latest",
+    "express": "latest",
+    "jsonwebtoken": "latest",
+    "multer": "latest",
+    "mysql2": "latest"
+  },
+  "devDependencies": {
+    "nodemon": "latest"
+  }
+}

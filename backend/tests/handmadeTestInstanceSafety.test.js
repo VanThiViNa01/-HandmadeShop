@@ -1,0 +1,10 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { validateIdentity } = require('../scripts/verifyHandmadeTestInstance');
+const expected = {datadir:'D:/HandmadeShop_TestMariaDB/instance_mock/data', basedir:'D:/HandmadeShop_TestMariaDB/instance_mock/runtime',pid_file:'D:/HandmadeShop_TestMariaDB/instance_mock/run/mariadb.pid',tmpdir:'D:/HandmadeShop_TestMariaDB/instance_mock/tmp',log_error:'D:/HandmadeShop_TestMariaDB/instance_mock/logs/mariadb-error.log'};
+const row = () => ({...expected,port:13306,server_id:513306,bind_address:'127.0.0.1',version:'11.5.2-MariaDB',database_name:'handmade_shop_test'});
+test('probe permits only the exact intended independent instance',()=>{assert.doesNotThrow(()=>validateIdentity(row(),expected,'handmade_shop_test'));});
+test('probe refuses source ports 3306 and 3309',()=>{for(const port of [3306,3309])assert.throws(()=>validateIdentity({...row(),port},expected,'handmade_shop_test'));});
+test('probe refuses production or other datadir, binary, log, PID and temporary paths',()=>{for(const key of Object.keys(expected))assert.throws(()=>validateIdentity({...row(),[key]:'C:/xampp/mysql/data'},expected,'handmade_shop_test'));});
+test('probe refuses the live or unselected database before a write',()=>{for(const database_name of ['handmade_shop','mysql',null])assert.throws(()=>validateIdentity({...row(),database_name},expected,'handmade_shop_test'));});
+test('probe refuses different server version, server ID and external listener',()=>{for(const patch of [{version:'10.5.26-MariaDB'},{server_id:1},{bind_address:'0.0.0.0'}])assert.throws(()=>validateIdentity({...row(),...patch},expected,'handmade_shop_test'));});

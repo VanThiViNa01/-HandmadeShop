@@ -1,0 +1,13 @@
+.handmade-v2-readonly { margin-block: 24px; }
+.handmade-v2-readonly .handmade-v2-progress {
+  list-style: none;
+  padding-left: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+.handmade-v2-readonly .handmade-v2-progress small { display: block; }
+.handmade-v2-readonly .request-gallery { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.handmade-v2-readonly .handmade-v2-sample img { width: 100%; height: auto; object-fit: contain; }
+.handmade-v2-readonly .handmade-v2-sample { min-width: 0; }
+.handmade-v2-readonly > .order-detail-card { margin-block: 16px; }

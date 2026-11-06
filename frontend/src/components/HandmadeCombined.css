@@ -1,0 +1,203 @@
+.handmade-combined {
+  display: grid;
+  gap: 18px;
+  margin: 18px 0;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #ead8cf;
+  border-radius: 24px;
+  background: linear-gradient(145deg, #fffdfa, #fff7f2 58%, #f6faf5);
+  color: #21352d;
+  box-shadow: 0 18px 44px rgba(76, 54, 43, .08);
+}
+
+.handmade-combined__heading,
+.handmade-combined__offer-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.handmade-combined__heading h2,
+.handmade-combined__offer h3,
+.handmade-combined__form h3,
+.handmade-combined__history h3,
+.handmade-combined__order h3 {
+  margin: 3px 0 6px;
+  color: #21352d;
+}
+
+.handmade-combined__heading p,
+.handmade-combined__form > div:first-child p {
+  margin: 0;
+  color: #68766d;
+}
+
+.handmade-combined__version {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border: 1px solid #ead8cf;
+  border-radius: 999px;
+  background: #fff;
+  color: #98583f;
+  font-weight: 800;
+}
+
+.handmade-combined__phase {
+  width: fit-content;
+  margin: -7px 0 0;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: #eef7f0;
+  color: #2f6144;
+  font-size: .88rem;
+  font-weight: 800;
+}
+
+.handmade-combined__alert,
+.handmade-combined__revision,
+.handmade-combined__order {
+  padding: 13px 15px;
+  border: 1px solid #ead8cf;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.handmade-combined__alert { color: #9c3f36; }
+.handmade-combined__revision { border-color: #efc9a8; background: #fff8ed; }
+.handmade-combined__revision p { margin: 5px 0 0; white-space: pre-wrap; }
+
+.handmade-combined__offer,
+.handmade-combined__history,
+.handmade-combined__form,
+.handmade-combined__customer-actions {
+  padding: clamp(14px, 2.4vw, 20px);
+  border: 1px solid #e7e9df;
+  border-radius: 19px;
+  background: rgba(255, 255, 255, .84);
+}
+
+.handmade-combined__offer-heading time,
+.handmade-combined__history time {
+  color: #718076;
+  font-size: .85rem;
+}
+
+.handmade-combined__samples {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.handmade-combined__sample {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #e5e8df;
+  border-radius: 16px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.handmade-combined__sample img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 11px;
+  object-fit: contain;
+  background: #f7f6f1;
+}
+
+.handmade-combined__sample span { display: flex; align-items: center; gap: 7px; font-weight: 700; }
+
+.handmade-combined__quote-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.handmade-combined__quote-summary > span,
+.handmade-combined__totals > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid #e8eee6;
+  border-radius: 13px;
+  background: #f8fbf7;
+  color: #617067;
+  font-size: .88rem;
+}
+
+.handmade-combined__quote-summary strong,
+.handmade-combined__totals strong { color: #233b30; font-size: 1rem; }
+.handmade-combined__note { margin: 12px 0 0; white-space: pre-wrap; }
+.handmade-combined__expiry { margin: 9px 0 0; color: #718076; font-size: .85rem; }
+
+.handmade-combined__history ol { display: grid; gap: 9px; margin: 10px 0 0; padding-left: 22px; }
+.handmade-combined__history li { padding: 10px 12px; border-radius: 12px; background: #f7f8f3; }
+.handmade-combined__history li > * { margin-right: 10px; }
+.handmade-combined__history li p { margin: 6px 0 0; white-space: pre-wrap; }
+
+.handmade-combined__form { display: grid; gap: 15px; border-color: #dfebe0; background: #fff; }
+.handmade-combined__upload,
+.handmade-combined__fields label,
+.handmade-combined__customer-actions label {
+  display: grid;
+  gap: 7px;
+  color: #334b3f;
+  font-size: .9rem;
+  font-weight: 750;
+}
+.handmade-combined__upload em { color: #7b877e; font-size: .8rem; font-style: normal; font-weight: 500; }
+.handmade-combined__upload input,
+.handmade-combined__fields input,
+.handmade-combined__fields textarea,
+.handmade-combined__customer-actions input:not([type="checkbox"]),
+.handmade-combined__customer-actions textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #d9e4da;
+  border-radius: 12px;
+  background: #fff;
+  color: #263a30;
+  font: inherit;
+  font-weight: 450;
+}
+.handmade-combined__fields textarea,
+.handmade-combined__customer-actions textarea { resize: vertical; }
+.handmade-combined__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.handmade-combined__wide { grid-column: 1 / -1; }
+
+.handmade-combined__totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #f2f7f1;
+}
+.handmade-combined__totals small { grid-column: 1 / -1; color: #65736a; }
+.handmade-combined__submit { width: fit-content; min-height: 46px; padding-inline: 22px; border-radius: 999px; font-weight: 800; }
+.handmade-combined__customer-actions { display: grid; gap: 14px; }
+.handmade-combined__customer-actions fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.handmade-combined__customer-actions legend { grid-column: 1 / -1; margin-bottom: 2px; font-weight: 800; }
+.handmade-combined__customer-actions .handmade-combined__terms { display: flex; grid-column: 1 / -1; flex-direction: row; align-items: center; }
+.handmade-combined__customer-actions form { display: grid; justify-items: start; gap: 8px; }
+.handmade-combined__customer-actions form textarea { min-width: min(620px, 100%); }
+.handmade-combined__confirmation-note { margin: 0; color: #68766d; font-size: .88rem; }
+
+@media (max-width: 700px) {
+  .handmade-combined__heading,
+  .handmade-combined__offer-heading { flex-direction: column; }
+  .handmade-combined__quote-summary,
+  .handmade-combined__totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .handmade-combined__fields,
+  .handmade-combined__customer-actions fieldset { grid-template-columns: 1fr; }
+  .handmade-combined__wide,
+  .handmade-combined__customer-actions legend,
+  .handmade-combined__customer-actions .handmade-combined__terms { grid-column: 1; }
+  .handmade-combined__submit { width: 100%; }
+}

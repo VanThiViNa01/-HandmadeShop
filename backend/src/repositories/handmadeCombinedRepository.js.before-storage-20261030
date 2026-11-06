@@ -1,0 +1,37 @@
+// Isolated test transaction boundary. Production never imports this repository.
+const policy=require('../services/handmadeCombinedPolicy');
+const {ROOT}=require('../services/handmadeWebsiteCreate');
+const {validateIdentity}=require('../../scripts/verifyHandmadeTestInstance');
+const failure=(code,status=409)=>Object.assign(new Error(code),{code,status});
+function createCombinedRepository({env=process.env,openDb=require('../../scripts/lib/handmadeTestDb').openTestDb,loadVerified,materialize,persistVerified}){
+ // Dependencies must supply the complete SQL+audit contract, not merely JSON state storage.
+ if([loadVerified,materialize,persistVerified].some(f=>typeof f!=='function'))throw failure('COMBINED_STORAGE_NOT_READY',503);
+ return {async execute({requestId,actor,...command}){
+  if(!policy.enabled(env))throw failure('COMBINED_DISABLED',403);
+  if(!/^[1-9][0-9]*$/.test(String(requestId)))throw failure('INVALID_REQUEST_ID',400);
+  if(!actor||!['admin','customer'].includes(actor.role)||!/^[1-9][0-9]*$/.test(String(actor.id)))throw failure('FORBIDDEN',403);
+  const db=await openDb();let begun=false;
+  const q=async(sql,params=[])=>{validateIdentity(await db.verify(),{datadir:ROOT+'/data',basedir:ROOT+'/runtime',pid_file:ROOT+'/run/mariadb.pid',tmpdir:ROOT+'/tmp',log_error:ROOT+'/logs/mariadb-error.log'},'handmade_shop_test');return db.query(sql,params)};
+  try{
+   await q('START TRANSACTION');begun=true;
+   const [users]=await q('SELECT id,role,status FROM users WHERE id=? FOR UPDATE',[actor.id]);
+   if(users.length!==1||String(users[0].id)!==String(actor.id)||users[0].role!==actor.role||users[0].status!=='active')throw failure('FORBIDDEN',403);
+   const [requests]=await q('SELECT * FROM custom_requests WHERE id=?'+(actor.role==='customer'?' AND user_id=?':'')+' FOR UPDATE',actor.role==='customer'?[requestId,actor.id]:[requestId]);
+   if(requests.length!==1)throw failure('NOT_FOUND',404);
+   const [workflows]=await q('SELECT * FROM handmade_workflows WHERE custom_request_id=? FOR UPDATE',[requestId]);
+   if(workflows.length!==1||Number(workflows[0].workflow_version)!==2||String(workflows[0].customer_id)!==String(requests[0].user_id))throw failure('DATA_REQUIRES_REVIEW');
+   const connection={query:q,execute:q};const state=await loadVerified(connection,{request:requests[0],workflow:workflows[0],actor});
+   if(String(state.requestId)!==String(requestId)||String(state.customerId)!==String(requests[0].user_id))throw failure('DATA_REQUIRES_REVIEW');
+   const result=policy.transition(state,{...command,actor},{env});
+   if(!result.replayed){
+    const generated=await materialize(connection,{request:requests[0],workflow:workflows[0],state:result.state,effects:result.effects,actor});
+    await persistVerified(connection,{previous:state,next:result.state,generated,workflow:workflows[0],actor,command});
+    const reread=await loadVerified(connection,{request:requests[0],workflow:workflows[0],actor,refresh:true});
+    if(reread.revision!==result.state.revision)throw failure('COMBINED_READBACK_MISMATCH');
+    await q('COMMIT');begun=false;return {state:reread,replayed:false};
+   }
+   await q('COMMIT');begun=false;return {state,replayed:true};
+  }catch(e){if(begun)await q('ROLLBACK');throw e}finally{await db.close()}
+ }};
+}
+module.exports={createCombinedRepository};

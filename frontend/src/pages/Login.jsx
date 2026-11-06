@@ -1,0 +1,159 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import api from '../services/api'
+
+function Login() {
+  const navigate = useNavigate()
+  const [formData, setFormData] = useState({
+    email: '',
+    password: '',
+  })
+  const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isCheckingSession, setIsCheckingSession] = useState(true)
+
+  useEffect(() => {
+    const redirectAuthenticatedUser = async () => {
+      const token = localStorage.getItem('token')
+
+      if (!token) {
+        setIsCheckingSession(false)
+        return
+      }
+
+      try {
+        const response = await api.get('/auth/me')
+        const currentUser = response.data.user || response.data.data || response.data
+
+        localStorage.setItem('user', JSON.stringify(currentUser))
+
+        if (currentUser?.role === 'admin') {
+          navigate('/admin', { replace: true })
+        } else {
+          navigate('/', { replace: true })
+        }
+      } catch {
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+        window.dispatchEvent(new Event('authChanged'))
+        setIsCheckingSession(false)
+      }
+    }
+
+    redirectAuthenticatedUser()
+  }, [navigate])
+
+  const handleChange = (event) => {
+    const { name, value } = event.target
+    setFormData((current) => ({
+      ...current,
+      [name]: value,
+    }))
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    setError('')
+
+    if (!formData.email.trim() || !formData.password.trim()) {
+      setError('Vui lòng nhập email và mật khẩu.')
+      return
+    }
+
+    try {
+      setIsSubmitting(true)
+
+      const response = await api.post('/auth/login', {
+        email: formData.email.trim(),
+        password: formData.password,
+      })
+
+      localStorage.setItem('token', response.data.token)
+      localStorage.setItem('user', JSON.stringify(response.data.user))
+      window.dispatchEvent(new Event('authChanged'))
+
+      if (response.data.user?.role === 'admin') {
+        navigate('/admin', { replace: true })
+      } else {
+        navigate('/', { replace: true })
+      }
+    } catch (requestError) {
+      setError(
+        requestError.response?.data?.message ||
+          'Không thể đăng nhập. Vui lòng thử lại.',
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  if (isCheckingSession) {
+    return (
+      <section className="auth-page">
+        <div className="container">
+          <div className="auth-card auth-card-narrow">
+            <div className="alert alert-light mb-0">Đang kiểm tra phiên đăng nhập...</div>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  return (
+    <section className="auth-page">
+      <div className="container">
+        <div className="auth-card auth-card-narrow">
+          <div className="auth-intro">
+            <span className="section-eyebrow">Chào mừng trở lại</span>
+            <h1>Đăng nhập</h1>
+            <p>Đăng nhập để theo dõi đơn hàng và yêu cầu handmade của bạn.</p>
+          </div>
+
+          <form className="auth-form" onSubmit={handleSubmit}>
+            {error && <div className="alert alert-danger">{error}</div>}
+
+            <div className="mb-3">
+              <label className="form-label" htmlFor="login-email">
+                Email
+              </label>
+              <input
+                className="form-control"
+                id="login-email"
+                name="email"
+                type="email"
+                value={formData.email}
+                onChange={handleChange}
+                placeholder="email@example.com"
+              />
+            </div>
+
+            <div className="mb-4">
+              <label className="form-label" htmlFor="login-password">
+                Mật khẩu
+              </label>
+              <input
+                className="form-control"
+                id="login-password"
+                name="password"
+                type="password"
+                value={formData.password}
+                onChange={handleChange}
+                placeholder="Nhập mật khẩu"
+              />
+            </div>
+
+            <button className="btn btn-primary-custom w-100" type="submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
+            </button>
+
+            <p className="auth-switch">
+              Chưa có tài khoản? <Link to="/register">Đăng ký</Link>
+            </p>
+          </form>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export default Login
