@@ -35,6 +35,11 @@ function AdminDashboard() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
+  const [topProducts, setTopProducts] = useState([])
+  const [topProductsRange, setTopProductsRange] = useState('30d')
+  const [topProductsLoading, setTopProductsLoading] = useState(true)
+  const [topProductsError, setTopProductsError] = useState('')
+  const [topProductsReloadKey, setTopProductsReloadKey] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -58,6 +63,29 @@ function AdminDashboard() {
     return () => { active = false }
   }, [reloadKey])
 
+  useEffect(() => {
+    let active = true
+    const loadTopProducts = async () => {
+      setTopProductsLoading(true)
+      setTopProductsError('')
+      try {
+        const response = await api.get('/admin/dashboard/top-products', {
+          params: { range: topProductsRange, limit: 5 }
+        })
+        if (active) setTopProducts(Array.isArray(response.data.data) ? response.data.data : [])
+      } catch (requestError) {
+        if (active) {
+          setTopProducts([])
+          setTopProductsError(requestError.response?.data?.message || 'Không thể tải sản phẩm bán chạy.')
+        }
+      } finally {
+        if (active) setTopProductsLoading(false)
+      }
+    }
+    loadTopProducts()
+    return () => { active = false }
+  }, [topProductsRange, topProductsReloadKey])
+
   const summary = dashboard?.summary || {}
   const needAttention = dashboard?.needAttention || {}
   const revenue = dashboard?.revenue || {}
@@ -73,6 +101,7 @@ function AdminDashboard() {
   const receivableRate = expectedRevenue > 0 ? Math.round((receivableRevenue / expectedRevenue) * 100) : 0
   const activeOrderCount = Number(revenue.activeOrderCount || 0)
   const averageOrderValue = activeOrderCount > 0 ? expectedRevenue / activeOrderCount : 0
+  const maxTopProductQuantity = Math.max(...topProducts.map((item) => Number(item.quantitySold || 0)), 1)
 
   const hero = (
     <div className="admin-dashboard-hero">
@@ -210,6 +239,57 @@ function AdminDashboard() {
             <small>{formatCurrency(expectedRevenue)} chia {activeOrderCount} đơn chưa hủy</small>
           </div>
         </div>
+      </section>
+
+      <section className="admin-panel admin-top-products-panel" aria-labelledby="admin-top-products-title">
+        <div className="admin-panel-heading admin-top-products-heading">
+          <div>
+            <span className="section-eyebrow">Sản phẩm</span>
+            <h2 id="admin-top-products-title">Sản phẩm bán chạy</h2>
+            <p>Sản phẩm trong đơn đã giao hoặc hoàn thành, xếp theo số lượng.</p>
+          </div>
+          <label className="admin-top-products-filter">
+            <span>Thời gian</span>
+            <select value={topProductsRange} onChange={(event) => setTopProductsRange(event.target.value)}>
+              <option value="7d">7 ngày</option>
+              <option value="30d">30 ngày</option>
+              <option value="90d">90 ngày</option>
+              <option value="all">Toàn bộ</option>
+            </select>
+          </label>
+        </div>
+        {topProductsLoading ? (
+          <div className="admin-top-products-state" role="status">Đang tải sản phẩm bán chạy…</div>
+        ) : topProductsError ? (
+          <div className="admin-top-products-state error" role="alert">
+            <span>{topProductsError}</span>
+            <button type="button" onClick={() => setTopProductsReloadKey((value) => value + 1)}>Thử lại</button>
+          </div>
+        ) : topProducts.length === 0 ? (
+          <div className="admin-top-products-state">Chưa có sản phẩm được giao hoặc hoàn thành trong khoảng thời gian này.</div>
+        ) : (
+          <>
+          <div className="admin-top-products-columns" aria-hidden="true"><span>Sản phẩm</span><span>Số lượng bán</span><span>Doanh thu sản phẩm</span></div>
+          <ol className="admin-top-products-list">
+            {topProducts.map((product, index) => {
+              const percent = Math.max((Number(product.quantitySold || 0) / maxTopProductQuantity) * 100, 4)
+              return (
+                <li className="admin-top-product-row" key={product.productId}>
+                  <span className="admin-top-product-rank">{String(index + 1).padStart(2, '0')}</span>
+                  <div className="admin-top-product-main">
+                    <strong>{product.productName}</strong>
+                    <span className="admin-top-product-track" aria-label={`${product.quantitySold} sản phẩm đã bán`}>
+                      <i style={{ width: `${percent}%` }} />
+                    </span>
+                  </div>
+                  <span className="admin-top-product-quantity">{product.quantitySold} đã bán</span>
+                  <strong className="admin-top-product-revenue">{formatCurrency(product.revenue)}</strong>
+                </li>
+              )
+            })}
+          </ol>
+          </>
+        )}
       </section>
 
       <div className="admin-dashboard-grid admin-analytics-grid">

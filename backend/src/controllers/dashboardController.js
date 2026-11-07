@@ -179,6 +179,59 @@ const getDashboardSummary = async (req, res) => {
     }
 };
 
+const topProductRanges = Object.freeze({
+    '7d': 7,
+    '30d': 30,
+    '90d': 90
+});
+
+const createGetTopProducts = ({ db: database = db } = {}) => async (req, res) => {
+    const range = req.query?.range || '30d';
+    const requestedLimit = req.query?.limit == null ? 5 : Number(req.query.limit);
+    if (!['7d', '30d', '90d', 'all'].includes(range)) {
+        return res.status(400).json({ success: false, message: 'Khoảng thời gian không hợp lệ.' });
+    }
+    if (![5, 10].includes(requestedLimit)) {
+        return res.status(400).json({ success: false, message: 'Số lượng sản phẩm chỉ được là 5 hoặc 10.' });
+    }
+
+    try {
+        const dateCondition = range === 'all'
+            ? ''
+            : `AND o.created_at >= DATE_SUB(NOW(), INTERVAL ${topProductRanges[range]} DAY)`;
+        const [rows] = await database.execute(
+            `SELECT oi.product_id AS productId,
+                    COALESCE(p.name, MAX(oi.product_name)) AS productName,
+                    SUM(oi.quantity) AS quantitySold,
+                    SUM(oi.subtotal) AS revenue
+             FROM order_items oi
+             JOIN orders o ON o.id = oi.order_id
+             LEFT JOIN products p ON p.id = oi.product_id
+             WHERE oi.product_id IS NOT NULL
+               AND o.order_status IN ('delivered', 'completed')
+               ${dateCondition}
+             GROUP BY oi.product_id, p.name
+             ORDER BY quantitySold DESC, revenue DESC, oi.product_id ASC
+             LIMIT ?`,
+            [requestedLimit]
+        );
+        return res.json({
+            success: true,
+            data: rows.map((row) => ({
+                productId: Number(row.productId),
+                productName: row.productName,
+                quantitySold: Number(row.quantitySold || 0),
+                revenue: Number(row.revenue || 0)
+            }))
+        });
+    } catch (error) {
+        console.error('Get dashboard top products error:', error.code || 'DB_ERROR');
+        return res.status(500).json({ success: false, message: 'Không thể tải thống kê sản phẩm bán chạy.' });
+    }
+};
+
+const getTopProducts = createGetTopProducts();
+
 const getCustomers = async (req, res) => {
     try {
         const [customers] = await db.execute(
@@ -250,6 +303,8 @@ const deleteCustomer = async (req, res) => {
 };
 module.exports = {
     getDashboardSummary,
+    getTopProducts,
+    createGetTopProducts,
     getCustomers,
     deleteCustomer
 };
