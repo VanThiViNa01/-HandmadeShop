@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { buildProductSearchUrl } from '../utils/productSearch'
 import NotificationBell from './NotificationBell'
+import AccountMenu from './AccountMenu'
 
 const navItems = [
   { path: '/', label: 'Trang chủ' },
@@ -128,6 +129,7 @@ function Header() {
           </form>
 
           {currentUser ? (
+            currentUser.role === 'admin' ? (
             <div className="fresh-user">
               <NotificationBell key={currentUser.id} user={currentUser} />
               <span>{currentUser.full_name}</span>
@@ -138,6 +140,12 @@ function Header() {
               )}
               <button type="button" onClick={handleLogout}>Đăng xuất</button>
             </div>
+            ) : (
+              <div className="fresh-user fresh-account-user">
+                <NotificationBell key={currentUser.id} user={currentUser} />
+                <AccountMenu user={currentUser} onLogout={handleLogout} />
+              </div>
+            )
           ) : (
             <Link className="fresh-login" to="/login">Đăng nhập</Link>
           )}

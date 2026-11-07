@@ -1,0 +1,176 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createAddressController, validateAddress } = require('../src/controllers/addressController');
+
+function createHarness({ engines = ['InnoDB', 'InnoDB'] } = {}) {
+    const state = { users: new Set([1, 2]), addresses: [], nextId: 1, lock: Promise.resolve(), statements: [] };
+    const db = {
+        execute: async (sql, params = []) => {
+            state.statements.push(sql);
+            return [state.addresses.filter((row) => row.user_id === Number(params[0]))];
+        },
+        async getConnection() {
+            let releaseLock = null;
+            return {
+                async beginTransaction() {},
+                async commit() {},
+                async rollback() {},
+                release() { releaseLock?.(); },
+                async execute(sql, params = []) {
+                    state.statements.push(sql);
+                    if (sql.includes('information_schema.TABLES')) return [[{ TABLE_NAME: 'users', ENGINE: engines[0] }, { TABLE_NAME: 'addresses', ENGINE: engines[1] }]];
+                    if (/SELECT id FROM users WHERE id = \? FOR UPDATE/.test(sql)) {
+                        const previous = state.lock;
+                        let unlock;
+                        state.lock = new Promise((resolve) => { unlock = resolve; });
+                        await previous;
+                        releaseLock = unlock;
+                        return [state.users.has(Number(params[0])) ? [{ id: Number(params[0]) }] : []];
+                    }
+                    if (sql.includes('SELECT COUNT(*) AS total FROM addresses')) return [[{ total: state.addresses.filter((row) => row.user_id === Number(params[0])).length }]];
+                    if (sql.startsWith('INSERT INTO addresses')) {
+                        const [user_id, receiver_name, receiver_phone, address_line, ward, district, province, is_default] = params;
+                        const row = { id: state.nextId++, user_id, receiver_name, receiver_phone, address_line, ward, district, province, is_default, created_at: new Date() };
+                        state.addresses.push(row);
+                        return [{ insertId: row.id }];
+                    }
+                    if (sql.startsWith('SELECT id, user_id') || sql.startsWith('SELECT id, is_default') || sql.startsWith('SELECT id FROM addresses WHERE id = ? AND user_id = ? FOR UPDATE')) {
+                        const row = state.addresses.find((item) => item.id === Number(params[0]) && item.user_id === Number(params[1]));
+                        return [row ? [{ ...row }] : []];
+                    }
+                    if (sql.startsWith('SELECT id FROM addresses WHERE user_id = ? ORDER BY')) {
+                        const rows = state.addresses.filter((row) => row.user_id === Number(params[0])).sort((a, b) => b.created_at - a.created_at || b.id - a.id);
+                        return [rows.slice(0, 1).map(({ id }) => ({ id }))];
+                    }
+                    if (sql.startsWith('SELECT id, user_id')) return [[]];
+                    if (sql.startsWith('SELECT')) {
+                        let rows = state.addresses;
+                        if (sql.includes('WHERE id = ? AND user_id = ?')) rows = rows.filter((row) => row.id === Number(params[0]) && row.user_id === Number(params[1]));
+                        else if (sql.includes('WHERE user_id = ?')) rows = rows.filter((row) => row.user_id === Number(params[0]));
+                        return [rows.map((row) => ({ ...row }))];
+                    }
+                    if (sql.startsWith('UPDATE addresses SET is_default = 0 WHERE user_id = ? AND id <> ?')) {
+                        for (const row of state.addresses) if (row.user_id === Number(params[0]) && row.id !== Number(params[1])) row.is_default = 0;
+                        return [{ affectedRows: 1 }];
+                    }
+                    if (sql.startsWith('UPDATE addresses SET is_default = 0 WHERE user_id = ?')) {
+                        for (const row of state.addresses) if (row.user_id === Number(params[0])) row.is_default = 0;
+                        return [{ affectedRows: 1 }];
+                    }
+                    if (sql.startsWith('UPDATE addresses SET is_default = 1 WHERE id = ? AND user_id = ?')) {
+                        const row = state.addresses.find((item) => item.id === Number(params[0]) && item.user_id === Number(params[1]));
+                        if (row) row.is_default = 1;
+                        return [{ affectedRows: row ? 1 : 0 }];
+                    }
+                    if (sql.startsWith('UPDATE addresses SET receiver_name')) {
+                        const [receiver_name, receiver_phone, address_line, ward, district, province, is_default, id, user_id] = params;
+                        const row = state.addresses.find((item) => item.id === Number(id) && item.user_id === Number(user_id));
+                        if (row) Object.assign(row, { receiver_name, receiver_phone, address_line, ward, district, province, is_default });
+                        return [{ affectedRows: row ? 1 : 0 }];
+                    }
+                    if (sql.startsWith('DELETE FROM addresses')) {
+                        const before = state.addresses.length;
+                        state.addresses = state.addresses.filter((row) => !(row.id === Number(params[0]) && row.user_id === Number(params[1])));
+                        return [{ affectedRows: before - state.addresses.length }];
+                    }
+                    throw new Error(`Unexpected SQL in test: ${sql}`);
+                },
+            };
+        },
+    };
+    const controller = createAddressController({ db });
+    const call = async (method, { id = 1, role = 'customer' } = {}, body = {}, params = {}) => {
+        const req = { user: { id, role }, body, params };
+        const res = { statusCode: 200, status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
+        await controller[method](req, res);
+        return res;
+    };
+    return { state, call };
+}
+
+const valid = (extra = {}) => ({ receiver_name: 'Nguyen A', receiver_phone: '0900000000', address_line: '12 Nguyen Hue', ward: 'Ben Nghe', district: 'Quan 1', province: 'TP HCM', ...extra });
+
+test('address validation enforces schema lengths, required fields and phone shape', () => {
+    assert.equal(validateAddress(valid()).receiver_name, 'Nguyen A');
+    for (const patch of [valid({ receiver_name: 'x'.repeat(101) }), valid({ receiver_phone: '1'.repeat(21) }), valid({ address_line: 'x'.repeat(256) }), valid({ province: 'x'.repeat(101) }), valid({ receiver_phone: 'abc' }), valid({ address_line: ' ' })]) {
+        assert.throws(() => validateAddress(patch), { status: 400 });
+    }
+});
+
+test('customer can add and update only their own address; first address becomes default', async () => {
+    const h = createHarness();
+    const created = await h.call('create', {}, valid());
+    assert.equal(created.statusCode, 201);
+    assert.equal(created.body.data.is_default, 1);
+    const updated = await h.call('update', {}, valid({ receiver_name: 'Nguyen B', is_default: 1 }), { id: created.body.data.id });
+    assert.equal(updated.body.data.receiver_name, 'Nguyen B');
+    const stranger = await h.call('update', { id: 2 }, valid(), { id: created.body.data.id });
+    assert.equal(stranger.statusCode, 404);
+    assert.equal(h.state.addresses[0].receiver_name, 'Nguyen B');
+});
+
+test('list is scoped to the authenticated customer and invalid input does not write', async () => {
+    const h = createHarness();
+    await h.call('create', {}, valid());
+    await h.call('create', { id: 2 }, valid({ receiver_name: 'Customer Two' }));
+    const list = await h.call('list', { id: 2 });
+    assert.deepEqual(list.body.data.map((row) => row.receiver_name), ['Customer Two']);
+    const writeCount = h.state.statements.filter((sql) => /^(INSERT|UPDATE|DELETE)/i.test(sql.trim())).length;
+    const invalid = await h.call('create', {}, valid({ address_line: 'x'.repeat(256) }));
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(h.state.statements.filter((sql) => /^(INSERT|UPDATE|DELETE)/i.test(sql.trim())).length, writeCount);
+});
+
+test('write API fails closed when tables cannot support transactional locking', async () => {
+    const h = createHarness({ engines: ['InnoDB', 'MyISAM'] });
+    const response = await h.call('create', {}, valid());
+    assert.equal(response.statusCode, 503);
+    assert.equal(h.state.addresses.length, 0);
+    assert.equal(h.state.statements.some((sql) => /^(INSERT|UPDATE|DELETE)/i.test(sql.trim())), false);
+});
+
+test('admin and unauthenticated contexts cannot use customer address controller', async () => {
+    const h = createHarness();
+    assert.equal((await h.call('create', { role: 'admin' }, valid())).statusCode, 403);
+    const req = { user: null, params: {}, body: {} };
+    const res = { statusCode: 200, status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
+    await h.call('list', { id: 0, role: 'customer' });
+    const { createAddressController } = require('../src/controllers/addressController');
+    await createAddressController({ db: { execute: async () => [[]] } }).list(req, res);
+    assert.equal(res.statusCode, 401);
+});
+
+test('default changes are serialized by customer lock and deleting default promotes remaining address', async () => {
+    const h = createHarness();
+    const first = await h.call('create', {}, valid());
+    const second = await h.call('create', {}, valid({ receiver_name: 'Nguyen B', is_default: 0 }));
+    const [left, right] = await Promise.all([
+        h.call('setDefault', {}, {}, { id: first.body.data.id }),
+        h.call('setDefault', {}, {}, { id: second.body.data.id }),
+    ]);
+    assert.equal(left.statusCode, 200);
+    assert.equal(right.statusCode, 200);
+    assert.equal(h.state.addresses.filter((row) => row.is_default === 1).length, 1);
+    const defaultAddress = h.state.addresses.find((row) => row.is_default === 1);
+    const removed = await h.call('remove', {}, {}, { id: defaultAddress.id });
+    assert.equal(removed.statusCode, 200);
+    assert.equal(h.state.addresses.filter((row) => row.is_default === 1).length, 1);
+});
+
+test('another customer cannot delete or select a default address they do not own', async () => {
+    const h = createHarness();
+    const created = await h.call('create', {}, valid());
+    const deleted = await h.call('remove', { id: 2 }, {}, { id: created.body.data.id });
+    const selected = await h.call('setDefault', { id: 2 }, {}, { id: created.body.data.id });
+    assert.equal(deleted.statusCode, 404);
+    assert.equal(selected.statusCode, 404);
+    assert.equal(h.state.addresses.length, 1);
+});
+
+test('address actions never write order or cart records; order address remains an independent snapshot', async () => {
+    const h = createHarness();
+    const created = await h.call('create', {}, valid());
+    await h.call('update', {}, valid({ receiver_name: 'Updated recipient' }), { id: created.body.data.id });
+    await h.call('remove', {}, {}, { id: created.body.data.id });
+    assert.equal(h.state.statements.some((sql) => /\b(orders|order_items|cart_items)\b/i.test(sql)), false);
+});

@@ -298,9 +298,8 @@ function CustomRequest() {
               <label className="request-upload-box" htmlFor="images">
                 <span className="request-upload-icon" aria-hidden="true">＋</span>
                 <span><strong>Chọn ảnh từ thiết bị</strong><small>JPG, PNG hoặc WEBP · tối đa 5 ảnh · 5 MB mỗi ảnh</small></span>
-                <input id="images" name="images" type="file" multiple disabled={isGeneratingImages} aria-describedby="handmade-reference-hint" accept=".jpg,.jpeg,.png,.webp" onChange={handleImages} />
+                <input id="images" name="images" type="file" multiple disabled={isGeneratingImages} accept=".jpg,.jpeg,.png,.webp" onChange={handleImages} />
               </label>
-              <small className="form-hint" id="handmade-reference-hint">Ảnh sẽ được gửi kèm yêu cầu để shop tham khảo.</small>
               {previews.length > 0 && <div className="request-image-preview request-image-preview--refined">
                 {previews.map((image) => <figure key={image.url}>
                   <img src={image.url} alt={image.name} />
@@ -315,7 +314,7 @@ function CustomRequest() {
             </section>
 
             <section className="request-form-section lnm-ai-section" aria-labelledby="customer-ai-title">
-              <div className="form-section-title"><span>03</span><div><h2 id="customer-ai-title">AI gợi ý thiết kế <small>(không bắt buộc)</small></h2><p>Dùng mô tả sản phẩm ở trên và ảnh tham khảo bạn chọn để tạo mẫu mới.</p></div></div>
+              <div className="form-section-title"><span>03</span><div><h2 id="customer-ai-title">AI gợi ý thiết kế <small>(không bắt buộc)</small></h2></div></div>
               <div className="lnm-ai-create-row">
                 <span>{selectedReferenceIndex === null ? 'Đang tạo từ mô tả' : `Đang dùng ảnh tham khảo ${selectedReferenceIndex + 1}`}</span>
                 <span className={`lnm-ai-quota${aiQuota?.remaining === 0 ? ' is-empty' : ''}`} aria-live="polite">
@@ -328,8 +327,7 @@ function CustomRequest() {
               {isGeneratingImages && <p className="lnm-ai-progress" role="status">Đang tạo tuần tự tối đa 3 mẫu. Vui lòng chờ hoàn tất.</p>}
               {aiImageMessage && <p className="lnm-idea-ai__message" role="status">{aiImageMessage}</p>}
               {aiImageError && <p className="lnm-idea-ai__error" role="alert">{aiImageError}</p>}
-              {aiOptions.length > 0
-                ? <div className="lnm-ai-options" aria-label="Ba mẫu thiết kế AI mới">
+              {aiOptions.length > 0 && <div className="lnm-ai-options" aria-label="Mẫu thiết kế AI mới">
                     {aiOptions.map((option) => <article className={`lnm-ai-option${selectedAiOption?.index === option.index ? ' is-selected' : ''}`} key={option.index}>
                       <img src={getImageSrc(option.image_url)} alt={`Mẫu thiết kế ${option.index + 1}`} loading="lazy" />
                       <div className="lnm-ai-option-caption"><strong>Mẫu {option.index + 1}</strong><small>Ý tưởng tham khảo</small></div>
@@ -337,8 +335,7 @@ function CustomRequest() {
                         {selectedAiOption?.index === option.index ? 'Đã chọn' : 'Chọn mẫu'}
                       </button>
                     </article>)}
-                  </div>
-                : <div className="lnm-ai-empty"><span aria-hidden="true">✦</span><p>Ba mẫu mới sẽ xuất hiện ở đây. Bạn có thể bỏ qua AI và gửi yêu cầu như bình thường.</p></div>}
+                  </div>}
               <small className="lnm-ai-privacy">Mẫu AI chỉ để tham khảo ý tưởng. Shop sẽ gửi mẫu thiết kế chính thức cùng báo giá để bạn xác nhận.</small>
             </section>
 

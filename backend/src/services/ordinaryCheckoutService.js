@@ -75,4 +75,26 @@ async function requireOrdinaryCheckoutSchema(connection) {
     }
     return mode;
 }
-module.exports = { requireOrdinaryCheckoutSchema };
+
+async function requireBuyNowCheckoutSchema(connection) {
+    const mode = await requireOrdinaryCheckoutSchema(connection);
+    const [columns] = await connection.execute(`SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, CHARACTER_OCTET_LENGTH, CHARACTER_SET_NAME
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'note'`);
+    const note = columns[0];
+    // The longest accepted marker is 10 framing characters plus an 80-character key.
+    // Require room for it even when the customer's note is empty; per-request note
+    // capacity is checked before opening the write transaction.
+    if (!note || !['varchar', 'text'].includes(note.DATA_TYPE)
+        || !['utf8mb4', 'utf8', 'utf8mb3'].includes(note.CHARACTER_SET_NAME)
+        || Number(note.CHARACTER_MAXIMUM_LENGTH || 0) < 90
+        || Number(note.CHARACTER_OCTET_LENGTH || 0) < 90) throw fail();
+    return {
+        mode,
+        noteMaxCharacters: Number(note.CHARACTER_MAXIMUM_LENGTH),
+        noteMaxBytes: Number(note.CHARACTER_OCTET_LENGTH),
+        noteCharacterSet: note.CHARACTER_SET_NAME,
+    };
+}
+
+module.exports = { requireOrdinaryCheckoutSchema, requireBuyNowCheckoutSchema };

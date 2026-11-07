@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
+import { startBuyNow } from '../utils/buyNow'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
+import './HomeCategories.css'
 
 const heroImages = [
   '/images/home-hero-main-new.png',
@@ -58,21 +60,27 @@ const occasionGuides = [
     description: 'Thú len, móc khóa và bó hoa nhỏ xinh để tặng người thân.',
     image: '/images/about-gallery-01.png',
     to: '/products',
+    search: 'thú len',
     tag: 'Dễ thương',
+    action: 'Khám phá',
   },
   {
     title: 'Quà kỷ niệm',
     description: 'Hoa len và set quà giữ được lâu, hợp những dịp thật đặc biệt.',
     image: '/images/about-gallery-02.png',
     to: '/products',
+    search: 'hoa len',
     tag: 'Lưu giữ lâu',
+    action: 'Khám phá',
   },
   {
     title: 'Phụ kiện đi chơi',
     description: 'Túi len, móc khóa và món nhỏ phối cùng outfit hằng ngày.',
     image: '/images/about-gallery-03.png',
     to: '/products',
+    search: 'túi len',
     tag: 'Nổi bật',
+    action: 'Khám phá',
   },
   {
     title: 'Ý tưởng riêng',
@@ -80,6 +88,7 @@ const occasionGuides = [
     image: '/images/about-gallery-04.png',
     to: '/custom-request',
     tag: 'Cá nhân hóa',
+    action: 'Tùy chỉnh',
   },
 ]
 const trustReasons = [
@@ -113,6 +122,7 @@ function Home() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [addingProductId, setAddingProductId] = useState(null)
+  const [buyingProductId, setBuyingProductId] = useState(null)
   const [favoritingProductId, setFavoritingProductId] = useState(null)
 
   useEffect(() => {
@@ -137,7 +147,7 @@ function Home() {
       .catch(() => setHomeCategories(fallbackCategories))
   }, [])
 
-  const handleAddToCart = async (product, redirectToCart = false) => {
+  const handleAddToCart = async (product) => {
     setMessage('')
     setError('')
 
@@ -159,16 +169,28 @@ function Home() {
       })
       window.dispatchEvent(new Event('cartChanged'))
 
-      if (redirectToCart) {
-        navigate('/cart')
-        return
-      }
-
       setMessage('Đã thêm sản phẩm vào giỏ hàng.')
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Không thể thêm sản phẩm vào giỏ hàng.')
     } finally {
       setAddingProductId(null)
+    }
+  }
+
+  const handleBuyNow = (product) => {
+    setMessage('')
+    setError('')
+    if (!product || Number(product.stock_quantity || 0) < 1) {
+      setError('Sản phẩm đã hết hàng.')
+      return
+    }
+
+    try {
+      setBuyingProductId(product.id)
+      startBuyNow(product.id, 1, navigate)
+    } catch {
+      setBuyingProductId(null)
+      setError('Không thể chuyển đến thanh toán. Vui lòng thử lại.')
     }
   }
 
@@ -236,15 +258,17 @@ function Home() {
           <div className="home-category-strip-grid">
             {homeCategories.slice(0, 6).map(([category, image, categoryId]) => (
               <Link
-                className="home-category-card-v2"
+                className="home-category-card-modern"
                 to={categoryId ? `/products?category=${categoryId}` : '/products'}
                 key={category}
               >
                 <span className="home-category-photo">
                   <img src={image} alt={category} />
                 </span>
-                <span className="home-category-name">{category}</span>
-                <span className="home-category-link-text">→</span>
+                <span className="home-category-caption">
+                  <span className="home-category-name">{category}</span>
+                  <span className="home-category-link-text" aria-hidden="true">→</span>
+                </span>
               </Link>
             ))}
           </div>
@@ -300,10 +324,10 @@ function Home() {
                       <button
                         className="home-buy-button"
                         type="button"
-                        disabled={addingProductId === product.id || product.stock_quantity < 1}
-                        onClick={() => handleAddToCart(product, true)}
+                        disabled={addingProductId === product.id || buyingProductId === product.id || product.stock_quantity < 1}
+                        onClick={() => handleBuyNow(product)}
                       >
-                        Mua ngay
+                        {buyingProductId === product.id ? 'Đang chuyển…' : 'Mua ngay'}
                       </button>
                     </div>
                   </div>
@@ -354,7 +378,11 @@ function Home() {
 
           <div className="home-occasion-grid">
             {occasionGuides.map((guide) => (
-              <Link className="home-occasion-card" key={guide.title} to={guide.to}>
+              <Link
+                className="home-occasion-card"
+                key={guide.title}
+                to={guide.search ? `${guide.to}?search=${encodeURIComponent(guide.search)}` : guide.to}
+              >
                 <span className="home-occasion-image">
                   <img src={guide.image} alt={guide.title} />
                   <small>{guide.tag}</small>
@@ -362,7 +390,7 @@ function Home() {
                 <span className="home-occasion-copy">
                   <strong>{guide.title}</strong>
                   <em>{guide.description}</em>
-                  <span>Khám phá →</span>
+                  <span>{guide.action} <span aria-hidden="true">→</span></span>
                 </span>
               </Link>
             ))}
@@ -434,14 +462,11 @@ function Home() {
           <div className="home-review-grid">
             {customerReviews.map(([name, content]) => (
               <article className="home-review-card" key={name}>
-                <div className="home-review-stars">★★★★★</div>
+                <div className="home-review-kicker">Lời chia sẻ</div>
                 <p>“{content}”</p>
                 <div className="home-review-author">
                   <span>{name.charAt(0)}</span>
-                  <div>
-                    <strong>{name}</strong>
-                    <small>Đã mua hàng ✓</small>
-                  </div>
+                  <strong>{name}</strong>
                 </div>
               </article>
             ))}
@@ -449,7 +474,7 @@ function Home() {
 
           <div className="home-gallery-head">
             <span></span>
-            <strong>Góc nhỏ của khách hàng</strong>
+            <strong>Một chút xinh xắn từ Len Nhà Mình</strong>
             <span></span>
           </div>
 

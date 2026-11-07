@@ -4,35 +4,52 @@ import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
 import { getCategoryAwareRecommendations } from '../utils/recommendProducts'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
+import './Orders.css'
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
-
-const statusTabs = [
-  { label: 'Tất cả', value: 'all' },
-  { label: 'Chờ xác nhận / thanh toán', value: 'pending' },
-  { label: 'Chờ lấy hàng', value: 'confirmed' },
-  { label: 'Đang chuẩn bị', value: 'processing', aliases: ['processing', 'ready'] },
-  { label: 'Đang giao', value: 'shipping', aliases: ['shipping', 'delivered'] },
-  { label: 'Hoàn thành', value: 'completed' },
-  { label: 'Đã hủy', value: 'cancelled' },
-]
-
-const getStatusClass = (status = '') => {
-  const normalized = status.toLowerCase()
-
-  if (normalized.includes('hủy') || normalized.includes('cancel')) return 'cancelled'
-  if (normalized.includes('giao') || normalized.includes('hoàn') || normalized.includes('completed')) return 'completed'
-  if (normalized.includes('xác nhận') || normalized.includes('confirm')) return 'confirmed'
-  if (normalized.includes('chờ') || normalized.includes('pending')) return 'pending'
-
-  return 'processing'
+const dateValue = (value) => {
+  const date = value ? new Date(value) : null
+  return date && !Number.isNaN(date.getTime())
+    ? new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)
+    : 'Ngày chưa cập nhật'
 }
 
-const getPrimaryAction = (status = '') => {
-  if (status === 'shipping' || status === 'delivered') return 'Theo dõi đơn'
-  if (status === 'completed') return 'Xem lại đơn'
-  if (status === 'cancelled') return 'Mua lại'
-  return 'Xem chi tiết'
+const paymentLabels = {
+  unpaid: 'Chưa thanh toán',
+  pending: 'Chờ xác nhận thanh toán',
+  deposit_paid: 'Đã thanh toán cọc',
+  paid: 'Đã thanh toán',
+  failed: 'Thanh toán thất bại',
+}
+
+const orderStatusOrder = ['pending', 'confirmed', 'processing', 'ready', 'shipping', 'delivered', 'completed', 'cancelled']
+const statusClass = (status = '') => {
+  if (['cancelled', 'canceled'].includes(status)) return 'is-cancelled'
+  if (['completed', 'delivered'].includes(status)) return 'is-complete'
+  if (['shipping'].includes(status)) return 'is-shipping'
+  if (['confirmed', 'processing', 'ready'].includes(status)) return 'is-active'
+  return 'is-pending'
+}
+
+function OrderProduct({ item, orderId }) {
+  const destination = item.product_id ? `/products/${item.product_id}` : `/orders/${orderId}`
+  return (
+    <div className="co-product">
+      <Link className="co-product-image" to={destination} aria-label={`Xem ${item.product_name || 'sản phẩm'}`}>
+        {item.image_url && <img src={getImageSrc(item.image_url)} alt={item.product_name || 'Sản phẩm trong đơn'} onError={(event) => {
+          event.currentTarget.hidden = true
+          const fallback = event.currentTarget.parentElement?.querySelector('.co-image-fallback')
+          if (fallback) fallback.hidden = false
+        }} />}
+        <span className="co-image-fallback" hidden>LH</span>
+      </Link>
+      <div className="co-product-info">
+        <strong>{item.product_name || 'Sản phẩm handmade'}</strong>
+        <span>{`Số lượng: ${item.quantity || 1}`}</span>
+      </div>
+      <b className="co-product-price">{formatCurrency(item.subtotal ?? Number(item.price || 0) * Number(item.quantity || 0))}</b>
+    </div>
+  )
 }
 
 function Orders() {
@@ -44,54 +61,61 @@ function Orders() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
   const [addingProductId, setAddingProductId] = useState(null)
   const [favoritingProductId, setFavoritingProductId] = useState(null)
 
   useEffect(() => {
     if (!localStorage.getItem('token')) {
       navigate('/login')
-      return
+      return undefined
     }
 
+    let active = true
     const loadOrders = async () => {
+      setIsLoading(true)
+      setError('')
       try {
-        const [orderResponse, productResponse] = await Promise.all([
-          api.get('/orders'),
-          api.get('/products'),
-        ])
+        const orderResponse = await api.get('/orders')
         const baseOrders = orderResponse.data.data || []
-        const detailedOrders = await Promise.all(
-          baseOrders.map(async (order) => {
-            try {
-              const detailResponse = await api.get(`/orders/${order.id}`)
-              return { ...order, ...detailResponse.data.data }
-            } catch {
-              return order
-            }
-          })
-        )
-        const products = productResponse.data.data || []
-        const orderedItems = detailedOrders.flatMap((order) => order.items || [])
-        const orderedProductIds = orderedItems.map((item) => Number(item.product_id)).filter(Boolean)
+        const detailedOrders = await Promise.all(baseOrders.map(async (order) => {
+          try {
+            const detailResponse = await api.get(`/orders/${order.id}`)
+            return { ...order, ...detailResponse.data.data }
+          } catch {
+            return order
+          }
+        }))
 
+        if (!active) return
         setOrders(detailedOrders)
-        setRecommendedProducts(
-          getCategoryAwareRecommendations({
+
+        // Recommendations are optional; a recommendation API failure must not hide order history.
+        try {
+          const productResponse = await api.get('/products')
+          if (!active) return
+          const products = productResponse.data.data || []
+          const orderedItems = detailedOrders.flatMap((order) => order.items || [])
+          const orderedProductIds = orderedItems.map((item) => Number(item.product_id)).filter(Boolean)
+          setRecommendedProducts(getCategoryAwareRecommendations({
             products,
             referenceItems: orderedItems,
             excludeProductIds: orderedProductIds,
             limit: 5,
-          }),
-        )
+          }))
+        } catch {
+          if (active) setRecommendedProducts([])
+        }
       } catch (requestError) {
-        setError(requestError.response?.data?.message || 'Không thể tải đơn hàng.')
+        if (active) setError(requestError.response?.data?.message || 'Không thể tải đơn hàng. Vui lòng thử lại.')
       } finally {
-        setIsLoading(false)
+        if (active) setIsLoading(false)
       }
     }
 
     loadOrders()
-  }, [navigate])
+    return () => { active = false }
+  }, [navigate, reloadKey])
 
   useEffect(() => {
     let active = true
@@ -105,10 +129,15 @@ function Orders() {
         const freshById = new Map((response.data.data || []).map((item) => [String(item.id), item]))
         setOrders((current) => current.map((order) => {
           const fresh = freshById.get(String(order.id))
-          return fresh ? { ...order, order_status: fresh.order_status, order_status_label: fresh.order_status_label,
-            payment_status: fresh.payment_status, updated_at: fresh.updated_at } : order
+          return fresh ? {
+            ...order,
+            order_status: fresh.order_status,
+            order_status_label: fresh.order_status_label,
+            payment_status: fresh.payment_status,
+            updated_at: fresh.updated_at,
+          } : order
         }))
-      } catch { /* Keep the last visible state if a background refresh is temporarily unavailable. */ }
+      } catch { /* Keep the last loaded status while temporarily offline. */ }
       finally { inFlight = false }
     }
     const timer = window.setInterval(syncStatuses, 20000)
@@ -122,61 +151,59 @@ function Orders() {
     }
   }, [])
 
-  const totalSpent = orders.reduce((sum, order) => sum + Number(order.total_amount || 0), 0)
-  const handmadeCount = orders.filter((order) => order.custom_request_id).length
+  const statusFilters = useMemo(() => {
+    const present = new Map()
+    orders.forEach((order) => {
+      if (!order.order_status || present.has(order.order_status)) return
+      present.set(order.order_status, order.order_status_label || order.order_status)
+    })
+    return [...present.entries()]
+      .sort(([left], [right]) => {
+        const leftIndex = orderStatusOrder.indexOf(left)
+        const rightIndex = orderStatusOrder.indexOf(right)
+        return (leftIndex < 0 ? orderStatusOrder.length : leftIndex) - (rightIndex < 0 ? orderStatusOrder.length : rightIndex)
+      })
+      .map(([value, label]) => ({ value, label }))
+  }, [orders])
+
+  const sortedOrders = useMemo(() => [...orders].sort((left, right) => {
+    const leftDate = new Date(left.created_at || 0).getTime() || 0
+    const rightDate = new Date(right.created_at || 0).getTime() || 0
+    return rightDate - leftDate
+  }), [orders])
 
   const filteredOrders = useMemo(() => {
-    const selectedTab = statusTabs.find((tab) => tab.value === activeStatus)
-    const searchText = keyword.trim().toLowerCase()
-
-    return orders.filter((order) => {
-      const orderStatus = order.order_status || ''
-      const matchesStatus = activeStatus === 'all'
-        || orderStatus === activeStatus
-        || selectedTab?.aliases?.includes(orderStatus)
-
-      const itemText = (order.items || [])
-        .map((item) => item.product_name)
-        .join(' ')
-        .toLowerCase()
-      const matchesKeyword = !searchText
-        || `${order.order_code || ''} ${order.custom_request_code || ''} ${itemText}`.toLowerCase().includes(searchText)
-
-      return matchesStatus && matchesKeyword
+    const searchText = keyword.trim().toLocaleLowerCase('vi')
+    return sortedOrders.filter((order) => {
+      const matchesStatus = activeStatus === 'all' || order.order_status === activeStatus
+      const searchableCode = `${order.order_code || ''} ${order.custom_request_code || ''}`.toLocaleLowerCase('vi')
+      return matchesStatus && (!searchText || searchableCode.includes(searchText))
     })
-  }, [activeStatus, keyword, orders])
+  }, [activeStatus, keyword, sortedOrders])
 
-  const getTabCount = (tab) => tab.value === 'all'
+  const getStatusCount = (status) => status === 'all'
     ? orders.length
-    : orders.filter((order) => tab.value === order.order_status || tab.aliases?.includes(order.order_status)).length
+    : orders.filter((order) => order.order_status === status).length
+
+  const retryLoad = () => {
+    setIsLoading(true)
+    setError('')
+    setReloadKey((current) => current + 1)
+  }
 
   const handleAddToCart = async (product) => {
     setMessage('')
     setError('')
-
-    if (!localStorage.getItem('token')) {
-      navigate('/login')
-      return
-    }
-
-    if (Number(product.stock_quantity || 0) < 1) {
-      setError('Sản phẩm đã hết hàng.')
-      return
-    }
-
+    if (!localStorage.getItem('token')) { navigate('/login'); return }
+    if (Number(product.stock_quantity || 0) < 1) { setError('Sản phẩm đã hết hàng.'); return }
     try {
       setAddingProductId(product.id)
-      await api.post('/cart/items', {
-        product_id: product.id,
-        quantity: 1,
-      })
+      await api.post('/cart/items', { product_id: product.id, quantity: 1 })
       window.dispatchEvent(new Event('cartChanged'))
       setMessage('Đã thêm sản phẩm vào giỏ hàng.')
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Không thể thêm sản phẩm vào giỏ hàng.')
-    } finally {
-      setAddingProductId(null)
-    }
+    } finally { setAddingProductId(null) }
   }
 
   const handleToggleFavorite = async (event, product) => {
@@ -184,7 +211,6 @@ function Orders() {
     event.stopPropagation()
     setMessage('')
     setError('')
-
     try {
       setFavoritingProductId(product.id)
       await toggleProductFavorite({
@@ -195,205 +221,156 @@ function Orders() {
         onMessage: setMessage,
         onError: setError,
       })
-    } finally {
-      setFavoritingProductId(null)
-    }
+    } finally { setFavoritingProductId(null) }
   }
 
   return (
-    <section className="orders-page orders-redesign-page">
-      <div className="container">
-        <nav className="orders-breadcrumb" aria-label="breadcrumb">
-          <Link to="/">Trang chủ</Link>
-          <span>/</span>
-          <strong>Đơn hàng của tôi</strong>
+    <main className="customer-orders-page">
+      <div className="co-container">
+        <nav className="co-breadcrumb" aria-label="Điều hướng">
+          <Link to="/">Trang chủ</Link><span aria-hidden="true">/</span><span>Đơn hàng của tôi</span>
         </nav>
 
-        <div className="orders-hero orders-redesign-hero">
-          <div className="page-title">
-            <span className="section-eyebrow">Đơn hàng</span>
+        <header className="co-heading">
+          <div>
+            <span className="co-eyebrow">Tài khoản của bạn</span>
             <h1>Đơn hàng của tôi</h1>
-            <p>Theo dõi và quản lý các món len bạn đã đặt.</p>
+            <p>Theo dõi trạng thái và lịch sử mua sắm của bạn.</p>
           </div>
+          {!isLoading && !error && <span className="co-order-count">{orders.length} đơn hàng</span>}
+        </header>
 
-          <div className="orders-overview">
-            <article>
-              <span>Tổng đơn</span>
-              <strong>{orders.length}</strong>
-            </article>
-            <article>
-              <span>Đặt riêng</span>
-              <strong>{handmadeCount}</strong>
-            </article>
-            <article>
-              <span>Tổng giá trị đơn</span>
-              <strong>{formatCurrency(totalSpent)}</strong>
-            </article>
-          </div>
-        </div>
-
-        <div className="orders-filter-panel">
-          <div className="orders-status-tabs" role="tablist" aria-label="Lọc đơn hàng theo trạng thái">
-            {statusTabs.map((tab) => (
-              <button
-                className={activeStatus === tab.value ? 'active' : ''}
-                key={tab.value}
-                type="button"
-                aria-pressed={activeStatus === tab.value}
-                onClick={() => setActiveStatus(tab.value)}
-              >
-                <span>{tab.label}</span><small>{getTabCount(tab)}</small>
+        {!error && orders.length > 0 && (
+          <section className="co-toolbar" aria-label="Tìm kiếm và lọc đơn hàng">
+            <label className="co-search">
+              <span aria-hidden="true">⌕</span>
+              <input
+                type="search"
+                value={keyword}
+                onChange={(event) => setKeyword(event.target.value)}
+                placeholder="Tìm theo mã đơn hàng"
+                aria-label="Tìm theo mã đơn hàng"
+              />
+              {keyword && <button type="button" onClick={() => setKeyword('')} aria-label="Xóa từ khóa">×</button>}
+            </label>
+            <div className="co-status-filters" role="group" aria-label="Lọc theo trạng thái đơn hàng">
+              <button type="button" className={activeStatus === 'all' ? 'is-selected' : ''} aria-pressed={activeStatus === 'all'} onClick={() => setActiveStatus('all')}>
+                Tất cả <span>{orders.length}</span>
               </button>
-            ))}
-          </div>
+              {statusFilters.map((status) => (
+                <button type="button" key={status.value} className={activeStatus === status.value ? 'is-selected' : ''} aria-pressed={activeStatus === status.value} onClick={() => setActiveStatus(status.value)}>
+                  {status.label} <span>{getStatusCount(status.value)}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
-          <label className="orders-search-box">
-            <span>⌕</span>
-            <input
-              type="search"
-              value={keyword}
-              onChange={(event) => setKeyword(event.target.value)}
-              placeholder="Tìm theo mã đơn hàng hoặc tên sản phẩm..."
-            />
-          </label>
-        </div>
+        {message && <div className="co-notice is-success" role="status">{message}</div>}
+        {error && <div className="co-error" role="alert"><span>{error}</span><button type="button" onClick={retryLoad}>Thử lại</button></div>}
 
-        {isLoading && <div className="alert alert-light">Đang tải đơn hàng...</div>}
-        {message && <div className="alert alert-success">{message}</div>}
-        {error && <div className="alert alert-danger">{error}</div>}
+        {isLoading && <div className="co-skeleton-list" aria-label="Đang tải đơn hàng" aria-busy="true">
+          {[0, 1, 2].map((item) => <div className="co-skeleton-card" key={item}><i /><div><i /><i /></div><i /></div>)}
+        </div>}
 
         {!isLoading && !error && orders.length === 0 && (
-          <div className="cart-empty">
+          <div className="co-empty">
+            <span className="co-empty-mark" aria-hidden="true">LH</span>
             <h2>Bạn chưa có đơn hàng nào</h2>
-            <Link className="btn btn-primary-custom" to="/products">Tiếp tục mua sắm</Link>
+            <p>Những đơn hàng bạn đặt sẽ xuất hiện tại đây.</p>
+            <Link className="co-primary-button" to="/products">Khám phá sản phẩm</Link>
           </div>
         )}
 
-        {!isLoading && orders.length > 0 && filteredOrders.length === 0 && (
-          <div className="cart-empty">
+        {!isLoading && !error && orders.length > 0 && filteredOrders.length === 0 && (
+          <div className="co-empty co-empty-compact">
             <h2>Không tìm thấy đơn hàng phù hợp</h2>
-            <button className="btn btn-outline-custom" type="button" onClick={() => { setKeyword(''); setActiveStatus('all') }}>
-              Xem tất cả đơn hàng
-            </button>
+            <p>Thử đổi mã đơn hoặc xóa bộ lọc để xem lại lịch sử.</p>
+            <button className="co-secondary-button" type="button" onClick={() => { setKeyword(''); setActiveStatus('all') }}>Xóa bộ lọc</button>
           </div>
         )}
 
-        <div className="orders-card-list">
-          {filteredOrders.map((order) => {
-            const visibleItems = (order.items || []).slice(0, 2)
-            const hiddenItemCount = Math.max(0, Number(order.items?.length || 0) - visibleItems.length)
-
-            return (
-              <article className={`order-modern-card order-modern-card--${order.order_status || 'unknown'}`} key={order.id}>
-                <div className="order-modern-head">
-                  <div>
-                    <strong>Đơn hàng #{order.order_code}</strong>
-                    <span>Đặt ngày {new Date(order.created_at).toLocaleDateString('vi-VN')}</span>
-                  </div>
-                  <span className={`status-pill ${getStatusClass(order.order_status_label || order.order_status)}`}>
-                    {order.order_status_label || 'Đang cập nhật'}
-                  </span>
-                </div>
-
-                {order.custom_request_id && (
-                  <Link className="order-handmade-source" to={`/custom-requests/${order.custom_request_id}`}>
-                    Đơn đặt riêng từ yêu cầu {order.custom_request_code}
-                  </Link>
-                )}
-
-                <div className="order-modern-items">
-                  {visibleItems.length > 0 ? visibleItems.map((item) => (
-                    <div className="order-modern-item" key={item.id}>
-                      <Link className="order-modern-image" to={item.product_id ? `/products/${item.product_id}` : `/orders/${order.id}`}>
-                        {item.image_url ? <img src={getImageSrc(item.image_url)} alt={item.product_name} /> : <span>LH</span>}
-                      </Link>
-                      <div>
-                        <strong>{item.product_name}</strong>
-                        <span>Số lượng: {item.quantity}</span>
-                      </div>
-                      <b>{formatCurrency(item.subtotal || Number(item.price || 0) * Number(item.quantity || 0))}</b>
+        {!isLoading && !error && filteredOrders.length > 0 && (
+          <div className="co-order-list">
+            {filteredOrders.map((order) => {
+              const items = order.items || []
+              const visibleItems = items.slice(0, 2)
+              const hiddenCount = Math.max(items.length - visibleItems.length, 0)
+              const paymentLabel = paymentLabels[order.payment_status]
+                || (!order.payment_status ? order.payment_status_label : '')
+              return (
+                <article className="co-order-card" key={order.id}>
+                  <header className="co-card-header">
+                    <div className="co-order-ident">
+                      <span>ĐƠN HÀNG</span>
+                      <strong>{order.order_code || `#${order.id}`}</strong>
+                      <time dateTime={order.created_at || undefined}>Đặt ngày {dateValue(order.created_at)}</time>
                     </div>
-                  )) : (
-                    <div className="order-modern-item is-empty">
-                      <div className="order-modern-image"><span>LH</span></div>
-                      <div>
-                        <strong>Đơn hàng Handmade</strong>
-                        <span>Xem chi tiết để biết thêm thông tin sản phẩm.</span>
-                      </div>
-                      <b>{formatCurrency(order.total_amount)}</b>
+                    <div className="co-badges">
+                      <span className={`co-badge ${statusClass(order.order_status)}`}>{order.order_status_label || 'Đang cập nhật'}</span>
+                      {paymentLabel && <span className="co-badge is-payment">{paymentLabel}</span>}
                     </div>
+                  </header>
+
+                  {order.custom_request_id && (
+                    <Link className="co-handmade-link" to={`/custom-requests/${order.custom_request_id}`}>
+                      Đơn đặt riêng · {order.custom_request_code || 'Xem yêu cầu handmade'} <span aria-hidden="true">↗</span>
+                    </Link>
                   )}
 
-                  {hiddenItemCount > 0 && <em>+ {hiddenItemCount} sản phẩm khác</em>}
-                </div>
-
-                <div className="order-modern-foot">
-                  <span>{order.items?.length || 1} sản phẩm</span>
-                  <div>
-                    <small>Tổng đơn hàng</small>
-                    <strong>{formatCurrency(order.total_amount)}</strong>
+                  <div className="co-card-content">
+                    <div className="co-products">
+                      {visibleItems.length > 0 ? visibleItems.map((item) => <OrderProduct key={item.id || `${order.id}-${item.product_id}`} item={item} orderId={order.id} />) : (
+                        <div className="co-product co-handmade-product">
+                          <div className="co-product-image" aria-hidden="true"><span>LH</span></div>
+                          <div className="co-product-info"><strong>Đơn hàng handmade</strong><span>Xem chi tiết để biết thông tin sản phẩm.</span></div>
+                        </div>
+                      )}
+                      {hiddenCount > 0 && <span className="co-more-items">+ {hiddenCount} sản phẩm khác</span>}
+                    </div>
+                    <div className="co-total">
+                      <span>Tổng đơn hàng</span>
+                      <strong>{formatCurrency(order.total_amount)}</strong>
+                    </div>
                   </div>
-                  <div className="order-modern-actions">
-                    <Link to={`/orders/${order.id}`}>{getPrimaryAction(order.order_status)} →</Link>
-                    <Link className="secondary" to="/custom-request">Liên hệ shop</Link>
-                  </div>
-                </div>
-              </article>
-            )
-          })}
-        </div>
 
-        {recommendedProducts.length > 0 && (
+                  <footer className="co-card-footer">
+                    <span>{items.length || 1} sản phẩm</span>
+                    <Link className="co-detail-button" to={`/orders/${order.id}`}>Xem chi tiết <span aria-hidden="true">→</span></Link>
+                  </footer>
+                </article>
+              )
+            })}
+          </div>
+        )}
+
+        {recommendedProducts.length > 0 && !isLoading && (
           <section className="orders-recommend-section">
             <div className="orders-recommend-head">
-              <div>
-                <span className="section-eyebrow">Gợi ý cho bạn</span>
-                <h2>Có thể bạn cũng thích</h2>
-              </div>
+              <div><span className="section-eyebrow">Gợi ý cho bạn</span><h2>Có thể bạn cũng thích</h2></div>
               <Link to="/products">Xem tất cả</Link>
             </div>
-
             <div className="catalog-grid catalog-hover-grid orders-recommend-grid">
               {recommendedProducts.map((product) => {
-                    const badge = getProductBadge(product)
-
-                    return (
-                <article className="catalog-hover-card" key={product.id}>
-                  <Link className="catalog-hover-image" to={`/products/${product.id}`}>
-                    {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} /> : <span>Len Handmade</span>}
-                    <button aria-label={product.is_favorited ? 'Bỏ yêu thích' : 'Yêu thích'} className={`catalog-heart ${product.is_favorited ? 'is-favorited' : ''}`} type="button" disabled={favoritingProductId === product.id} onClick={(event) => handleToggleFavorite(event, product)}>{product.is_favorited ? '♥' : '♡'}</button>
-                    {badge && <small>{badge}</small>}
-                    <div className="catalog-hover-actions">
-                      <span>Xem chi tiết</span>
-                      <button
-                        type="button"
-                        disabled={addingProductId === product.id || Number(product.stock_quantity || 0) < 1}
-                        onClick={(event) => {
-                          event.preventDefault()
-                          handleAddToCart(product)
-                        }}
-                      >
-                        + Thêm giỏ hàng
-                      </button>
-                    </div>
-                  </Link>
-                  <div className="catalog-hover-body">
-                    <h2>{product.name}</h2>
-                    <p>★★★★★ <span>{getProductRatingText(product)}</span></p>
-                    <strong>{formatCurrency(product.price)}</strong>
-                  </div>
-                </article>
+                const badge = getProductBadge(product)
+                return (
+                  <article className="catalog-hover-card" key={product.id}>
+                    <Link className="catalog-hover-image" to={`/products/${product.id}`}>
+                      {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} /> : <span>Len Handmade</span>}
+                      <button aria-label={product.is_favorited ? 'Bỏ yêu thích' : 'Yêu thích'} className={`catalog-heart ${product.is_favorited ? 'is-favorited' : ''}`} type="button" disabled={favoritingProductId === product.id} onClick={(event) => handleToggleFavorite(event, product)}>{product.is_favorited ? '♥' : '♡'}</button>
+                      {badge && <small>{badge}</small>}
+                      <div className="catalog-hover-actions"><span>Xem chi tiết</span><button type="button" disabled={addingProductId === product.id || Number(product.stock_quantity || 0) < 1} onClick={(event) => { event.preventDefault(); handleAddToCart(product) }}>+ Thêm giỏ hàng</button></div>
+                    </Link>
+                    <div className="catalog-hover-body"><h2>{product.name}</h2><p>★★★★★ <span>{getProductRatingText(product)}</span></p><strong>{formatCurrency(product.price)}</strong></div>
+                  </article>
                 )
               })}
             </div>
           </section>
         )}
       </div>
-    </section>
+    </main>
   )
 }
 
 export default Orders
-
-
-

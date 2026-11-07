@@ -5,6 +5,7 @@ require("dotenv").config();
 
 const db = require("./config/database");
 const authRoutes = require("./routes/authRoutes");
+const addressRoutes = require("./routes/addressRoutes");
 const cartRoutes = require("./routes/cartRoutes");
 const categoryRoutes = require("./routes/categoryRoutes");
 const customRequestRoutes = require("./routes/customRequestRoutes");
@@ -43,6 +44,7 @@ app.use(express.json());
 app.use("/uploads", express.static(require("./config/uploadRoot")));
 
 app.use("/api/auth", authRoutes);
+app.use("/api/addresses", addressRoutes);
 app.use("/api/cart", cartRoutes);
 app.use("/api/categories", categoryRoutes);
 // Mount combined P1 paths before the legacy /:id routes; the P1 gate is OFF by default.

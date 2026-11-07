@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
+import './Products.css'
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
 
@@ -198,7 +199,7 @@ function Products() {
   const visibleProducts = filteredProducts.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   return (
-    <section className="catalog-page catalog-redesign-page">
+    <section className="catalog-page catalog-redesign-page products-listing-page">
       <div className="container catalog-container">
         <nav className="catalog-breadcrumb" aria-label="breadcrumb">
           <Link to="/">Trang chủ</Link>
@@ -206,21 +207,22 @@ function Products() {
           <strong>Sản phẩm</strong>
         </nav>
 
-        <div className="catalog-heading catalog-hero-heading">
+        <header className="catalog-heading catalog-hero-heading products-listing-hero">
           <span className="section-eyebrow">Sản phẩm Handmade</span>
           <h1>Những món đồ nhỏ xinh được làm bằng sự tỉ mỉ</h1>
           <p>Sản phẩm len có sẵn, dễ thương và phù hợp để làm quà tặng hoặc sử dụng hằng ngày.</p>
           <strong>{products.length} sản phẩm</strong>
-        </div>
+        </header>
 
-        <div className="catalog-quick-categories">
-          <div className="catalog-mini-heading">
+        <section className="catalog-quick-categories products-listing-categories" aria-label="Khám phá theo danh mục">
+          <div className="catalog-mini-heading products-category-heading">
             <span>Khám phá theo danh mục</span>
+            <small>Chọn nhanh loại sản phẩm bạn muốn xem</small>
           </div>
-          <div className="catalog-category-card-row">
+          <div className="catalog-category-card-row products-category-row">
             {categories.map((item, index) => (
               <Link
-                className={category === String(item.id) ? 'active' : ''}
+                className={`products-category-card${category === String(item.id) ? ' active' : ''}`}
                 key={item.id}
                 to={`/products?${new URLSearchParams({ ...(keyword ? { search: keyword } : {}), category: String(item.id) })}`}
               >
@@ -229,7 +231,7 @@ function Products() {
               </Link>
             ))}
           </div>
-        </div>
+        </section>
 
         <div className="catalog-search-sort">
           <input

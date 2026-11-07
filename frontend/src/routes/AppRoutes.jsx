@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import AdminLayout from '../admin/components/AdminLayout'
 import About from '../pages/About'
+import Account from '../pages/Account'
 import AdminCategories from '../pages/AdminCategories'
 import AdminOrderDetail from '../pages/AdminOrderDetail'
 import AdminOrders from '../pages/AdminOrders'
@@ -31,6 +32,7 @@ function AppRoutes() {
       <Route path="/" element={<Home />} />
       <Route path="/products" element={<Products />} />
       <Route path="/favorites" element={<Favorites />} />
+      <Route path="/account" element={<Account />} />
       <Route path="/about" element={<About />} />
       <Route path="/products/:id" element={<ProductDetail />} />
       <Route path="/admin" element={<AdminLayout />}>

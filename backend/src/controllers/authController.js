@@ -207,6 +207,92 @@ const getMe = async (req, res) => {
     }
 };
 
+const createUpdateMe = ({ db }) => async (req, res) => {
+    const userId = Number(req.user?.id);
+    if (req.user?.role !== 'customer' || !Number.isSafeInteger(userId) || userId < 1) {
+        return res.status(req.user ? 403 : 401).json({ success: false, message: 'Chỉ khách hàng đã đăng nhập mới có thể cập nhật hồ sơ.' });
+    }
+
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return res.status(400).json({ success: false, message: 'Thông tin cập nhật không hợp lệ.' });
+    }
+    const submittedKeys = Object.keys(body);
+    if (!submittedKeys.length || submittedKeys.some((key) => !['full_name', 'phone'].includes(key))) {
+        return res.status(400).json({ success: false, message: 'Chỉ được cập nhật họ tên và số điện thoại.' });
+    }
+
+    try {
+        const [columns] = await db.execute(
+            `SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE
+             FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
+               AND COLUMN_NAME IN ('full_name', 'phone')`
+        );
+        const byName = new Map(columns.map((column) => [column.COLUMN_NAME, column]));
+        const fullNameColumn = byName.get('full_name');
+        const phoneColumn = byName.get('phone');
+        const supportsBoundedText = (column) => column
+            && ['char', 'varchar'].includes(String(column.DATA_TYPE).toLowerCase())
+            && Number.isSafeInteger(Number(column.CHARACTER_MAXIMUM_LENGTH))
+            && Number(column.CHARACTER_MAXIMUM_LENGTH) > 0;
+        if (!supportsBoundedText(fullNameColumn) || !supportsBoundedText(phoneColumn)) {
+            return res.status(503).json({ success: false, message: 'Cấu trúc hồ sơ hiện không hỗ trợ cập nhật an toàn.' });
+        }
+
+        const [currentRows] = await db.execute(
+            'SELECT id, full_name, email, phone, role, status FROM users WHERE id = ? LIMIT 1',
+            [userId]
+        );
+        if (!currentRows.length) return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản.' });
+        const current = currentRows[0];
+        const fields = {};
+        let fullName = current.full_name;
+        let phone = current.phone;
+
+        if (Object.hasOwn(body, 'full_name')) {
+            if (typeof body.full_name !== 'string' || !body.full_name.trim()) fields.full_name = 'Vui lòng nhập họ và tên.';
+            else {
+                fullName = body.full_name.trim();
+                if ([...fullName].length > Number(fullNameColumn.CHARACTER_MAXIMUM_LENGTH)) {
+                    fields.full_name = `Họ và tên không được vượt quá ${fullNameColumn.CHARACTER_MAXIMUM_LENGTH} ký tự.`;
+                }
+            }
+        }
+
+        if (Object.hasOwn(body, 'phone')) {
+            if (body.phone == null || (typeof body.phone === 'string' && !body.phone.trim())) {
+                if (phoneColumn.IS_NULLABLE === 'YES') phone = null;
+                else fields.phone = 'Số điện thoại không được để trống.';
+            } else if (typeof body.phone !== 'string') {
+                fields.phone = 'Số điện thoại không hợp lệ.';
+            } else {
+                phone = body.phone.trim();
+                if ([...phone].length > Number(phoneColumn.CHARACTER_MAXIMUM_LENGTH)) {
+                    fields.phone = `Số điện thoại không được vượt quá ${phoneColumn.CHARACTER_MAXIMUM_LENGTH} ký tự.`;
+                } else if (!/^\+?[0-9\s().-]{8,20}$/.test(phone)) {
+                    fields.phone = 'Vui lòng nhập số điện thoại hợp lệ (8–20 ký tự số).';
+                }
+            }
+        }
+
+        if (Object.keys(fields).length) {
+            return res.status(400).json({ success: false, message: 'Vui lòng kiểm tra lại thông tin.', fields });
+        }
+
+        await db.execute('UPDATE users SET full_name = ?, phone = ? WHERE id = ?', [fullName, phone, userId]);
+        const [updatedRows] = await db.execute(
+            'SELECT id, full_name, email, phone, role, status FROM users WHERE id = ? LIMIT 1',
+            [userId]
+        );
+        if (!updatedRows.length) return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản sau khi cập nhật.' });
+        return res.json({ success: true, message: 'Đã cập nhật hồ sơ cá nhân.', user: updatedRows[0] });
+    } catch (error) {
+        console.error('Update profile error:', error.code || 'DB_ERROR');
+        return res.status(500).json({ success: false, message: 'Không thể cập nhật hồ sơ lúc này. Vui lòng thử lại.' });
+    }
+};
+
 const adminTest = (req, res) => {
     return res.json({
         success: true,
@@ -222,6 +308,7 @@ module.exports = {
     register,
     login,
     getMe,
+    createUpdateMe,
     adminTest
 };
 

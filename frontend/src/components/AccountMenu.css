@@ -1,0 +1,24 @@
+.account-menu { position: relative; min-width: 0; }
+.fresh-account-user .account-menu__trigger { display: inline-flex !important; align-items: center !important; justify-content: flex-start !important; gap: 8px !important; width: auto !important; max-width: 210px !important; min-height: 38px !important; height: 38px !important; padding: 3px 10px 3px 4px !important; border: 0 !important; border-radius: 999px !important; background: transparent !important; color: var(--primary-dark) !important; font: inherit !important; cursor: pointer !important; }
+.fresh-account-user .account-menu__trigger:hover, .fresh-account-user .account-menu__trigger[aria-expanded="true"] { border-color: transparent !important; background: rgba(255,255,255,.72) !important; color: var(--primary-dark) !important; }
+.fresh-account-user .account-menu__trigger:focus-visible { outline: 3px solid rgba(70,107,85,.26) !important; outline-offset: 2px !important; }
+.account-menu__avatar { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: var(--primary); color: #fff; font-size: 11px; font-weight: 850; }
+.account-menu__name { max-width: 116px; overflow: hidden; color: var(--primary-dark); font-size: 13px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.account-menu__chevron { flex: 0 0 14px; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; transition: transform .16s ease; }
+.account-menu__trigger[aria-expanded="true"] .account-menu__chevron { transform: rotate(180deg); }
+.account-menu__dropdown { position: absolute; z-index: 1200; top: calc(100% + 10px); right: 0; display: grid; width: 252px; padding: 7px; border: 1px solid #e2e9e1; border-radius: 14px; background: #fff; box-shadow: 0 14px 36px rgba(35,55,43,.16); }
+.fresh-account-user .account-menu__dropdown a, .fresh-account-user .account-menu__dropdown button { display: flex !important; align-items: center !important; gap: 10px !important; width: 100% !important; min-height: 42px !important; padding: 0 11px !important; border: 0 !important; border-radius: 9px !important; background: transparent !important; color: #34483b !important; font: inherit !important; font-size: 13px !important; font-weight: 650 !important; text-align: left !important; text-decoration: none !important; cursor: pointer !important; }
+.fresh-account-user .account-menu__dropdown a:hover, .fresh-account-user .account-menu__dropdown button:hover { border-color: transparent !important; background: #f0f5ef !important; color: #315640 !important; }
+.fresh-account-user .account-menu__dropdown a:focus-visible, .fresh-account-user .account-menu__dropdown button:focus-visible { outline: 2px solid #7a9c82 !important; outline-offset: -2px !important; }
+.account-menu__dropdown a span, .account-menu__dropdown button span { display: inline-grid; flex: 0 0 25px; width: 25px; height: 25px; place-items: center; border-radius: 8px; background: #edf4ee; color: #466b55; font-size: 15px; }
+.account-menu__dropdown button { margin-top: 5px; border-top: 1px solid #edf0eb !important; border-radius: 0 0 9px 9px !important; color: #8a4b48 !important; }
+.account-menu__dropdown button span { background: #fbf0ee; color: #9b5b53; }
+
+@media (max-width: 480px) {
+  .account-menu { flex: 1 1 auto; }
+  .account-menu__trigger { max-width: 100% !important; }
+  .account-menu__name { max-width: min(44vw, 160px); }
+  .account-menu__dropdown { right: 0; width: min(280px, calc(100vw - 28px)); }
+}
+
+@media (prefers-reduced-motion: reduce) { .account-menu__chevron { transition: none; } }

@@ -192,7 +192,7 @@ function Cart() {
       JSON.stringify(selectedCartItemIds),
     )
     navigate('/checkout', {
-      state: { selectedCartItemIds },
+      state: { selectedCartItemIds, checkoutMode: 'cart' },
     })
   }
 

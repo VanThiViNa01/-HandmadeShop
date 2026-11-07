@@ -3,7 +3,7 @@ const { requirePaymentSchema, paymentView, paymentState, confirmPayment, deposit
 const { calculateHandmadeOrderMoney } = require('../utils/handmadeOrderMoney');
 const { getPublicBankTransferQrConfig } = require('../services/bankTransferQrConfig');
 
-const { requireOrdinaryCheckoutSchema } = require('../services/ordinaryCheckoutService');
+const { requireOrdinaryCheckoutSchema, requireBuyNowCheckoutSchema } = require('../services/ordinaryCheckoutService');
 const { createForUser, notifyAdmins } = require('../services/notificationService');
 
 const SHIPPING_FEE = 30000;
@@ -82,6 +82,15 @@ const getInitialPaymentStatus = (paymentMethod) => {
 };
 
 const getCustomOrderDepositAmount = (subtotal) => decimal(depositCents(subtotal));
+
+const buyNowMarker = (key) => `[[LNBN1:${key}]]`;
+const noteLength = (value) => ({ characters: Array.from(value).length, bytes: Buffer.byteLength(value, 'utf8') });
+const stripBuyNowMarker = (note) => {
+    if (typeof note !== 'string') return note;
+    const cleaned = note.replace(/(?:\r?\n)?\[\[LNBN1:[A-Za-z0-9_-]{20,80}\]\]$/, '').trimEnd();
+    return cleaned || null;
+};
+const noteWithBuyNowMarker = (note, key) => `${note ? `${note}\n` : ''}${buyNowMarker(key)}`;
 
 const formatOrderCode = (id) => {
     return `DH${String(id).padStart(6, "0")}`;
@@ -189,6 +198,7 @@ const getOrderDetailById = async (orderId, userId = null) => {
 
     return {
         ...orders[0],
+        note: stripBuyNowMarker(orders[0].note),
         bank_transfer_config: transferQrEligible ? getPublicBankTransferQrConfig() : null,
         ...orderPaymentView,
         payment_fully_paid: paymentFullyPaid,
@@ -234,15 +244,22 @@ const normalizeCartItemIds = (cartItemIds) => {
     )];
 };
 
-const createOrder = async (req, res) => {
+const createOrder = (req, res) => createOrdinaryOrder(req, res, 'cart');
+const createBuyNowOrder = (req, res) => createOrdinaryOrder(req, res, 'buy-now');
+
+const createOrdinaryOrder = async (req, res, source) => {
     if (!Number.isSafeInteger(Number(req.user?.id)) || Number(req.user.id) <= 0) {
         return res.status(401).json({ success: false, message: 'Bạn cần đăng nhập để đặt hàng.' });
     }
     const connection = await db.getConnection();
-    let committed = false;
+    let transactionActive = false;
     try {
-        const schemaMode = await requireOrdinaryCheckoutSchema(connection);
-        const { receiver_name, receiver_phone, shipping_address, payment_method = 'cod', note, cart_item_ids } = req.body || {};
+        const checkoutSchema = source === 'buy-now'
+            ? await requireBuyNowCheckoutSchema(connection)
+            : await requireOrdinaryCheckoutSchema(connection);
+        const schemaMode = source === 'buy-now' ? checkoutSchema.mode : checkoutSchema;
+        const { receiver_name, receiver_phone, shipping_address, payment_method = 'cod', note, cart_item_ids,
+            product_id, quantity, idempotency_key } = req.body || {};
         // Both methods pay the full ordinary order; Handmade remains on its own guarded path.
         if (!['cod', 'bank_transfer'].includes(payment_method)) return res.status(400).json({ success: false, message: 'Phương thức thanh toán không hợp lệ.' });
         const initialStatus = getInitialPaymentStatus(payment_method);
@@ -251,21 +268,82 @@ const createOrder = async (req, res) => {
             || (note != null && typeof note !== 'string')) {
             return res.status(400).json({ success: false, message: 'Thông tin nhận hàng không hợp lệ.' });
         }
-        const selectedIds = normalizeCartItemIds(cart_item_ids);
-        if (!Array.isArray(cart_item_ids) || !selectedIds.length || cart_item_ids.some(id => !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
-            return res.status(400).json({ success: false, message: 'Vui lòng chọn sản phẩm hợp lệ từ giỏ hàng.' });
+        const normalizedNote = typeof note === 'string' ? note.trim() : '';
+        let selectedIds = [];
+        let buyNowProductId = 0;
+        let buyNowQuantity = 0;
+        if (source === 'buy-now') {
+            buyNowProductId = Number(product_id);
+            buyNowQuantity = Number(quantity);
+            if (!Number.isSafeInteger(buyNowProductId) || buyNowProductId < 1
+                || !Number.isSafeInteger(buyNowQuantity) || buyNowQuantity < 1
+                || typeof idempotency_key !== 'string' || !/^[A-Za-z0-9_-]{20,80}$/.test(idempotency_key)) {
+                return res.status(400).json({ success: false, message: 'Thông tin mua ngay không hợp lệ. Vui lòng quay lại sản phẩm và thử lại.' });
+            }
+            const finalNote = noteWithBuyNowMarker(normalizedNote, idempotency_key);
+            const length = noteLength(finalNote);
+            const unsupportedSupplementaryCharacter = checkoutSchema.noteCharacterSet !== 'utf8mb4'
+                && Array.from(finalNote).some(character => character.codePointAt(0) > 0xFFFF);
+            if (unsupportedSupplementaryCharacter || length.characters > checkoutSchema.noteMaxCharacters
+                || length.bytes > checkoutSchema.noteMaxBytes) {
+                return res.status(400).json({ success: false, message: 'Ghi chú vượt giới hạn lưu hoặc chứa ký tự không hỗ trợ. Vui lòng rút ngắn hay chỉnh lại ghi chú.' });
+            }
+        } else {
+            selectedIds = normalizeCartItemIds(cart_item_ids);
+            if (!Array.isArray(cart_item_ids) || !selectedIds.length || cart_item_ids.some(id => !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
+                return res.status(400).json({ success: false, message: 'Vui lòng chọn sản phẩm hợp lệ từ giỏ hàng.' });
+            }
         }
         await connection.beginTransaction();
-        // Serialize checkout on the owner's cart BEFORE locking/consuming its selected item IDs.
-        const [carts] = await connection.execute('SELECT id FROM carts WHERE user_id = ? LIMIT 1 FOR UPDATE', [req.user.id]);
-        if (!carts.length) throw Object.assign(new Error('Giỏ hàng đang trống.'), { status: 400 });
-        const cartId = carts[0].id;
-        const placeholders = selectedIds.map(() => '?').join(', ');
-        const [items] = await connection.execute(`SELECT ci.id AS cart_item_id, ci.quantity,
-            p.id AS product_id, p.name, p.price, p.stock_quantity, p.status
-            FROM cart_items ci JOIN products p ON p.id = ci.product_id
-            WHERE ci.cart_id = ? AND ci.id IN (${placeholders}) ORDER BY p.id, ci.id FOR UPDATE`, [cartId, ...selectedIds]);
-        if (items.length !== selectedIds.length) throw Object.assign(new Error('Sản phẩm không thuộc giỏ hàng của bạn, đã được đặt hoặc không còn tồn tại. Hãy kiểm tra đơn hàng trước khi thử lại.'), { status: 409 });
+        transactionActive = true;
+        let cartId = null;
+        let items = [];
+        if (source === 'buy-now') {
+            // Serialize same-customer Buy Now requests so the durable marker lookup is race-safe.
+            const [users] = await connection.execute('SELECT id FROM users WHERE id = ? LIMIT 1 FOR UPDATE', [req.user.id]);
+            if (!users.length) throw Object.assign(new Error('Không tìm thấy tài khoản đặt hàng.'), { status: 401 });
+            const marker = buyNowMarker(idempotency_key);
+            const [priorOrders] = await connection.execute(`SELECT id, user_id, receiver_name, receiver_phone, shipping_address,
+                payment_method, note FROM orders WHERE user_id = ?
+                AND BINARY RIGHT(note, CHAR_LENGTH(?)) = BINARY ? ORDER BY id DESC LIMIT 2 FOR UPDATE`,
+            [req.user.id, marker, marker]);
+            if (priorOrders.length > 1) throw Object.assign(new Error('Không thể xác minh lần mua trước. Vui lòng liên hệ shop trước khi thử lại.'), { status: 409 });
+            if (priorOrders.length === 1) {
+                const prior = priorOrders[0];
+                const [priorItems] = await connection.execute('SELECT product_id, quantity FROM order_items WHERE order_id = ? FOR UPDATE', [prior.id]);
+                const matches = priorItems.length === 1
+                    && Number(priorItems[0].product_id) === buyNowProductId
+                    && Number(priorItems[0].quantity) === buyNowQuantity
+                    && prior.receiver_name === receiver_name.trim()
+                    && prior.receiver_phone === receiver_phone.trim()
+                    && prior.shipping_address === shipping_address.trim()
+                    && prior.payment_method === payment_method
+                    && (stripBuyNowMarker(prior.note) || '') === normalizedNote;
+                if (!matches) throw Object.assign(new Error('Mã gửi đơn đã được dùng cho thông tin khác. Hãy tải lại trang sản phẩm để bắt đầu lượt mua mới.'), { status: 409 });
+                await connection.rollback();
+                transactionActive = false;
+                const existingOrder = await getOrderDetailById(prior.id, req.user.id);
+                if (!existingOrder) throw Object.assign(new Error('Đã có đơn từ lần gửi trước nhưng chưa thể tải chi tiết. Hãy kiểm tra mục Đơn hàng.'), { status: 409 });
+                return res.status(200).json({ success: true, message: 'Đơn hàng đã được tạo ở lần gửi trước.', data: existingOrder });
+            }
+
+            const [products] = await connection.execute(`SELECT id AS product_id, name, price, stock_quantity, status
+                FROM products WHERE id = ? LIMIT 1 FOR UPDATE`, [buyNowProductId]);
+            if (!products.length || products[0].status !== 'active') throw Object.assign(new Error('Sản phẩm không tồn tại hoặc đang ngừng bán.'), { status: 404 });
+            items = [{ ...products[0], quantity: buyNowQuantity, cart_item_id: null }];
+        } else {
+            // Serialize checkout on the owner's cart BEFORE locking/consuming its selected item IDs.
+            const [carts] = await connection.execute('SELECT id FROM carts WHERE user_id = ? LIMIT 1 FOR UPDATE', [req.user.id]);
+            if (!carts.length) throw Object.assign(new Error('Giỏ hàng đang trống.'), { status: 400 });
+            cartId = carts[0].id;
+            const placeholders = selectedIds.map(() => '?').join(', ');
+            const [cartItems] = await connection.execute(`SELECT ci.id AS cart_item_id, ci.quantity,
+                p.id AS product_id, p.name, p.price, p.stock_quantity, p.status
+                FROM cart_items ci JOIN products p ON p.id = ci.product_id
+                WHERE ci.cart_id = ? AND ci.id IN (${placeholders}) ORDER BY p.id, ci.id FOR UPDATE`, [cartId, ...selectedIds]);
+            if (cartItems.length !== selectedIds.length) throw Object.assign(new Error('Sản phẩm không thuộc giỏ hàng của bạn, đã được đặt hoặc không còn tồn tại. Hãy kiểm tra đơn hàng trước khi thử lại.'), { status: 409 });
+            items = cartItems;
+        }
         let subtotalCents = 0n;
         const itemTotals = [];
         for (const item of items) {
@@ -286,9 +364,17 @@ const createOrder = async (req, res) => {
             subtotal, shipping_fee, total_amount, payment_method, payment_status, order_status, note)
             VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
         [req.user.id, 'TMP-' + require('node:crypto').randomUUID(), receiver_name.trim(), receiver_phone.trim(), shipping_address.trim(),
-            subtotal, shippingFee, totalAmount, payment_method, initialStatus, note ? note.trim() : null]);
+            subtotal, shippingFee, totalAmount, payment_method, initialStatus,
+            source === 'buy-now' ? noteWithBuyNowMarker(normalizedNote, idempotency_key) : (normalizedNote || null)]);
         const orderId = created.insertId, orderCode = formatOrderCode(orderId);
         await connection.execute('UPDATE orders SET order_code = ? WHERE id = ?', [orderCode, orderId]);
+        if (source === 'buy-now') {
+            const expectedNote = noteWithBuyNowMarker(normalizedNote, idempotency_key);
+            const [storedRows] = await connection.execute('SELECT note FROM orders WHERE id = ? FOR UPDATE', [orderId]);
+            if (storedRows.length !== 1 || storedRows[0].note !== expectedNote) {
+                throw Object.assign(new Error('Không thể lưu đầy đủ mã chống gửi trùng. Đơn chưa được tạo.'), { status: 503 });
+            }
+        }
         for (let index = 0; index < items.length; index++) {
             const item = items[index];
             await connection.execute(`INSERT INTO order_items (order_id, product_id, product_name, price, quantity, subtotal)
@@ -304,9 +390,12 @@ const createOrder = async (req, res) => {
         const metadataValues = schemaMode === 'multi' ? ", 'full'" : '';
         await connection.execute(`INSERT INTO payments (order_id, payment_method, amount, status${metadataColumns})
             VALUES (?, ?, ?, ?${metadataValues})`, [orderId, payment_method, totalAmount, initialStatus]);
-        const [removed] = await connection.execute(`DELETE FROM cart_items WHERE cart_id = ? AND id IN (${placeholders})`, [cartId, ...selectedIds]);
-        if (removed.affectedRows !== selectedIds.length) throw Object.assign(new Error('Giỏ hàng vừa thay đổi. Vui lòng kiểm tra lại.'), { status: 409 });
-        await connection.commit(); committed = true;
+        if (source === 'cart') {
+            const placeholders = selectedIds.map(() => '?').join(', ');
+            const [removed] = await connection.execute(`DELETE FROM cart_items WHERE cart_id = ? AND id IN (${placeholders})`, [cartId, ...selectedIds]);
+            if (removed.affectedRows !== selectedIds.length) throw Object.assign(new Error('Giỏ hàng vừa thay đổi. Vui lòng kiểm tra lại.'), { status: 409 });
+        }
+        await connection.commit(); transactionActive = false;
         void notifyAdmins({ type: 'ordinary_order_new', title: 'Có đơn hàng sản phẩm mới',
             message: `Đơn ${orderCode} đang chờ shop xử lý.`, targetUrl: `/admin/orders/${orderId}`,
             dedupeKey: `ordinary-order:${orderId}:created` });
@@ -319,7 +408,7 @@ const createOrder = async (req, res) => {
                     ? { mode: getPublicBankTransferQrConfig().mode }
                     : null } });
     } catch (error) {
-        if (!committed) await connection.rollback();
+        if (transactionActive) await connection.rollback();
         if (error.status) return res.status(error.status).json({ success: false, message: error.message });
         console.error('Ordinary checkout error:', error.code || error.message);
         return res.status(500).json({ success: false, message: 'Chưa xác định được kết quả đặt hàng. Hãy kiểm tra mục Đơn hàng trước khi thử lại với cùng sản phẩm đã chọn.' });
@@ -1152,6 +1241,7 @@ const updateOrderStatus = async (req, res) => {
 module.exports = {
     confirmOrdinaryTransferPayment,
     createOrder,
+    createBuyNowOrder,
     createOrderFromCustomRequest,
     selectPaymentMethodForMyOrder,
     confirmOrderPayment,

@@ -4,6 +4,8 @@ import api from '../services/api'
 import CheckoutProgress from '../components/CheckoutProgress'
 import { PAYMENT_METHOD_LABELS } from '../constants/payment'
 import { getImageSrc } from '../utils/imageUrl'
+import { addressToCheckoutForm, formatCheckoutShippingAddress } from '../utils/addressBook'
+import './CheckoutAddress.css'
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
 const SHIPPING_FEE = 30000
@@ -40,6 +42,7 @@ const wardOptionsByDistrict = {
 }
 
 const readSelectedCartItemIds = (locationState) => {
+  if (locationState?.buyNowIntent) return []
   const idsFromState = locationState?.selectedCartItemIds
 
   if (Array.isArray(idsFromState) && idsFromState.length > 0) {
@@ -58,10 +61,29 @@ const readSelectedCartItemIds = (locationState) => {
   return []
 }
 
+const readBuyNowIntent = (locationState) => {
+  if (locationState?.checkoutMode === 'cart' || Array.isArray(locationState?.selectedCartItemIds)) return null
+  let candidate = locationState?.buyNowIntent
+  if (!candidate) {
+    try { candidate = JSON.parse(sessionStorage.getItem('buyNowIntent') || 'null') } catch { return null }
+  }
+  const productId = Number(candidate?.product_id)
+  const quantity = Number(candidate?.quantity)
+  if (!Number.isSafeInteger(productId) || productId < 1
+      || !Number.isSafeInteger(quantity) || quantity < 1
+      || typeof candidate?.idempotency_key !== 'string'
+      || !/^[A-Za-z0-9_-]{20,80}$/.test(candidate.idempotency_key)) return null
+  return { product_id: productId, quantity, idempotency_key: candidate.idempotency_key }
+}
+
 function Checkout() {
   const navigate = useNavigate()
   const location = useLocation()
   const [cart, setCart] = useState({ items: [], total_amount: 0 })
+  const [buyNowProduct, setBuyNowProduct] = useState(null)
+  const [savedAddresses, setSavedAddresses] = useState([])
+  const [selectedAddressId, setSelectedAddressId] = useState('manual')
+  const [addressBookError, setAddressBookError] = useState('')
   const [formData, setFormData] = useState({
     receiver_name: '',
     receiver_phone: '',
@@ -77,33 +99,74 @@ function Checkout() {
   const [error, setError] = useState('')
   const [createdOrder, setCreatedOrder] = useState(null)
   const submission = useRef('idle')
+  const buyNowIntent = useMemo(() => readBuyNowIntent(location.state), [location.state])
+  const isBuyNowMode = Boolean(buyNowIntent)
 
   useEffect(() => {
     if (!localStorage.getItem('token')) {
-      navigate('/login')
+      navigate('/login', buyNowIntent ? { state: { buyNowIntent } } : undefined)
       return
     }
 
-    const loadCart = async () => {
+    const loadCheckoutItems = async () => {
       try {
-        const response = await api.get('/cart')
-        setCart(response.data.data)
+        if (buyNowIntent) {
+          const response = await api.get(`/products/${buyNowIntent.product_id}`)
+          setBuyNowProduct(response.data.data)
+        } else {
+          const response = await api.get('/cart')
+          setCart(response.data.data)
+        }
       } catch (requestError) {
-        setError(requestError.response?.data?.message || 'Không thể tải checkout.')
+        setError(requestError.response?.data?.message || (buyNowIntent ? 'Không thể tải sản phẩm cần mua.' : 'Không thể tải checkout.'))
       } finally {
         setIsLoading(false)
       }
     }
 
-    loadCart()
-  }, [location.state, navigate])
+    loadCheckoutItems()
+  }, [buyNowIntent, location.state, navigate])
 
-  const selectedCartItemIds = useMemo(() => readSelectedCartItemIds(location.state), [location.state])
+  useEffect(() => {
+    if (!localStorage.getItem('token')) return undefined
+    let active = true
+    api.get('/addresses').then((response) => {
+      if (!active) return
+      const addresses = Array.isArray(response.data?.data) ? response.data.data : []
+      setSavedAddresses(addresses)
+      const preferred = addresses.find((address) => Boolean(Number(address.is_default)))
+      if (preferred) {
+        setSelectedAddressId(String(preferred.id))
+        setFormData((current) => ({ ...current, ...addressToCheckoutForm(preferred) }))
+      }
+    }).catch((requestError) => {
+      if (active) setAddressBookError(requestError.response?.data?.message || 'Không thể tải địa chỉ đã lưu. Bạn vẫn có thể nhập địa chỉ mới.')
+    })
+    return () => { active = false }
+  }, [])
+
+  const selectedCartItemIds = useMemo(() => isBuyNowMode ? [] : readSelectedCartItemIds(location.state), [isBuyNowMode, location.state])
+
+  const buyNowItem = useMemo(() => {
+    if (!buyNowIntent || !buyNowProduct) return null
+    return {
+      cart_item_id: `buy-now-${buyNowProduct.id}`,
+      product_id: buyNowProduct.id,
+      name: buyNowProduct.name,
+      image_url: buyNowProduct.image_url || buyNowProduct.images?.find((image) => image?.is_primary)?.image_url || '',
+      price: Number(buyNowProduct.price || 0),
+      quantity: buyNowIntent.quantity,
+      subtotal: Number(buyNowProduct.price || 0) * buyNowIntent.quantity,
+      stock_quantity: Number(buyNowProduct.stock_quantity || 0),
+      status: buyNowProduct.status,
+    }
+  }, [buyNowIntent, buyNowProduct])
 
   const selectedItems = useMemo(() => {
+    if (buyNowItem) return [buyNowItem]
     const selectedSet = new Set(selectedCartItemIds.map(Number))
     return cart.items.filter((item) => selectedSet.has(Number(item.cart_item_id)))
-  }, [cart.items, selectedCartItemIds])
+  }, [buyNowItem, cart.items, selectedCartItemIds])
 
   const selectedSubtotal = selectedItems.reduce(
     (sum, item) => sum + Number(item.subtotal || 0),
@@ -125,6 +188,7 @@ function Checkout() {
 
   const handleChange = (event) => {
     const { name, value } = event.target
+    if (['receiver_name', 'receiver_phone', 'city', 'district', 'ward', 'address_detail'].includes(name)) setSelectedAddressId('manual')
     setFormData((current) => {
       if (name === 'city') {
         return { ...current, city: value, district: '', ward: '' }
@@ -139,11 +203,19 @@ function Checkout() {
   }
 
   const getShippingAddress = () => (
-    [formData.address_detail, formData.ward, formData.district, formData.city]
-      .map((item) => item.trim())
-      .filter(Boolean)
-      .join(', ')
+    formatCheckoutShippingAddress(formData)
   )
+
+  const handleSavedAddressChange = (event) => {
+    const selectedId = event.target.value
+    setSelectedAddressId(selectedId)
+    if (selectedId === 'manual') {
+      setFormData((current) => ({ ...current, receiver_name: '', receiver_phone: '', city: '', district: '', ward: '', address_detail: '' }))
+      return
+    }
+    const address = savedAddresses.find((item) => String(item.id) === selectedId)
+    if (address) setFormData((current) => ({ ...current, ...addressToCheckoutForm(address) }))
+  }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -152,7 +224,7 @@ function Checkout() {
     if (!['cod', 'bank_transfer'].includes(formData.payment_method)) { setError('Phương thức thanh toán không hợp lệ.'); return }
     if (!isShippingInfoComplete) { setError('Vui lòng nhập đủ thông tin nhận hàng.'); return }
 
-    if (selectedCartItemIds.length === 0 || selectedItems.length === 0) {
+    if (selectedItems.length === 0 || (!isBuyNowMode && selectedCartItemIds.length === 0)) {
       setError('Vui lòng quay lại giỏ hàng và chọn sản phẩm cần thanh toán.')
       return
     }
@@ -167,17 +239,27 @@ function Checkout() {
     submission.current = 'submitting'
     try {
       setIsSubmitting(true)
-      const response = await api.post('/orders', {
+      const orderPayload = {
         receiver_name: formData.receiver_name,
         receiver_phone: formData.receiver_phone,
         shipping_address: shippingAddress,
         note: formData.note,
         payment_method: formData.payment_method,
-        cart_item_ids: selectedCartItemIds,
-      })
+      }
+      const response = isBuyNowMode
+        ? await api.post('/orders/buy-now', {
+            ...orderPayload,
+            product_id: buyNowIntent.product_id,
+            quantity: buyNowIntent.quantity,
+            idempotency_key: buyNowIntent.idempotency_key,
+          })
+        : await api.post('/orders', { ...orderPayload, cart_item_ids: selectedCartItemIds })
       submission.current = 'completed'
-      sessionStorage.removeItem('checkoutCartItemIds')
-      window.dispatchEvent(new Event('cartChanged'))
+      if (isBuyNowMode) sessionStorage.removeItem('buyNowIntent')
+      else {
+        sessionStorage.removeItem('checkoutCartItemIds')
+        window.dispatchEvent(new Event('cartChanged'))
+      }
       setCreatedOrder(response.data.data)
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Không thể tạo đơn hàng.')
@@ -193,7 +275,7 @@ function Checkout() {
         <nav className="checkout-breadcrumb" aria-label="breadcrumb">
           <Link to="/">Trang chủ</Link>
           <span>/</span>
-          <Link to="/cart">Giỏ hàng</Link>
+          <Link to={isBuyNowMode ? `/products/${buyNowIntent.product_id}` : '/cart'}>{isBuyNowMode ? 'Sản phẩm' : 'Giỏ hàng'}</Link>
           <span>/</span>
           <strong>Thanh toán</strong>
         </nav>
@@ -209,13 +291,21 @@ function Checkout() {
         {isLoading && <div className="alert alert-light">Đang tải checkout...</div>}
         {error && <div className="alert alert-danger">{error}</div>}
 
-        {!isLoading && selectedCartItemIds.length === 0 && (
+        {!isLoading && !isBuyNowMode && selectedCartItemIds.length === 0 && (
           <div className="cart-empty checkout-empty-state">
             <h2>Bạn chưa chọn sản phẩm để thanh toán</h2>
             <p>Hãy quay lại giỏ hàng và tích chọn sản phẩm muốn đặt.</p>
             <Link className="btn btn-primary-custom" to="/cart">
               Quay lại giỏ hàng
             </Link>
+          </div>
+        )}
+
+        {!isLoading && isBuyNowMode && selectedItems.length === 0 && (
+          <div className="cart-empty checkout-empty-state">
+            <h2>Không thể tải sản phẩm cần mua</h2>
+            <p>Vui lòng quay lại trang sản phẩm để kiểm tra lại số lượng và tồn kho.</p>
+            <Link className="btn btn-primary-custom" to={`/products/${buyNowIntent.product_id}`}>Quay lại sản phẩm</Link>
           </div>
         )}
 
@@ -289,6 +379,14 @@ function Checkout() {
                 </div>
 
                 <div className="checkout-form-grid">
+                  {savedAddresses.length > 0 && <div className="checkout-field full checkout-saved-address-field">
+                    <label htmlFor="saved_address_id">Địa chỉ đã lưu</label>
+                    <select id="saved_address_id" value={selectedAddressId} onChange={handleSavedAddressChange}>
+                      <option value="manual">Nhập địa chỉ mới</option>
+                      {savedAddresses.map((address) => <option value={String(address.id)} key={address.id}>{address.receiver_name} · {address.receiver_phone}{Number(address.is_default) === 1 ? ' · Mặc định' : ''}</option>)}
+                    </select>
+                  </div>}
+                  {addressBookError && <p className="checkout-address-book-note" role="status">{addressBookError}</p>}
                   <div className="checkout-field">
                     <label htmlFor="receiver_name">Họ và tên</label>
                     <input id="receiver_name" name="receiver_name" value={formData.receiver_name} onChange={handleChange} placeholder="Nguyễn Văn A" required />
@@ -299,10 +397,8 @@ function Checkout() {
                   </div>
                   <div className="checkout-field full">
                     <label htmlFor="city">Tỉnh / Thành phố</label>
-                    <select id="city" name="city" value={formData.city} onChange={handleChange} required>
-                      <option value="">Chọn tỉnh / thành phố</option>
-                      {cityOptions.map((city) => <option value={city} key={city}>{city}</option>)}
-                    </select>
+                    <input id="city" name="city" list="checkout-city-options" value={formData.city} onChange={handleChange} placeholder="Nhập hoặc chọn tỉnh / thành phố" required />
+                    <datalist id="checkout-city-options">{cityOptions.map((city) => <option value={city} key={city} />)}</datalist>
                   </div>
                   <div className="checkout-field">
                     <label htmlFor="district">Quận / Huyện</label>
@@ -360,7 +456,7 @@ function Checkout() {
 
               </section>
 
-              <Link className="checkout-back-link" to="/cart">← Quay lại giỏ hàng</Link>
+              <Link className="checkout-back-link" to={isBuyNowMode ? `/products/${buyNowIntent.product_id}` : '/cart'}>{isBuyNowMode ? '← Quay lại sản phẩm' : '← Quay lại giỏ hàng'}</Link>
             </form>
 
             <aside className="checkout-clean-summary">

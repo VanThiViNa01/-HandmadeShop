@@ -1,11 +1,18 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {requireOrdinaryCheckoutSchema}=require('../src/services/ordinaryCheckoutService');
+const {requireOrdinaryCheckoutSchema,requireBuyNowCheckoutSchema}=require('../src/services/ordinaryCheckoutService');
 const {schema,metadata,harness}=require('./helpers/checkoutHarness');
 const gate=s=>requireOrdinaryCheckoutSchema({execute:async sql=>{const result=metadata(s,sql);if(!result)throw Error('Unexpected non-metadata query');return result;}});
 const conflict=promise=>assert.rejects(promise,error=>error.status===503);
 test('COD compatibility gate explicitly recognizes inspected legacy and full multi-payment schema',async()=>{
  assert.equal(await gate(schema('legacy')),'legacy'); assert.equal(await gate(schema('multi')),'multi');
+});
+test('Buy Now schema gate checks character and byte capacity for the longest marker',async()=>{
+ for(const [dataType,length,bytes,charset,expected]of [['text',65535,65535,'utf8mb4',true],['varchar',255,1020,'utf8mb4',true],['varchar',89,356,'utf8mb4',false],['varchar',255,89,'utf8mb4',false],['varchar',255,1020,'latin1',false]]){
+  const s=schema('multi');
+  const connection={execute:async sql=>sql.includes('CHARACTER_MAXIMUM_LENGTH')?[[{DATA_TYPE:dataType,CHARACTER_MAXIMUM_LENGTH:length,CHARACTER_OCTET_LENGTH:bytes,CHARACTER_SET_NAME:charset}]]:metadata(s,sql)};
+  if(expected)assert.deepEqual(await requireBuyNowCheckoutSchema(connection),{mode:'multi',noteMaxCharacters:length,noteMaxBytes:bytes,noteCharacterSet:charset});else await conflict(requireBuyNowCheckoutSchema(connection));
+ }
 });
 test('schema gate refuses missing columns, nontransactional tables and partial migration without writes',async()=>{
  const variants=[s=>s.columns=s.columns.filter(c=>c.COLUMN_NAME!=='amount'),s=>s.engines[0].ENGINE='MyISAM',

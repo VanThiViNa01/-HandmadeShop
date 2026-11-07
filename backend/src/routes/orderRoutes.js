@@ -1,6 +1,7 @@
 const express = require("express");
 const {
     createOrder,
+    createBuyNowOrder,
     confirmOrdinaryTransferPayment,
     selectPaymentMethodForMyOrder,
     confirmOrderPayment,
@@ -25,6 +26,7 @@ router.patch('/admin/:id/ordinary-transfer/confirm', verifyToken, requireAdmin, 
 router.patch("/admin/:id/payment/confirm", verifyToken, requireAdmin, confirmOrderPayment);
 router.patch("/admin/:id/cancel-request", verifyToken, requireAdmin, resolveOrderCancelRequest);
 
+router.post("/buy-now", verifyToken, createBuyNowOrder);
 router.post("/", verifyToken, createOrder);
 router.get("/", verifyToken, getMyOrders);
 router.get("/:id", verifyToken, getMyOrderDetail);

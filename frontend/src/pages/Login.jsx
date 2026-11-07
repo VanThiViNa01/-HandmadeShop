@@ -1,9 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 
 function Login() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const buyNowIntent = location.state?.buyNowIntent
+  const requestedReturnPath = location.state?.from
+  const returnPath = typeof requestedReturnPath === 'string'
+    && requestedReturnPath.startsWith('/')
+    && !requestedReturnPath.startsWith('//')
+    ? requestedReturnPath
+    : null
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -27,10 +35,12 @@ function Login() {
 
         localStorage.setItem('user', JSON.stringify(currentUser))
 
-        if (currentUser?.role === 'admin') {
+        if (buyNowIntent) {
+          navigate('/checkout', { replace: true, state: { buyNowIntent } })
+        } else if (currentUser?.role === 'admin') {
           navigate('/admin', { replace: true })
         } else {
-          navigate('/', { replace: true })
+          navigate(returnPath || '/', { replace: true })
         }
       } catch {
         localStorage.removeItem('token')
@@ -41,7 +51,7 @@ function Login() {
     }
 
     redirectAuthenticatedUser()
-  }, [navigate])
+  }, [buyNowIntent, navigate, returnPath])
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -72,10 +82,12 @@ function Login() {
       localStorage.setItem('user', JSON.stringify(response.data.user))
       window.dispatchEvent(new Event('authChanged'))
 
-      if (response.data.user?.role === 'admin') {
+      if (buyNowIntent) {
+        navigate('/checkout', { replace: true, state: { buyNowIntent } })
+      } else if (response.data.user?.role === 'admin') {
         navigate('/admin', { replace: true })
       } else {
-        navigate('/', { replace: true })
+        navigate(returnPath || '/', { replace: true })
       }
     } catch (requestError) {
       setError(
