@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import api from '../services/api'
 import BankTransferQr from './BankTransferQr'
 import { formatVnd, formatVndCents, parseVndCents, handmadeDepositCents } from '../utils/vndMoney'
 import { depositConfirmationSignature, readConfirmedDeposit, readCreatedCustomerDeposit } from '../utils/handmadeDepositFlow'
+
+const DeliveryLocationPicker = lazy(() => import('./DeliveryLocationPicker'))
 
 const value = (item) => item == null || item === '' ? '—' : item
 
@@ -15,6 +17,15 @@ export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent,
   const [transferReported, setTransferReported] = useState(false)
   const [reportMessage, setReportMessage] = useState('')
   const [error, setError] = useState('')
+  const [coordinateStorageReady, setCoordinateStorageReady] = useState(false)
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false)
+  useEffect(() => {
+    let active = true
+    api.get('/addresses').then((response) => {
+      if (active) setCoordinateStorageReady(response.data?.capabilities?.delivery_coordinates === true)
+    }).catch(() => { if (active) setCoordinateStorageReady(false) })
+    return () => { active = false }
+  }, [])
 
   const submit = async (event) => {
     event.preventDefault()
@@ -77,10 +88,29 @@ export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent,
     <form className="handmade-deposit-form" onSubmit={submit}>
       <label>Người nhận<input className="form-control" maxLength="120" required value={form.recipient_name} onChange={(e) => setForm({ ...form, recipient_name: e.target.value })} /></label>
       <label>Số điện thoại<input className="form-control" maxLength="30" required value={form.recipient_phone} onChange={(e) => setForm({ ...form, recipient_phone: e.target.value })} /></label>
-      <label className="handmade-deposit-form__wide">Địa chỉ giao hàng<textarea className="form-control" maxLength="500" rows="3" required value={form.shipping_address} onChange={(e) => setForm({ ...form, shipping_address: e.target.value })} /></label>
+      <label className="handmade-deposit-form__wide">Địa chỉ giao hàng<textarea className="form-control" maxLength="500" rows="3" required value={form.shipping_address} onChange={(e) => setForm({ ...form, shipping_address: e.target.value, latitude: null, longitude: null })} /></label>
+      <div className="handmade-deposit-form__wide handmade-deposit-map-action">
+        <button type="button" className="btn btn-outline-custom" disabled={!coordinateStorageReady} onClick={() => setLocationPickerOpen(true)}>Chọn vị trí trên bản đồ</button>
+        <small>{coordinateStorageReady ? 'Tọa độ được lưu riêng, không ghép vào địa chỉ chữ.' : 'Lưu vị trí ghim sẽ khả dụng sau khi schema được triển khai.'}</small>
+      </div>
       <label className="handmade-deposit-form__wide">Ghi chú nhận hàng <span>(không bắt buộc)</span><textarea className="form-control" maxLength="2000" rows="2" value={form.delivery_note} onChange={(e) => setForm({ ...form, delivery_note: e.target.value })} /></label>
       <button className="btn btn-primary-custom handmade-deposit-form__wide" type="submit" disabled={busy}>{busy ? 'Đang tạo mã thanh toán…' : 'Tạo thông tin thanh toán cọc'}</button>
     </form>
+    {locationPickerOpen && <Suspense fallback={<p role="status">Đang mở bản đồ…</p>}>
+      <DeliveryLocationPicker
+        initialPosition={form.latitude != null && form.longitude != null ? [Number(form.latitude), Number(form.longitude)] : null}
+        onCancel={() => setLocationPickerOpen(false)}
+        onConfirm={({ address, coordinates }) => {
+          const mappedText = [address?.address_line, address?.ward, address?.district, address?.province].filter(Boolean).join(', ')
+          setForm((current) => ({ ...current,
+            shipping_address: current.shipping_address.trim() || mappedText,
+            latitude: coordinates.latitude,
+            longitude: coordinates.longitude,
+          }))
+          setLocationPickerOpen(false)
+        }}
+      />
+    </Suspense>}
   </section>
 }
 

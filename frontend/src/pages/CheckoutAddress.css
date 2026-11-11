@@ -1,2 +1,7 @@
 .checkout-saved-address-field { margin-bottom: 2px; }
 .checkout-address-book-note { grid-column: 1 / -1; margin: 0; padding: 9px 11px; border-radius: 8px; background: #f7f4ea; color: #756b51; font-size: 12px; line-height: 1.45; }
+.checkout-map-picker-control { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:9px; }
+.checkout-map-picker-button { min-height:36px; padding:0 12px; border:1px solid #d2e0d3; border-radius:9px; background:#f5f9f4; color:#42674c; font:inherit; font-size:12px; font-weight:750; cursor:pointer; }
+.checkout-map-picker-button:hover { border-color:#9fb9a3; background:#edf5ed; }
+.checkout-map-picker-note { color:#7c8980; font-size:11px; line-height:1.45; }
+.checkout-address-map-loading { position:fixed; inset:0; z-index:1600; display:grid; place-items:center; padding:20px; background:rgba(25,39,31,.42); color:#304538; font-size:14px; font-weight:700; }

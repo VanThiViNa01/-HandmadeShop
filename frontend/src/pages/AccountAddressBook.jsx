@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import api from '../services/api'
+import { applyMapAddressToAddressForm } from '../utils/addressBook'
 import './AccountAddressBook.css'
 
-const EMPTY_ADDRESS = { receiver_name: '', receiver_phone: '', address_line: '', ward: '', district: '', province: '', is_default: false }
+const DeliveryLocationPicker = lazy(() => import('../components/DeliveryLocationPicker'))
+
+const EMPTY_ADDRESS = { receiver_name: '', receiver_phone: '', address_line: '', ward: '', district: '', province: '', latitude: null, longitude: null, is_default: false }
 
 function AddressBook() {
   const [addresses, setAddresses] = useState([])
@@ -12,7 +15,10 @@ function AddressBook() {
   const [notice, setNotice] = useState('')
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(EMPTY_ADDRESS)
+  const [manualAddressFields, setManualAddressFields] = useState(new Set())
   const [formOpen, setFormOpen] = useState(false)
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false)
+  const [coordinateStorageReady, setCoordinateStorageReady] = useState(false)
 
   const loadAddresses = useCallback(async () => {
     setIsLoading(true)
@@ -20,6 +26,7 @@ function AddressBook() {
     try {
       const response = await api.get('/addresses')
       setAddresses(Array.isArray(response.data?.data) ? response.data.data : [])
+      setCoordinateStorageReady(response.data?.capabilities?.delivery_coordinates === true)
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Không thể tải sổ địa chỉ. Vui lòng thử lại.')
     } finally {
@@ -30,25 +37,32 @@ function AddressBook() {
   useEffect(() => {
     let active = true
     api.get('/addresses').then((response) => {
-      if (active) setAddresses(Array.isArray(response.data?.data) ? response.data.data : [])
+      if (active) {
+        setAddresses(Array.isArray(response.data?.data) ? response.data.data : [])
+        setCoordinateStorageReady(response.data?.capabilities?.delivery_coordinates === true)
+      }
     }).catch((requestError) => {
       if (active) setError(requestError.response?.data?.message || 'Không thể tải sổ địa chỉ. Vui lòng thử lại.')
     }).finally(() => { if (active) setIsLoading(false) })
     return () => { active = false }
   }, [])
 
-  const beginCreate = () => { setEditingId(null); setForm(EMPTY_ADDRESS); setFormOpen(true); setError(''); setNotice('') }
+  const beginCreate = () => { setEditingId(null); setForm(EMPTY_ADDRESS); setManualAddressFields(new Set()); setFormOpen(true); setError(''); setNotice('') }
   const beginEdit = (address) => {
     setEditingId(address.id)
-    setForm({ receiver_name: address.receiver_name || '', receiver_phone: address.receiver_phone || '', address_line: address.address_line || '', ward: address.ward || '', district: address.district || '', province: address.province || '', is_default: Number(address.is_default) === 1 })
+    const addressForm = { receiver_name: address.receiver_name || '', receiver_phone: address.receiver_phone || '', address_line: address.address_line || '', ward: address.ward || '', district: address.district || '', province: address.province || '', latitude: address.latitude ?? null, longitude: address.longitude ?? null, is_default: Number(address.is_default) === 1 }
+    setForm(addressForm)
+    setManualAddressFields(new Set(['address_line', 'ward', 'province'].filter((field) => Boolean(addressForm[field]))))
     setFormOpen(true)
     setError('')
     setNotice('')
   }
-  const closeForm = () => { setFormOpen(false); setEditingId(null); setForm(EMPTY_ADDRESS) }
+  const closeForm = () => { setFormOpen(false); setEditingId(null); setForm(EMPTY_ADDRESS); setManualAddressFields(new Set()) }
   const change = (event) => {
     const { name, value, checked, type } = event.target
-    setForm((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }))
+    if (['address_line', 'ward', 'province'].includes(name)) setManualAddressFields((current) => new Set(current).add(name))
+    setForm((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value,
+      ...(['address_line', 'ward', 'district', 'province'].includes(name) ? { latitude: null, longitude: null } : {}) }))
   }
 
   const submit = async (event) => {
@@ -122,14 +136,28 @@ function AddressBook() {
         <div className="account-address-form__grid">
           <label>Tên người nhận<input name="receiver_name" maxLength="100" autoComplete="name" required value={form.receiver_name} onChange={change} /></label>
           <label>Số điện thoại<input name="receiver_phone" maxLength="20" type="tel" autoComplete="tel" required value={form.receiver_phone} onChange={change} /></label>
-          <label className="is-wide">Địa chỉ chi tiết<input name="address_line" maxLength="255" autoComplete="street-address" required value={form.address_line} onChange={change} placeholder="Số nhà, tên đường…" /></label>
+          <label className="is-wide">Địa chỉ chi tiết<input name="address_line" maxLength="255" autoComplete="street-address" required value={form.address_line} onChange={change} placeholder="Số nhà, hẻm/ngõ, tên đường…" /></label>
           <label>Phường / xã<input name="ward" maxLength="100" autoComplete="address-level3" value={form.ward} onChange={change} /></label>
-          <label>Quận / huyện<input name="district" maxLength="100" autoComplete="address-level2" value={form.district} onChange={change} /></label>
           <label className="is-wide">Tỉnh / thành phố<input name="province" maxLength="100" autoComplete="address-level1" value={form.province} onChange={change} /></label>
+        </div>
+        <div className="account-address-map-action">
+          <button type="button" onClick={() => setLocationPickerOpen(true)} disabled={!coordinateStorageReady}>Chọn trên bản đồ</button>
+          <span>{coordinateStorageReady ? 'Chọn ghim để lưu vị trí cùng địa chỉ; bạn có thể chỉnh sửa lại trước khi lưu.' : 'Lưu vị trí ghim sẽ khả dụng sau khi schema được triển khai.'}</span>
         </div>
         <label className="account-address-checkbox"><input type="checkbox" name="is_default" checked={form.is_default} onChange={change} />Đặt làm địa chỉ mặc định</label>
         <div className="account-address-form__actions"><button type="button" className="is-secondary" onClick={closeForm} disabled={busy}>Hủy</button><button type="submit" disabled={busy}>{busy ? 'Đang lưu…' : editingId ? 'Lưu thay đổi' : 'Lưu địa chỉ'}</button></div>
       </form>}
+      {locationPickerOpen && <Suspense fallback={<div className="account-address-state" role="status">Đang mở bản đồ…</div>}>
+        <DeliveryLocationPicker
+          onCancel={() => setLocationPickerOpen(false)}
+          initialPosition={form.latitude != null && form.longitude != null ? [Number(form.latitude), Number(form.longitude)] : null}
+          onConfirm={({ address, coordinates }) => {
+            setForm((current) => applyMapAddressToAddressForm(current, address, coordinates, manualAddressFields))
+            if (address?.replace_mapped_fields) setManualAddressFields(new Set())
+            setLocationPickerOpen(false)
+          }}
+        />
+      </Suspense>}
     </section>
   )
 }

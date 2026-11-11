@@ -1,5 +1,13 @@
 const ADDRESS_FIELDS = `id, user_id, receiver_name, receiver_phone, address_line,
     ward, district, province, is_default, created_at`;
+const { coordinateColumnsState, coordinateRequestPresent, deliveryCoordinateCapability, readCoordinatePair } = require('../utils/deliveryCoordinates');
+
+const addressFields = (coordinateReady) => `${ADDRESS_FIELDS}${coordinateReady ? ', latitude, longitude' : ''}`;
+const withCoordinates = (row) => ({ ...row, latitude: row.latitude ?? null, longitude: row.longitude ?? null });
+const optionalCoordinateState = async (connection, table) => {
+    try { return await coordinateColumnsState(connection, table); }
+    catch (error) { return { available: false, absent: false, error }; }
+};
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
@@ -26,7 +34,7 @@ function parseDefault(value) {
     throw fail(400, 'Lựa chọn địa chỉ mặc định không hợp lệ.');
 }
 
-function validateAddress(body = {}, { partial = false } = {}) {
+function validateAddress(body = {}, { partial = false, ignoreDistrict = false } = {}) {
     const fields = {};
     const required = ['receiver_name', 'receiver_phone', 'address_line'];
     for (const key of required) {
@@ -36,6 +44,10 @@ function validateAddress(body = {}, { partial = false } = {}) {
         fields[key] = cleanRequired(body[key], labels[key], limits[key]);
     }
     for (const key of ['ward', 'district', 'province']) {
+        if (key === 'district' && ignoreDistrict) {
+            fields.district = null;
+            continue;
+        }
         if (partial && body[key] === undefined) continue;
         const labels = { ward: 'Phường/xã', district: 'Quận/huyện', province: 'Tỉnh/thành phố' };
         fields[key] = cleanOptional(body[key], labels[key], 100);
@@ -44,6 +56,7 @@ function validateAddress(body = {}, { partial = false } = {}) {
         throw fail(400, 'Số điện thoại cần có từ 8 đến 20 ký tự số hợp lệ.');
     }
     fields.is_default = parseDefault(body.is_default);
+    Object.assign(fields, readCoordinatePair(body));
     return fields;
 }
 
@@ -90,8 +103,13 @@ function createAddressController({ db }) {
         async list(req, res) {
             try {
                 const userId = customerId(req);
-                const [rows] = await db.execute(`SELECT ${ADDRESS_FIELDS} FROM addresses WHERE user_id = ? ORDER BY is_default DESC, created_at DESC, id DESC`, [userId]);
-                return res.json({ success: true, data: rows });
+                const coordinateState = await optionalCoordinateState(db, 'addresses');
+                const [rows] = await db.execute(`SELECT ${addressFields(coordinateState.available)} FROM addresses WHERE user_id = ? ORDER BY is_default DESC, created_at DESC, id DESC`, [userId]);
+                const canStoreDeliveryCoordinates = coordinateState.available && await deliveryCoordinateCapability(db);
+                return res.json({ success: true, data: rows.map(withCoordinates), capabilities: {
+                    address_coordinates: coordinateState.available,
+                    delivery_coordinates: canStoreDeliveryCoordinates,
+                } });
             } catch (error) {
                 return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : 'Không thể tải sổ địa chỉ.' });
             }
@@ -100,17 +118,24 @@ function createAddressController({ db }) {
         async create(req, res) {
             try {
                 const userId = customerId(req);
-                const data = validateAddress(req.body);
+                const data = validateAddress(req.body, { ignoreDistrict: true });
                 const created = await withLockedCustomer(db, userId, async (connection) => {
+                    const coordinateState = await optionalCoordinateState(connection, 'addresses');
+                    if (coordinateRequestPresent(req.body) && (coordinateState.error || !coordinateState.available || !(await deliveryCoordinateCapability(connection)))) {
+                        throw fail(503, 'Lưu vị trí ghim chưa sẵn sàng. Bạn vẫn có thể lưu địa chỉ dạng chữ.');
+                    }
                     const [countRows] = await connection.execute('SELECT COUNT(*) AS total FROM addresses WHERE user_id = ?', [userId]);
                     const makeDefault = data.is_default === 1 || Number(countRows[0]?.total || 0) === 0;
                     if (makeDefault) await connection.execute('UPDATE addresses SET is_default = 0 WHERE user_id = ?', [userId]);
+                    const coordinateColumns = coordinateState.available ? ', latitude, longitude' : '';
+                    const coordinateValues = coordinateState.available ? ', ?, ?' : '';
+                    const values = [userId, data.receiver_name, data.receiver_phone, data.address_line, data.ward, data.district, data.province, makeDefault ? 1 : 0];
+                    if (coordinateState.available) values.push(data.latitude, data.longitude);
                     const [insert] = await connection.execute(
-                        'INSERT INTO addresses (user_id, receiver_name, receiver_phone, address_line, ward, district, province, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                        [userId, data.receiver_name, data.receiver_phone, data.address_line, data.ward, data.district, data.province, makeDefault ? 1 : 0]
+                        `INSERT INTO addresses (user_id, receiver_name, receiver_phone, address_line, ward, district, province, is_default${coordinateColumns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?${coordinateValues})`, values
                     );
-                    const [rows] = await connection.execute(`SELECT ${ADDRESS_FIELDS} FROM addresses WHERE id = ? AND user_id = ?`, [insert.insertId, userId]);
-                    return rows[0];
+                    const [rows] = await connection.execute(`SELECT ${addressFields(coordinateState.available)} FROM addresses WHERE id = ? AND user_id = ?`, [insert.insertId, userId]);
+                    return withCoordinates(rows[0]);
                 });
                 return res.status(201).json({ success: true, data: created, message: 'Đã thêm địa chỉ.' });
             } catch (error) {
@@ -124,16 +149,32 @@ function createAddressController({ db }) {
                 const addressId = parseId(req.params.id);
                 const data = validateAddress(req.body);
                 const updated = await withLockedCustomer(db, userId, async (connection) => {
-                    const [owned] = await connection.execute(`SELECT ${ADDRESS_FIELDS} FROM addresses WHERE id = ? AND user_id = ? FOR UPDATE`, [addressId, userId]);
-                    if (!owned.length) throw fail(404, 'Không tìm thấy địa chỉ trong tài khoản của bạn.');
-                    const isDefault = data.is_default === undefined ? Number(owned[0].is_default) : data.is_default;
+                    const coordinateState = await optionalCoordinateState(connection, 'addresses');
+                    if (coordinateRequestPresent(req.body) && (coordinateState.error || !coordinateState.available || !(await deliveryCoordinateCapability(connection)))) {
+                        throw fail(503, 'Lưu vị trí ghim chưa sẵn sàng. Bạn vẫn có thể lưu địa chỉ dạng chữ.');
+                    }
+                    const [ownedRows] = await connection.execute(`SELECT ${addressFields(coordinateState.available)} FROM addresses WHERE id = ? AND user_id = ? FOR UPDATE`, [addressId, userId]);
+                    const owned = ownedRows[0];
+                    if (!owned) throw fail(404, 'Không tìm thấy địa chỉ trong tài khoản của bạn.');
+                    // Two-level clients omit the legacy field; never erase it as a side effect.
+                    if (req.body.district == null || String(req.body.district).trim() === '') data.district = owned.district ?? null;
+                    const isDefault = data.is_default === undefined ? Number(owned.is_default) : data.is_default;
                     if (isDefault === 1) await connection.execute('UPDATE addresses SET is_default = 0 WHERE user_id = ? AND id <> ?', [userId, addressId]);
+                    const addressChanged = ['address_line', 'ward', 'district', 'province'].some((key) => (owned[key] || '') !== (data[key] || ''));
+                    if (coordinateState.error && addressChanged) throw fail(503, 'Không thể xác minh trạng thái vị trí đã lưu. Vui lòng thử lại trước khi đổi địa chỉ.');
+                    const coordinates = coordinateRequestPresent(req.body)
+                        ? { latitude: data.latitude, longitude: data.longitude }
+                        : addressChanged ? { latitude: null, longitude: null }
+                            : { latitude: owned.latitude ?? null, longitude: owned.longitude ?? null };
+                    const coordinateUpdate = coordinateState.available ? ', latitude = ?, longitude = ?' : '';
+                    const values = [data.receiver_name, data.receiver_phone, data.address_line, data.ward, data.district, data.province, isDefault];
+                    if (coordinateState.available) values.push(coordinates.latitude, coordinates.longitude);
+                    values.push(addressId, userId);
                     await connection.execute(
-                        'UPDATE addresses SET receiver_name = ?, receiver_phone = ?, address_line = ?, ward = ?, district = ?, province = ?, is_default = ? WHERE id = ? AND user_id = ?',
-                        [data.receiver_name, data.receiver_phone, data.address_line, data.ward, data.district, data.province, isDefault, addressId, userId]
+                        `UPDATE addresses SET receiver_name = ?, receiver_phone = ?, address_line = ?, ward = ?, district = ?, province = ?, is_default = ?${coordinateUpdate} WHERE id = ? AND user_id = ?`, values
                     );
-                    const [rows] = await connection.execute(`SELECT ${ADDRESS_FIELDS} FROM addresses WHERE id = ? AND user_id = ?`, [addressId, userId]);
-                    return rows[0];
+                    const [rows] = await connection.execute(`SELECT ${addressFields(coordinateState.available)} FROM addresses WHERE id = ? AND user_id = ?`, [addressId, userId]);
+                    return withCoordinates(rows[0]);
                 });
                 return res.json({ success: true, data: updated, message: 'Đã cập nhật địa chỉ.' });
             } catch (error) {

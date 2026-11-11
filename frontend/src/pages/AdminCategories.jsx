@@ -15,6 +15,10 @@ const initialForm = {
 function AdminCategories() {
   const [categories, setCategories] = useState([])
   const [formData, setFormData] = useState(initialForm)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [isFormOpen, setIsFormOpen] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -28,9 +32,11 @@ function AdminCategories() {
 
   useEffect(() => {
     // oxlint-disable-next-line react(set-state-in-effect)
-    loadCategories().catch((requestError) => {
-      setError(requestError.response?.data?.message || 'Không thể tải danh mục.')
-    })
+    loadCategories()
+      .catch((requestError) => {
+        setError(requestError.response?.data?.message || 'Không thể tải danh mục.')
+      })
+      .finally(() => setIsLoading(false))
   }, [])
 
   const handleChange = (event) => {
@@ -63,6 +69,7 @@ function AdminCategories() {
 
   const resetForm = () => {
     setFormData(initialForm)
+    setIsFormOpen(false)
   }
 
   const handleEdit = (category) => {
@@ -75,7 +82,30 @@ function AdminCategories() {
     })
     setMessage('')
     setError('')
+    setIsFormOpen(true)
   }
+
+  const handleRetry = async () => {
+    setError('')
+    setIsLoading(true)
+    try {
+      await loadCategories()
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Không thể tải danh mục.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase('vi')
+  const filteredCategories = categories.filter((category) => {
+    const matchesSearch = !normalizedSearch || [category.name, category.slug, category.description]
+      .some((value) => String(value || '').toLocaleLowerCase('vi').includes(normalizedSearch))
+    const matchesStatus = statusFilter === 'all' || category.status === statusFilter
+    return matchesSearch && matchesStatus
+  })
+  const activeCount = categories.filter((category) => category.status === 'active').length
+  const inactiveCount = categories.length - activeCount
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -141,18 +171,59 @@ function AdminCategories() {
 
   return (
     <section className="admin-page admin-categories-page">
-      <div className="admin-page-heading">
-        <span>Danh mục</span>
-        <h1>Quản lý danh mục</h1>
-        <p>Tổ chức nhóm sản phẩm handmade bằng len trong cửa hàng.</p>
+      <div className="categories-heading">
+        <div className="admin-page-heading">
+          <span>QUẢN LÝ CỬA HÀNG</span>
+          <h1>Danh mục sản phẩm</h1>
+          <p>Sắp xếp các nhóm sản phẩm để khách dễ tìm thấy món đồ mình yêu thích.</p>
+        </div>
+        <button
+          className="btn btn-primary-custom categories-add-button"
+          type="button"
+          onClick={() => {
+            if (isFormOpen && !formData.id) resetForm()
+            else {
+              setFormData(initialForm)
+              setMessage('')
+              setError('')
+              setIsFormOpen(true)
+            }
+          }}
+        >
+          {isFormOpen && !formData.id ? 'Đóng biểu mẫu' : '+ Thêm danh mục'}
+        </button>
       </div>
 
       {message && <div className="alert alert-success">{message}</div>}
       {error && <div className="alert alert-danger">{error}</div>}
 
-      <div className="admin-two-column">
-        <form className="admin-form-card" onSubmit={handleSubmit}>
-          <h2>{formData.id ? 'Sửa danh mục' : 'Thêm danh mục'}</h2>
+      <div className="categories-overview" aria-label="Tổng quan danh mục">
+        <div className="categories-overview-item">
+          <span>Tổng danh mục</span>
+          <strong>{categories.length}</strong>
+          <small>Nhóm sản phẩm trong cửa hàng</small>
+        </div>
+        <div className="categories-overview-item is-active">
+          <span>Đang hiển thị</span>
+          <strong>{activeCount}</strong>
+          <small>Khách hàng có thể xem</small>
+        </div>
+        <div className="categories-overview-item is-muted">
+          <span>Đang ẩn</span>
+          <strong>{inactiveCount}</strong>
+          <small>Chưa hiển thị ở cửa hàng</small>
+        </div>
+      </div>
+
+      {isFormOpen && (
+        <form className="admin-form-card categories-form-card" onSubmit={handleSubmit}>
+          <div className="categories-form-heading">
+            <div>
+              <span>{formData.id ? 'CẬP NHẬT NHÓM SẢN PHẨM' : 'TẠO NHÓM SẢN PHẨM'}</span>
+              <h2>{formData.id ? 'Chỉnh sửa danh mục' : 'Thêm danh mục mới'}</h2>
+            </div>
+            <button className="categories-close-button" type="button" onClick={resetForm} aria-label="Đóng biểu mẫu">×</button>
+          </div>
 
           <div className="mb-3">
             <label className="form-label" htmlFor="name">Tên danh mục</label>
@@ -218,9 +289,43 @@ function AdminCategories() {
             </button>
           </div>
         </form>
+      )}
 
-        <div className="admin-table-card">
-          <h2>Danh sách danh mục</h2>
+      <div className="admin-table-card categories-list-card">
+        <div className="categories-list-heading">
+          <div>
+            <span>KHÔNG GIAN SẢN PHẨM</span>
+            <h2>Danh sách danh mục <small>{filteredCategories.length}</small></h2>
+          </div>
+          <div className="categories-filters">
+            <label className="categories-search">
+              <span className="visually-hidden">Tìm danh mục</span>
+              <input
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                placeholder="Tìm tên, slug..."
+              />
+              <span aria-hidden="true">⌕</span>
+            </label>
+            <div className="categories-status-filter" role="group" aria-label="Lọc theo trạng thái">
+              {[
+                ['all', 'Tất cả'],
+                ['active', 'Đang hiển thị'],
+                ['inactive', 'Đang ẩn'],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={statusFilter === value ? 'active' : ''}
+                  onClick={() => setStatusFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        {!isLoading && categories.length > 0 && (
           <div className="table-responsive">
             <table className="table align-middle">
               <thead>
@@ -234,7 +339,7 @@ function AdminCategories() {
                 </tr>
               </thead>
               <tbody>
-                {categories.map((category) => (
+                {filteredCategories.map((category) => (
                   <tr key={category.id}>
                     <td>{category.id}</td>
                     <td>
@@ -253,7 +358,7 @@ function AdminCategories() {
                     <td>{category.slug}</td>
                     <td>
                       <span className={`admin-status-badge ${category.status}`}>
-                        {category.status}
+                        {category.status === 'active' ? 'Đang hiển thị' : 'Đang ẩn'}
                       </span>
                     </td>
                     <td>
@@ -292,8 +397,22 @@ function AdminCategories() {
               </tbody>
             </table>
           </div>
-          {categories.length === 0 && <p>Chưa có danh mục nào.</p>}
-        </div>
+        )}
+          {isLoading && <div className="categories-empty-state">Đang tải danh mục...</div>}
+          {!isLoading && error && categories.length === 0 && (
+            <div className="categories-empty-state">
+              <p>Chưa thể tải danh sách danh mục.</p>
+              <button type="button" onClick={handleRetry}>Thử tải lại</button>
+            </div>
+          )}
+          {!isLoading && !error && filteredCategories.length === 0 && (
+            <div className="categories-empty-state">
+              <p>{categories.length ? 'Không tìm thấy danh mục phù hợp.' : 'Chưa có danh mục nào.'}</p>
+              {searchTerm || statusFilter !== 'all' ? (
+                <button type="button" onClick={() => { setSearchTerm(''); setStatusFilter('all') }}>Xóa bộ lọc</button>
+              ) : null}
+            </div>
+          )}
       </div>
       <ConfirmDialog
         open={Boolean(confirmAction)}

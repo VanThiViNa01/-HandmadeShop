@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import ConfirmDialog from '../components/ConfirmDialog'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
@@ -29,9 +29,12 @@ function AdminProducts() {
   const [keyword, setKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
+  const [sortMode, setSortMode] = useState('sold_desc')
+  const [isFormOpen, setIsFormOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isUploadingImage, setIsUploadingImage] = useState(false)
   const [confirmAction, setConfirmAction] = useState(null)
+  const formPanelRef = useRef(null)
 
   const fetchData = async () => {
     const [categoryResponse, productResponse] = await Promise.all([
@@ -63,6 +66,10 @@ function AdminProducts() {
 
     loadInitialData()
   }, [])
+
+  useEffect(() => {
+    if (isFormOpen) formPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [isFormOpen])
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -114,6 +121,18 @@ function AdminProducts() {
     setFormData(initialForm)
   }
 
+  const openNewProductForm = () => {
+    resetForm()
+    setMessage('')
+    setError('')
+    setIsFormOpen(true)
+  }
+
+  const closeProductForm = () => {
+    resetForm()
+    setIsFormOpen(false)
+  }
+
   const handleEdit = (product) => {
     setFormData({
       id: product.id,
@@ -127,6 +146,7 @@ function AdminProducts() {
     })
     setMessage('')
     setError('')
+    setIsFormOpen(true)
   }
 
   const handleSubmit = async (event) => {
@@ -161,6 +181,7 @@ function AdminProducts() {
       }
 
       resetForm()
+      setIsFormOpen(false)
       await fetchData()
     } catch (requestError) {
       setError(
@@ -218,19 +239,31 @@ function AdminProducts() {
     )
   }, [products])
 
+  const topSellingProducts = useMemo(() => products
+    .filter((product) => Number(product.total_sold || 0) > 0)
+    .slice()
+    .sort((a, b) => Number(b.total_sold || 0) - Number(a.total_sold || 0))
+    .slice(0, 5), [products])
+
   const filteredProducts = useMemo(() => {
     const searchText = keyword.trim().toLowerCase()
-
-    return products.filter((product) => {
+    const matches = products.filter((product) => {
       const matchesStatus = statusFilter === 'all' || product.status === statusFilter
       const searchableText = (String(product.name || '') + ' ' + String(product.category_name || '')).toLowerCase()
       const matchesKeyword = !searchText || searchableText.includes(searchText)
       return matchesStatus && matchesKeyword
     })
-  }, [keyword, products, statusFilter])
+
+    return matches.sort((a, b) => {
+      if (sortMode === 'sold_desc') return Number(b.total_sold || 0) - Number(a.total_sold || 0)
+      if (sortMode === 'name_asc') return String(a.name || '').localeCompare(String(b.name || ''), 'vi')
+      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+    })
+  }, [keyword, products, sortMode, statusFilter])
 
   const pageCount = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE))
   const activePage = Math.min(currentPage, pageCount)
+  const isCreatingProduct = isFormOpen && !formData.id
 
   const paginatedProducts = useMemo(() => {
     const startIndex = (activePage - 1) * PRODUCTS_PER_PAGE
@@ -254,7 +287,7 @@ function AdminProducts() {
             <p>Theo dõi tồn kho, số lượng đã bán và cập nhật sản phẩm handmade.</p>
           </div>
           <div className="admin-products-hero-actions">
-            <button type="button" onClick={resetForm}>Thêm sản phẩm mới</button>
+            <button type="button" onClick={openNewProductForm}>Thêm sản phẩm mới</button>
           </div>
         </div>
 
@@ -284,15 +317,46 @@ function AdminProducts() {
         {message && <div className="alert alert-success">{message}</div>}
         {error && <div className="alert alert-danger">{error}</div>}
 
-        <div className="admin-products-layout">
-          <div className="admin-product-form-panel">
+        <section className="admin-product-bestsellers" aria-labelledby="admin-product-bestsellers-title">
+          <div className="admin-product-bestsellers-heading">
+            <div>
+              <span>Số liệu bán hàng</span>
+              <h2 id="admin-product-bestsellers-title">Sản phẩm bán chạy</h2>
+            </div>
+            <small>Số lượng từ đơn đã giao hoặc hoàn thành</small>
+          </div>
+          {topSellingProducts.length > 0 ? (
+            <div className="admin-product-bestsellers-grid">
+              {topSellingProducts.map((product, index) => (
+                <article className="admin-product-bestseller-card" key={product.id}>
+                  <span className="admin-product-bestseller-rank">{String(index + 1).padStart(2, '0')}</span>
+                  <div className="admin-product-bestseller-image">
+                    {product.image_url
+                      ? <img src={getImageSrc(product.image_url)} alt="" />
+                      : <span>LH</span>}
+                  </div>
+                  <div className="admin-product-bestseller-info">
+                    <strong title={product.name}>{product.name}</strong>
+                    <small>{product.category_name || 'Chưa phân loại'}</small>
+                    <b>{Number(product.total_sold || 0).toLocaleString('vi-VN')} đã bán</b>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="admin-product-bestsellers-empty">Chưa có sản phẩm trong đơn đã giao hoặc hoàn thành.</p>
+          )}
+        </section>
+
+        <div className={`admin-products-layout ${isCreatingProduct ? 'is-create-open' : isFormOpen ? 'is-form-open' : 'is-form-closed'}`}>
+          {isFormOpen && <div className="admin-product-form-panel" ref={formPanelRef}>
             <form className="admin-form-card admin-product-form-card" onSubmit={handleSubmit}>
               <div className="admin-card-title-row">
                 <div>
                   <span>{formData.id ? 'Đang chỉnh sửa' : 'Sản phẩm mới'}</span>
                   <h2>{formData.id ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}</h2>
                 </div>
-                {formData.id && <button type="button" onClick={resetForm}>Hủy sửa</button>}
+                <button type="button" onClick={closeProductForm}>{formData.id ? 'Hủy sửa' : 'Đóng'}</button>
               </div>
 
               <div className="mb-3">
@@ -421,14 +485,15 @@ function AdminProducts() {
                 </button>
               </div>
             </form>
-          </div>
+          </div>}
 
-          <div className="admin-product-list-panel">
+          {!isCreatingProduct && <div className="admin-product-list-panel">
             <div className="admin-table-card admin-product-table-card">
               <div className="admin-product-table-head">
                 <div>
                   <span>Kho sản phẩm</span>
                   <h2>Danh sách sản phẩm</h2>
+                  <small className="admin-product-result-count">{filteredProducts.length} sản phẩm phù hợp</small>
                 </div>
                 <div className="admin-product-tools">
                   <input
@@ -442,6 +507,11 @@ function AdminProducts() {
                     <option value="active">Hiển thị</option>
                     <option value="out_of_stock">Hết hàng</option>
                     <option value="inactive">Đang ẩn</option>
+                  </select>
+                  <select aria-label="Sắp xếp sản phẩm" value={sortMode} onChange={(event) => { setSortMode(event.target.value); setCurrentPage(1) }}>
+                    <option value="sold_desc">Bán nhiều nhất</option>
+                    <option value="newest">Mới nhất</option>
+                    <option value="name_asc">Tên A–Z</option>
                   </select>
                 </div>
               </div>
@@ -557,7 +627,7 @@ function AdminProducts() {
                 </div>
               )}
             </div>
-          </div>
+          </div>}
         </div>
         <ConfirmDialog
           open={Boolean(confirmAction)}

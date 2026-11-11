@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import ConfirmDialog from '../components/ConfirmDialog'
 import api from '../services/api'
@@ -6,6 +6,8 @@ import { getImageSrc } from '../utils/imageUrl'
 import { getPaymentMethodLabel, getPaymentStatusLabel } from '../constants/payment'
 import { getOrderNextAction } from '../utils/orderActions'
 import './AdminOrderDetail.css'
+
+const OrderDeliveryMap = lazy(() => import('../components/OrderDeliveryMap'))
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
 const formatDate = (value) => value ? new Date(value).toLocaleString('vi-VN') : 'Chưa có'
@@ -44,6 +46,7 @@ function AdminOrderDetail() {
   const [cancelDecisionReason, setCancelDecisionReason] = useState('')
   const [isResolvingCancel, setIsResolvingCancel] = useState(false)
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false)
+  const [showDeliveryLocation, setShowDeliveryLocation] = useState(false)
 
   const loadOrder = useCallback(async () => {
     const response = await api.get(`/orders/admin/${id}`)
@@ -321,6 +324,20 @@ function AdminOrderDetail() {
                 <section className="order-detail-card admin-order-shipping-card">
                   <div className="admin-order-section-title"><div><span>GIAO HÀNG</span><h2>Địa chỉ nhận hàng</h2></div></div>
                   <p>{order.shipping_address || 'Chưa có địa chỉ nhận hàng.'}</p>
+                  {order.shipping_latitude != null && order.shipping_latitude !== ''
+                    && order.shipping_longitude != null && order.shipping_longitude !== ''
+                    && Number.isFinite(Number(order.shipping_latitude)) && Number.isFinite(Number(order.shipping_longitude))
+                    && Number(order.shipping_latitude) >= -90 && Number(order.shipping_latitude) <= 90
+                    && Number(order.shipping_longitude) >= -180 && Number(order.shipping_longitude) <= 180 && (
+                    <div className="admin-order-delivery-location">
+                      <button type="button" className="btn btn-outline-custom" onClick={() => setShowDeliveryLocation((shown) => !shown)}>
+                        {showDeliveryLocation ? 'Ẩn vị trí giao hàng' : 'Xem vị trí giao hàng'}
+                      </button>
+                      {showDeliveryLocation && <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}>
+                        <OrderDeliveryMap latitude={Number(order.shipping_latitude)} longitude={Number(order.shipping_longitude)} />
+                      </Suspense>}
+                    </div>
+                  )}
                   {order.note && <div className="admin-order-note"><small>Ghi chú đơn hàng</small><p>{order.note}</p></div>}
                 </section>
 

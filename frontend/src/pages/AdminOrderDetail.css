@@ -644,6 +644,8 @@
 .admin-order-note { margin-top: 10px; padding: 9px 10px; border-radius: 9px; background: #f7f8f4; }
 .admin-order-note > small { color: #818c84; font-size: .64rem; font-weight: 800; }
 .admin-order-note p { margin: 4px 0 0; color: #66756b; font-size: .7rem; line-height: 1.45; white-space: pre-line; }
+.admin-order-delivery-location { margin-top: 10px; }
+.admin-order-delivery-location > .btn { min-height: 35px; padding: 6px 11px; border-color: #d5e2d3; border-radius: 9px; color: #456b53; font-size: .72rem; font-weight: 750; }
 
 .admin-order-status-readout { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 7px; padding: 8px 9px; border-radius: 9px; background: #f5f8f2; }
 .admin-order-status-readout small { color: #78867b; font-size: .68rem; }

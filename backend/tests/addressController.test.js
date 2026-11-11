@@ -2,11 +2,18 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createAddressController, validateAddress } = require('../src/controllers/addressController');
 
-function createHarness({ engines = ['InnoDB', 'InnoDB'] } = {}) {
+function createHarness({ engines = ['InnoDB', 'InnoDB'], coordinateReady = false } = {}) {
     const state = { users: new Set([1, 2]), addresses: [], nextId: 1, lock: Promise.resolve(), statements: [] };
+    const coordinateMetadata = (table) => {
+        if (!coordinateReady) return [];
+        const names = table === 'addresses' ? ['latitude', 'longitude'] : ['shipping_latitude', 'shipping_longitude'];
+        return names.map(COLUMN_NAME => ({ COLUMN_NAME, COLUMN_TYPE: 'decimal(10,7)', IS_NULLABLE: 'YES' }));
+    };
     const db = {
         execute: async (sql, params = []) => {
             state.statements.push(sql);
+            if (sql.includes('COLUMN_NAME IN (?, ?)')) return [coordinateMetadata(params[0])];
+            if (sql.includes('information_schema.COLUMNS')) return [[]];
             return [state.addresses.filter((row) => row.user_id === Number(params[0]))];
         },
         async getConnection() {
@@ -19,6 +26,8 @@ function createHarness({ engines = ['InnoDB', 'InnoDB'] } = {}) {
                 async execute(sql, params = []) {
                     state.statements.push(sql);
                     if (sql.includes('information_schema.TABLES')) return [[{ TABLE_NAME: 'users', ENGINE: engines[0] }, { TABLE_NAME: 'addresses', ENGINE: engines[1] }]];
+                    if (sql.includes('COLUMN_NAME IN (?, ?)')) return [coordinateMetadata(params[0])];
+                    if (sql.includes('information_schema.COLUMNS')) return [[]];
                     if (/SELECT id FROM users WHERE id = \? FOR UPDATE/.test(sql)) {
                         const previous = state.lock;
                         let unlock;
@@ -29,8 +38,9 @@ function createHarness({ engines = ['InnoDB', 'InnoDB'] } = {}) {
                     }
                     if (sql.includes('SELECT COUNT(*) AS total FROM addresses')) return [[{ total: state.addresses.filter((row) => row.user_id === Number(params[0])).length }]];
                     if (sql.startsWith('INSERT INTO addresses')) {
-                        const [user_id, receiver_name, receiver_phone, address_line, ward, district, province, is_default] = params;
-                        const row = { id: state.nextId++, user_id, receiver_name, receiver_phone, address_line, ward, district, province, is_default, created_at: new Date() };
+                        const [user_id, receiver_name, receiver_phone, address_line, ward, district, province, is_default, latitude, longitude] = params;
+                        const row = { id: state.nextId++, user_id, receiver_name, receiver_phone, address_line, ward, district, province, is_default,
+                            latitude: coordinateReady ? latitude : null, longitude: coordinateReady ? longitude : null, created_at: new Date() };
                         state.addresses.push(row);
                         return [{ insertId: row.id }];
                     }
@@ -63,9 +73,11 @@ function createHarness({ engines = ['InnoDB', 'InnoDB'] } = {}) {
                         return [{ affectedRows: row ? 1 : 0 }];
                     }
                     if (sql.startsWith('UPDATE addresses SET receiver_name')) {
-                        const [receiver_name, receiver_phone, address_line, ward, district, province, is_default, id, user_id] = params;
+                        const [receiver_name, receiver_phone, address_line, ward, district, province, is_default, latitude, longitude, id, user_id] = coordinateReady
+                            ? params : [...params.slice(0, 7), undefined, undefined, ...params.slice(7)];
                         const row = state.addresses.find((item) => item.id === Number(id) && item.user_id === Number(user_id));
-                        if (row) Object.assign(row, { receiver_name, receiver_phone, address_line, ward, district, province, is_default });
+                        if (row) Object.assign(row, { receiver_name, receiver_phone, address_line, ward, district, province, is_default,
+                            ...(coordinateReady ? { latitude, longitude } : {}) });
                         return [{ affectedRows: row ? 1 : 0 }];
                     }
                     if (sql.startsWith('DELETE FROM addresses')) {
@@ -107,6 +119,22 @@ test('customer can add and update only their own address; first address becomes 
     const stranger = await h.call('update', { id: 2 }, valid(), { id: created.body.data.id });
     assert.equal(stranger.statusCode, 404);
     assert.equal(h.state.addresses[0].receiver_name, 'Nguyen B');
+});
+
+test('new two-level addresses store no district, while updates preserve a legacy district when omitted', async () => {
+    const h = createHarness();
+    const created = await h.call('create', {}, valid({ district: 'Quận cũ' }));
+    assert.equal(created.statusCode, 201);
+    assert.equal(created.body.data.district, null);
+
+    // Simulate an address written before the two-level form was introduced.
+    h.state.addresses[0].district = 'Quận lịch sử';
+    const updated = await h.call('update', {}, valid({ district: undefined, receiver_name: 'Nguyen Updated' }), { id: created.body.data.id });
+    assert.equal(updated.statusCode, 200);
+    assert.equal(updated.body.data.district, 'Quận lịch sử');
+
+    const updatedWithBlankLegacyField = await h.call('update', {}, valid({ district: '', receiver_name: 'Nguyen Again' }), { id: created.body.data.id });
+    assert.equal(updatedWithBlankLegacyField.body.data.district, 'Quận lịch sử');
 });
 
 test('list is scoped to the authenticated customer and invalid input does not write', async () => {
@@ -173,4 +201,42 @@ test('address actions never write order or cart records; order address remains a
     await h.call('update', {}, valid({ receiver_name: 'Updated recipient' }), { id: created.body.data.id });
     await h.call('remove', {}, {}, { id: created.body.data.id });
     assert.equal(h.state.statements.some((sql) => /\b(orders|order_items|cart_items)\b/i.test(sql)), false);
+});
+
+test('address pin persists only as a paired coordinate and clears when address text changes', async () => {
+    const h = createHarness({ coordinateReady: true });
+    const created = await h.call('create', {}, valid({ latitude: 16.02, longitude: 108.12 }));
+    assert.equal(created.statusCode, 201);
+    assert.equal(created.body.data.latitude, 16.02);
+    assert.equal(created.body.data.longitude, 108.12);
+    const partial = await h.call('create', {}, valid({ latitude: 16.02 }));
+    assert.equal(partial.statusCode, 400);
+    const edited = await h.call('update', {}, valid({ address_line: 'Nhà khác' }), { id: created.body.data.id });
+    assert.equal(edited.body.data.latitude, null);
+    assert.equal(edited.body.data.longitude, null);
+});
+
+test('zero coordinates are stored and editing recipient fields preserves the saved pin', async () => {
+    const h = createHarness({ coordinateReady: true });
+    const created = await h.call('create', {}, valid({ latitude: 0, longitude: 0 }));
+    assert.equal(created.statusCode, 201);
+    assert.equal(created.body.data.latitude, 0);
+    assert.equal(created.body.data.longitude, 0);
+
+    const edited = await h.call('update', {}, valid({ receiver_name: 'Nguyen Updated', receiver_phone: '0911111111', district: '' }), { id: created.body.data.id });
+    assert.equal(edited.statusCode, 200);
+    assert.equal(edited.body.data.latitude, 0);
+    assert.equal(edited.body.data.longitude, 0);
+    const reloaded = await h.call('list');
+    assert.equal(reloaded.body.data[0].latitude, 0);
+    assert.equal(reloaded.body.data[0].longitude, 0);
+});
+
+test('address coordinate write is rejected without columns, while text-only address remains supported', async () => {
+    const h = createHarness();
+    const oldFlow = await h.call('create', {}, valid());
+    assert.equal(oldFlow.statusCode, 201);
+    const pinFlow = await h.call('create', {}, valid({ latitude: 16.02, longitude: 108.12 }));
+    assert.equal(pinFlow.statusCode, 503);
+    assert.equal(h.state.addresses.length, 1);
 });

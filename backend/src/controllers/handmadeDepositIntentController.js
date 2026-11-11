@@ -9,9 +9,12 @@ const isOperational = async () => service.enabledBy() && getPublicBankTransferQr
 
 const capability = async (_req, res) => {
     let enabled = false;
+    let deliveryCoordinatesAvailable = false;
     try { enabled = await isOperational(); } catch { enabled = false; }
+    try { deliveryCoordinatesAvailable = await service.coordinatesReady(); } catch { deliveryCoordinatesAvailable = false; }
     return res.set('Cache-Control', 'no-store').json({ success: true, data: {
-        enabled, qrConfig: enabled ? getPublicBankTransferQrConfig() : undefined,
+        enabled, delivery_coordinates_available: deliveryCoordinatesAvailable,
+        qrConfig: enabled ? getPublicBankTransferQrConfig() : undefined,
     } });
 };
 

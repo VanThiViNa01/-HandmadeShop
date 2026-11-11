@@ -24,7 +24,7 @@ const paymentColumns = [
 const quote = (patch = {}) => ({ id: '12', custom_request_id: '1', quotation_code: 'Q-12', unit_price: '400000.00',
   quantity: 1, shipping_fee: '30000.00', total_amount: '430000.00', status: 'confirmed', confirmed_at: '2026-11-03 08:00:00', ...patch });
 
-function makeDb({ failAt = null, intents = [], orders = [], payments = [], quoteRow = quote(), requestStatus = 'quotation_confirmed' } = {}) {
+function makeDb({ failAt = null, intents = [], orders = [], payments = [], quoteRow = quote(), requestStatus = 'quotation_confirmed', coordinateReady = false } = {}) {
   const state = { requests: [{ id: '1', user_id: '7', status: requestStatus, title: 'Túi len', request_code: 'YC000001' }],
     quotes: [quoteRow], users: [{ id: '7', role: 'customer', status: 'active' }, { id: '9', role: 'admin', status: 'active' }], intents: structuredClone(intents),
     orders: structuredClone(orders), items: [], payments: structuredClone(payments), nextIntent: 1, nextOrder: 1, nextPayment: 1 };
@@ -37,7 +37,13 @@ function makeDb({ failAt = null, intents = [], orders = [], payments = [], quote
   ];
   const depositIndexes = ['qr_reference','active_quotation_id','bank_transaction_code','confirmation_key','order_id','payment_id']
     .map((COLUMN_NAME) => ({ INDEX_NAME: `uq_${COLUMN_NAME}`, TABLE_NAME: 'handmade_deposit_intents', NON_UNIQUE: 0, COLUMN_NAME, SEQ_IN_INDEX: 1 }));
-  async function informationQuery(sql) {
+  async function informationQuery(sql, values = []) {
+    if (sql.includes('information_schema.COLUMNS') && sql.includes('COLUMN_NAME IN (?, ?)')) {
+      const table = values[0]
+      if (!coordinateReady) return [[], []]
+      const names = table === 'addresses' ? ['latitude', 'longitude'] : ['shipping_latitude', 'shipping_longitude']
+      return [names.map(COLUMN_NAME => ({ COLUMN_NAME, COLUMN_TYPE: 'decimal(10,7)', IS_NULLABLE: 'YES' })), []]
+    }
     if (sql.includes('information_schema.COLUMNS') && sql.includes("IN ('orders','payments')")) return [infoColumns, []];
     if (sql.includes('information_schema.STATISTICS') && sql.includes("TABLE_NAME = 'payments'")) return [infoIndexes, []];
     if (sql.includes('information_schema.TABLES') && sql.includes("IN ('orders','payments')")) return [[{ TABLE_NAME: 'orders', ENGINE: 'InnoDB' }, { TABLE_NAME: 'payments', ENGINE: 'InnoDB' }], []];
@@ -52,7 +58,7 @@ function makeDb({ failAt = null, intents = [], orders = [], payments = [], quote
     throw new Error(`Unexpected metadata query: ${sql}`);
   }
   async function executeState(target, sql, values = []) {
-    if (/information_schema\./i.test(sql)) return informationQuery(sql);
+    if (/information_schema\./i.test(sql)) return informationQuery(sql, values);
     const fail = (point) => { if (failAt === point) throw new Error(`simulated ${point} failure`); };
     if (/SELECT id,role,status FROM users/i.test(sql)) return [[...target.users.filter(x => String(x.id) === String(values[0]))], []];
     if (/SELECT id,user_id,status,title,request_code FROM custom_requests/i.test(sql)) return [[...target.requests.filter(x => String(x.id) === String(values[0]) && String(x.user_id) === String(values[1]))], []];
@@ -63,13 +69,13 @@ function makeDb({ failAt = null, intents = [], orders = [], payments = [], quote
     if (/INSERT INTO handmade_deposit_intents/i.test(sql)) {
       fail('intent');
       const [custom_request_id, quotation_id, customer_id, subtotal_snapshot, shipping_fee_snapshot, total_snapshot, deposit_amount,
-        recipient_name, recipient_phone, shipping_address, delivery_note, qr_reference] = values;
+        recipient_name, recipient_phone, shipping_address, delivery_note, qr_reference, shipping_latitude, shipping_longitude] = values;
       if (target.intents.some(x => x.qr_reference === qr_reference || (x.quotation_id === String(quotation_id) && x.status !== 'cancelled'))) {
         throw Object.assign(new Error('duplicate'), { code: 'ER_DUP_ENTRY' });
       }
       const id = String(target.nextIntent++); target.intents.push({ id, custom_request_id: String(custom_request_id), quotation_id: String(quotation_id),
         customer_id: String(customer_id), subtotal_snapshot, shipping_fee_snapshot, total_snapshot, deposit_amount, recipient_name, recipient_phone,
-        shipping_address, delivery_note, qr_reference, status: 'pending', bank_transaction_code: null, confirmation_key: null,
+        shipping_address, delivery_note, qr_reference, ...(coordinateReady ? { shipping_latitude, shipping_longitude } : {}), status: 'pending', bank_transaction_code: null, confirmation_key: null,
         confirmed_at: null, confirmed_by: null, order_id: null, payment_id: null });
       return [{ insertId: id, affectedRows: 1 }, []];
     }
@@ -79,6 +85,7 @@ function makeDb({ failAt = null, intents = [], orders = [], payments = [], quote
       const id = String(target.nextOrder++);
       target.orders.push({ id, user_id: values[0], custom_request_id: values[1], order_code: values[2], receiver_name: values[3],
         receiver_phone: values[4], shipping_address: values[5], subtotal: values[6], shipping_fee: values[7], total_amount: values[8],
+        ...(coordinateReady ? { shipping_latitude: values[10], shipping_longitude: values[11] } : {}),
         payment_method: 'bank_transfer', payment_status: 'deposit_paid', order_status: 'confirmed', note: values[9] });
       return [{ insertId: id, affectedRows: 1 }, []];
     }
@@ -180,6 +187,28 @@ test('confirmed deposit creates exactly one order, item and paid deposit receipt
   assert.equal(db.state.orders[0].order_status, 'confirmed');
   assert.equal(db.state.requests[0].status, 'converted_to_order'); assert.equal(db.state.intents[0].status, 'confirmed');
   assert.equal(paymentState(db.state.orders[0], db.state.payments).paid, 20000000n);
+});
+
+test('handmade deposit snapshots the same valid delivery pin onto intent and created order', async () => {
+  const db = makeDb({ coordinateReady: true }); const service = serviceFor(db);
+  const { intent } = await service.createOrGet({ requestId: '1', customerId: '7', quotationId: '12',
+    body: { ...delivery, latitude: 16.02, longitude: 108.12 } });
+  assert.equal(intent.shipping_latitude, 16.02);
+  assert.equal(intent.shipping_longitude, 108.12);
+  const result = await service.confirmAndCreateOrder({ intentId: intent.id, adminId: '9', amount: '200000.00',
+    bankTransactionCode: 'BANK-PIN-001', confirmationKey: 'confirmation-pin-0001' });
+  assert.equal(result.order.shipping_latitude, 16.02);
+  assert.equal(result.order.shipping_longitude, 108.12);
+  assert.equal(db.state.orders.length, 1);
+  assert.equal(db.state.payments.length, 1);
+});
+
+test('coordinate input fails closed when intent/order coordinate columns are not deployed', async () => {
+  const db = makeDb({ coordinateReady: false }); const service = serviceFor(db);
+  await assert.rejects(service.createOrGet({ requestId: '1', customerId: '7', quotationId: '12',
+    body: { ...delivery, latitude: 16.02, longitude: 108.12 } }), error => error.code === 'DELIVERY_COORDINATE_SCHEMA_NOT_READY');
+  assert.equal(db.state.intents.length, 0);
+  assert.equal(db.state.orders.length, 0);
 });
 
 test('same confirmation replay is idempotent; changed payload is rejected', async () => {

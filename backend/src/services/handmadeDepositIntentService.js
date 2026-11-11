@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const db = require('../config/database');
 const { cents, decimal, depositCents, requirePaymentSchema } = require('./paymentService');
+const { coordinateColumnsState, coordinateRequestPresent, deliveryCoordinateCapability, readCoordinatePair } = require('../utils/deliveryCoordinates');
 
 const failure = (status, code, message) => Object.assign(new Error(message), { status, code });
 const conflict = (code = 'DEPOSIT_INTENT_CONFLICT', message = 'Khoản cọc đã thay đổi hoặc cần được đối soát.') => failure(409, code, message);
@@ -27,7 +28,9 @@ function normalizeQuote(quote) {
 
 function sameDelivery(intent, delivery) {
     return intent.recipient_name === delivery.recipient_name && intent.recipient_phone === delivery.recipient_phone
-        && intent.shipping_address === delivery.shipping_address && (intent.delivery_note || '') === (delivery.delivery_note || '');
+        && intent.shipping_address === delivery.shipping_address && (intent.delivery_note || '') === (delivery.delivery_note || '')
+        && (intent.shipping_latitude == null ? null : Number(intent.shipping_latitude)) === delivery.latitude
+        && (intent.shipping_longitude == null ? null : Number(intent.shipping_longitude)) === delivery.longitude;
 }
 
 function createHandmadeDepositIntentService({ pool = db, env = process.env, now = () => new Date(), newQrReference = makeQrReference, newConfirmationKey = makeConfirmationKey } = {}) {
@@ -54,6 +57,7 @@ function createHandmadeDepositIntentService({ pool = db, env = process.env, now 
                 users: ['id','role','status'],
             };
             if (!Object.entries(required).every(([table, names]) => names.every((name) => columns.some((column) => column.TABLE_NAME === table && column.COLUMN_NAME === name)))) return false;
+            for (const table of ['addresses', 'orders', 'handmade_deposit_intents']) await coordinateColumnsState(pool, table);
             const [indexes] = await pool.execute(`SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, COLUMN_NAME, SEQ_IN_INDEX FROM information_schema.STATISTICS
                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('handmade_deposit_intents','orders')`);
             const [foreignKeys] = await pool.execute(`SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS
@@ -95,16 +99,24 @@ function createHandmadeDepositIntentService({ pool = db, env = process.env, now 
     async function createOrGet({ requestId, customerId, quotationId, body }) {
         if (!(await schemaReady())) throw failure(503, 'DEPOSIT_SCHEMA_NOT_READY', 'Thanh toán cọc chưa được bật hoặc schema chưa sẵn sàng.');
         if (!validId(requestId) || !validId(customerId) || !validId(quotationId)) throw failure(400, 'INVALID_ID', 'Yêu cầu hoặc báo giá không hợp lệ.');
+        const coordinates = readCoordinatePair(body || {});
         const delivery = {
             recipient_name: trimRequired(body?.recipient_name, 120),
             recipient_phone: trimRequired(body?.recipient_phone, 30),
             shipping_address: trimRequired(body?.shipping_address, 500),
             delivery_note: typeof body?.delivery_note === 'string' ? body.delivery_note.trim() : '',
+            ...coordinates,
         };
         if (!delivery.recipient_name || !delivery.recipient_phone || !delivery.shipping_address || delivery.delivery_note.length > 2000) {
             throw failure(400, 'INVALID_DELIVERY', 'Vui lòng kiểm tra họ tên, số điện thoại, địa chỉ và ghi chú nhận hàng.');
         }
-        return withTransaction(async ({ query }) => {
+        return withTransaction(async ({ query, connection }) => {
+            const intentCoordinateState = await coordinateColumnsState(connection, 'handmade_deposit_intents');
+            const orderCoordinateState = await coordinateColumnsState(connection, 'orders');
+            if (coordinateRequestPresent(body || {}) && (!intentCoordinateState.available || !orderCoordinateState.available
+                || !(await deliveryCoordinateCapability(connection)))) {
+                throw failure(503, 'DELIVERY_COORDINATE_SCHEMA_NOT_READY', 'Lưu vị trí giao hàng chưa sẵn sàng. Bạn vẫn có thể tiếp tục với địa chỉ dạng chữ.');
+            }
             const [customerRows] = await query('SELECT id,role,status FROM users WHERE id=? LIMIT 1 FOR UPDATE', [customerId]);
             if (!customerRows[0] || customerRows[0].role !== 'customer' || customerRows[0].status !== 'active') throw failure(403, 'CUSTOMER_REQUIRED', 'Tài khoản khách hàng không được phép tạo khoản cọc.');
             const [requests] = await query('SELECT id,user_id,status,title,request_code FROM custom_requests WHERE id=? AND user_id=? LIMIT 1 FOR UPDATE', [requestId, customerId]);
@@ -129,12 +141,15 @@ function createHandmadeDepositIntentService({ pool = db, env = process.env, now 
             if (orders.length) throw conflict('ORDER_ALREADY_EXISTS', 'Yêu cầu này đã có đơn hàng; cần đối soát trước khi tạo khoản cọc.');
             const qrReference = newQrReference();
             if (!/^HMDEP[A-F0-9]{20}$/.test(qrReference)) throw failure(500, 'REFERENCE_GENERATION_FAILED', 'Không thể tạo mã tham chiếu thanh toán.');
+            const coordinateColumns = intentCoordinateState.available ? ', shipping_latitude, shipping_longitude' : '';
+            const coordinateValues = intentCoordinateState.available ? ', ?, ?' : '';
+            const intentValues = [requestId, quotationId, customerId, amounts.subtotal, amounts.shipping, amounts.total, amounts.deposit,
+                delivery.recipient_name, delivery.recipient_phone, delivery.shipping_address, delivery.delivery_note || null, qrReference];
+            if (intentCoordinateState.available) intentValues.push(delivery.latitude, delivery.longitude);
             const [inserted] = await query(`INSERT INTO handmade_deposit_intents
                 (custom_request_id,quotation_id,customer_id,subtotal_snapshot,shipping_fee_snapshot,total_snapshot,deposit_amount,
-                 recipient_name,recipient_phone,shipping_address,delivery_note,qr_reference,status)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'pending')`, [requestId, quotationId, customerId, amounts.subtotal, amounts.shipping,
-                amounts.total, amounts.deposit, delivery.recipient_name, delivery.recipient_phone, delivery.shipping_address,
-                delivery.delivery_note || null, qrReference]);
+                 recipient_name,recipient_phone,shipping_address,delivery_note,qr_reference,status${coordinateColumns})
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'pending'${coordinateValues})`, intentValues);
             const [saved] = await query('SELECT * FROM handmade_deposit_intents WHERE id=? LIMIT 1', [inserted.insertId]);
             if (!saved[0]) throw conflict('DEPOSIT_INTENT_READBACK_FAILED');
             return { intent: saved[0], replayed: false, quote, amounts };
@@ -164,7 +179,8 @@ function createHandmadeDepositIntentService({ pool = db, env = process.env, now 
         const transaction = trimRequired(bankTransactionCode, 120);
         const key = typeof confirmationKey === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(confirmationKey) ? confirmationKey : null;
         if (!transaction || !key || amountCents <= 0n) throw failure(400, 'INVALID_CONFIRMATION', 'Cần mã giao dịch ngân hàng, mã xác nhận và số tiền hợp lệ.');
-        return withTransaction(async ({ query }) => {
+        return withTransaction(async ({ query, connection }) => {
+            const orderCoordinateState = await coordinateColumnsState(connection, 'orders');
             const [adminRows] = await query("SELECT id,role,status FROM users WHERE id=? LIMIT 1 FOR UPDATE", [adminId]);
             if (!adminRows[0] || adminRows[0].role !== 'admin' || adminRows[0].status !== 'active') throw failure(403, 'ADMIN_REQUIRED', 'Tài khoản không có quyền xác nhận khoản cọc.');
             const [intents] = await query('SELECT * FROM handmade_deposit_intents WHERE id=? LIMIT 1 FOR UPDATE', [intentId]);
@@ -176,6 +192,9 @@ function createHandmadeDepositIntentService({ pool = db, env = process.env, now 
                 return { replayed: true, intent, order: { id: intent.order_id } };
             }
             if (intent.status !== 'pending') throw conflict('INTENT_NOT_PENDING', 'Khoản cọc không còn ở trạng thái chờ xác nhận.');
+            const intentHasCoordinates = intent.shipping_latitude != null || intent.shipping_longitude != null;
+            if (intentHasCoordinates && !orderCoordinateState.available) throw failure(503, 'DELIVERY_COORDINATE_SCHEMA_NOT_READY', 'Chưa thể tạo đơn vì schema chưa hỗ trợ lưu tọa độ giao hàng.');
+            const orderCoordinates = readCoordinatePair({ latitude: intent.shipping_latitude, longitude: intent.shipping_longitude });
             if (cents(intent.deposit_amount) !== amountCents) throw conflict('DEPOSIT_AMOUNT_MISMATCH', 'Số tiền xác nhận không khớp chính xác với tiền cọc.');
             const [requests] = await query('SELECT id,user_id,status,title,request_code FROM custom_requests WHERE id=? AND user_id=? LIMIT 1 FOR UPDATE', [intent.custom_request_id, intent.customer_id]);
             const request = requests[0];
@@ -192,12 +211,16 @@ function createHandmadeDepositIntentService({ pool = db, env = process.env, now 
             if (existingOrders.length) throw conflict('ORDER_ALREADY_EXISTS', 'Yêu cầu đã có đơn hàng; không tạo thêm đơn.');
             const orderNote = [`Đơn hàng từ yêu cầu Handmade ${request.request_code}`, `Báo giá ${quote.quotation_code}`,
                 `Mã tham chiếu cọc ${intent.qr_reference}`, intent.delivery_note ? `Ghi chú nhận hàng: ${intent.delivery_note}` : null].filter(Boolean).join('\n');
+            const coordinateColumns = orderCoordinateState.available ? ', shipping_latitude, shipping_longitude' : '';
+            const coordinateValues = orderCoordinateState.available ? ', ?, ?' : '';
+            const orderValues = [intent.customer_id, intent.custom_request_id,
+                `TMP-${crypto.randomUUID()}`, intent.recipient_name, intent.recipient_phone, intent.shipping_address,
+                intent.subtotal_snapshot, intent.shipping_fee_snapshot, intent.total_snapshot, orderNote];
+            if (orderCoordinateState.available) orderValues.push(orderCoordinates.latitude, orderCoordinates.longitude);
             const [orderInsert] = await query(`INSERT INTO orders
                 (user_id,custom_request_id,order_code,receiver_name,receiver_phone,shipping_address,subtotal,shipping_fee,total_amount,
-                 payment_method,payment_status,order_status,note)
-                VALUES (?,?,?,?,?,?,?,?,?,'bank_transfer','deposit_paid','confirmed',?)`, [intent.customer_id, intent.custom_request_id,
-                `TMP-${crypto.randomUUID()}`, intent.recipient_name, intent.recipient_phone, intent.shipping_address,
-                intent.subtotal_snapshot, intent.shipping_fee_snapshot, intent.total_snapshot, orderNote]);
+                 payment_method,payment_status,order_status,note${coordinateColumns})
+                VALUES (?,?,?,?,?,?,?,?,?,'bank_transfer','deposit_paid','confirmed',?${coordinateValues})`, orderValues);
             const orderId = orderInsert.insertId;
             const orderCode = `DH${String(orderId).padStart(6, '0')}`;
             await query('UPDATE orders SET order_code=? WHERE id=?', [orderCode, orderId]);
@@ -218,11 +241,13 @@ function createHandmadeDepositIntentService({ pool = db, env = process.env, now 
             return { replayed: false, intent: { ...intent, status: 'confirmed', bank_transaction_code: transaction,
                 confirmation_key: key, confirmed_by: adminId, order_id: orderId, payment_id: paymentInsert.insertId },
             order: { id: orderId, order_code: orderCode, custom_request_id: intent.custom_request_id,
-                total_amount: intent.total_snapshot, subtotal: intent.subtotal_snapshot, payment_status: 'deposit_paid', order_status: 'confirmed' } };
+                total_amount: intent.total_snapshot, subtotal: intent.subtotal_snapshot,
+                shipping_latitude: orderCoordinates.latitude, shipping_longitude: orderCoordinates.longitude,
+                payment_status: 'deposit_paid', order_status: 'confirmed' } };
         });
     }
 
-    return { enabledBy: () => enabledBy(env), schemaReady, createOrGet, getCustomerIntent, getAdminIntent, confirmAndCreateOrder };
+    return { enabledBy: () => enabledBy(env), schemaReady, coordinatesReady: () => deliveryCoordinateCapability(pool), createOrGet, getCustomerIntent, getAdminIntent, confirmAndCreateOrder };
 }
 
 module.exports = { createHandmadeDepositIntentService, normalizeQuote, enabledBy, makeQrReference, makeConfirmationKey };

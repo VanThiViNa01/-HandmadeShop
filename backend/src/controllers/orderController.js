@@ -5,6 +5,7 @@ const { getPublicBankTransferQrConfig } = require('../services/bankTransferQrCon
 
 const { requireOrdinaryCheckoutSchema, requireBuyNowCheckoutSchema } = require('../services/ordinaryCheckoutService');
 const { createForUser, notifyAdmins } = require('../services/notificationService');
+const { coordinateColumnsState, coordinateRequestPresent, deliveryCoordinateCapability, readCoordinatePair } = require('../utils/deliveryCoordinates');
 
 const SHIPPING_FEE = 30000;
 
@@ -113,10 +114,15 @@ const getOrderDetailById = async (orderId, userId = null) => {
         params.push(userId);
     }
 
+    let coordinateState = { available: false };
+    try { coordinateState = await coordinateColumnsState(db, 'orders'); } catch { /* Keep legacy order details readable if optional coordinate metadata is unavailable. */ }
+    const coordinateSelect = coordinateState.available
+        ? ', o.shipping_latitude, o.shipping_longitude'
+        : ', NULL AS shipping_latitude, NULL AS shipping_longitude';
     const [orders] = await db.execute(
         `SELECT
             o.id, o.user_id, o.custom_request_id, o.order_code, o.receiver_name, o.receiver_phone,
-            o.shipping_address, o.subtotal, o.shipping_fee, o.total_amount,
+            o.shipping_address, o.subtotal, o.shipping_fee, o.total_amount${coordinateSelect},
             o.payment_method, o.payment_status, o.order_status, o.note,
             o.cancel_request_status, o.cancel_request_reason, o.cancel_requested_at,
             o.cancel_request_decision_note, o.cancel_request_decided_at, o.cancel_request_decided_by,
@@ -258,8 +264,15 @@ const createOrdinaryOrder = async (req, res, source) => {
             ? await requireBuyNowCheckoutSchema(connection)
             : await requireOrdinaryCheckoutSchema(connection);
         const schemaMode = source === 'buy-now' ? checkoutSchema.mode : checkoutSchema;
+        let coordinateState = { available: false };
+        try { coordinateState = await coordinateColumnsState(connection, 'orders'); } catch { /* Text-only checkout remains available on older or uninspected schemas. */ }
         const { receiver_name, receiver_phone, shipping_address, payment_method = 'cod', note, cart_item_ids,
             product_id, quantity, idempotency_key } = req.body || {};
+        const coordinates = readCoordinatePair(req.body || {});
+        if (coordinateRequestPresent(req.body || {})
+            && (!coordinateState.available || !(await deliveryCoordinateCapability(connection)))) {
+            return res.status(503).json({ success: false, message: 'Lưu vị trí giao hàng chưa sẵn sàng. Bạn có thể tiếp tục đặt hàng với địa chỉ dạng chữ.' });
+        }
         // Both methods pay the full ordinary order; Handmade remains on its own guarded path.
         if (!['cod', 'bank_transfer'].includes(payment_method)) return res.status(400).json({ success: false, message: 'Phương thức thanh toán không hợp lệ.' });
         const initialStatus = getInitialPaymentStatus(payment_method);
@@ -303,8 +316,9 @@ const createOrdinaryOrder = async (req, res, source) => {
             const [users] = await connection.execute('SELECT id FROM users WHERE id = ? LIMIT 1 FOR UPDATE', [req.user.id]);
             if (!users.length) throw Object.assign(new Error('Không tìm thấy tài khoản đặt hàng.'), { status: 401 });
             const marker = buyNowMarker(idempotency_key);
+            const coordinateSelect = coordinateState.available ? ', shipping_latitude, shipping_longitude' : '';
             const [priorOrders] = await connection.execute(`SELECT id, user_id, receiver_name, receiver_phone, shipping_address,
-                payment_method, note FROM orders WHERE user_id = ?
+                payment_method, note${coordinateSelect} FROM orders WHERE user_id = ?
                 AND BINARY RIGHT(note, CHAR_LENGTH(?)) = BINARY ? ORDER BY id DESC LIMIT 2 FOR UPDATE`,
             [req.user.id, marker, marker]);
             if (priorOrders.length > 1) throw Object.assign(new Error('Không thể xác minh lần mua trước. Vui lòng liên hệ shop trước khi thử lại.'), { status: 409 });
@@ -317,6 +331,8 @@ const createOrdinaryOrder = async (req, res, source) => {
                     && prior.receiver_name === receiver_name.trim()
                     && prior.receiver_phone === receiver_phone.trim()
                     && prior.shipping_address === shipping_address.trim()
+                    && (!coordinateState.available || ((prior.shipping_latitude == null ? null : Number(prior.shipping_latitude)) === coordinates.latitude
+                        && (prior.shipping_longitude == null ? null : Number(prior.shipping_longitude)) === coordinates.longitude))
                     && prior.payment_method === payment_method
                     && (stripBuyNowMarker(prior.note) || '') === normalizedNote;
                 if (!matches) throw Object.assign(new Error('Mã gửi đơn đã được dùng cho thông tin khác. Hãy tải lại trang sản phẩm để bắt đầu lượt mua mới.'), { status: 409 });
@@ -359,13 +375,16 @@ const createOrdinaryOrder = async (req, res, source) => {
         }
         const subtotal = decimal(subtotalCents), shippingFee = decimal(cents(SHIPPING_FEE)), totalAmount = decimal(subtotalCents + cents(SHIPPING_FEE));
         try { cents(totalAmount); } catch { throw Object.assign(new Error('Tổng giá trị đơn vượt giới hạn được hỗ trợ.'), { status: 400 }); }
+        const coordinateInsertColumns = coordinateState.available ? ', shipping_latitude, shipping_longitude' : '';
+        const coordinateInsertValues = coordinateState.available ? ', ?, ?' : '';
+        const insertValues = [req.user.id, 'TMP-' + require('node:crypto').randomUUID(), receiver_name.trim(), receiver_phone.trim(), shipping_address.trim(),
+            subtotal, shippingFee, totalAmount, payment_method, initialStatus,
+            source === 'buy-now' ? noteWithBuyNowMarker(normalizedNote, idempotency_key) : (normalizedNote || null)];
+        if (coordinateState.available) insertValues.push(coordinates.latitude, coordinates.longitude);
         const [created] = await connection.execute(`INSERT INTO orders
             (user_id, custom_request_id, order_code, receiver_name, receiver_phone, shipping_address,
-            subtotal, shipping_fee, total_amount, payment_method, payment_status, order_status, note)
-            VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
-        [req.user.id, 'TMP-' + require('node:crypto').randomUUID(), receiver_name.trim(), receiver_phone.trim(), shipping_address.trim(),
-            subtotal, shippingFee, totalAmount, payment_method, initialStatus,
-            source === 'buy-now' ? noteWithBuyNowMarker(normalizedNote, idempotency_key) : (normalizedNote || null)]);
+            subtotal, shipping_fee, total_amount, payment_method, payment_status, order_status, note${coordinateInsertColumns})
+            VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?${coordinateInsertValues})`, insertValues);
         const orderId = created.insertId, orderCode = formatOrderCode(orderId);
         await connection.execute('UPDATE orders SET order_code = ? WHERE id = ?', [orderCode, orderId]);
         if (source === 'buy-now') {
@@ -404,6 +423,7 @@ const createOrdinaryOrder = async (req, res, source) => {
             data: { id: orderId, order_code: orderCode, custom_request_id: null, subtotal, shipping_fee: shippingFee,
                 total_amount: totalAmount, payment_method, payment_status: initialStatus, order_status: 'pending',
                 paid_amount: '0.00', remaining_amount: totalAmount, payment_schema_ready: schemaMode === 'multi',
+                shipping_latitude: coordinates.latitude, shipping_longitude: coordinates.longitude,
                 bank_transfer_config: payment_method === 'bank_transfer'
                     ? { mode: getPublicBankTransferQrConfig().mode }
                     : null } });

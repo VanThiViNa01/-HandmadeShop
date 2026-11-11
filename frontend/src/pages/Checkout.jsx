@@ -1,45 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import CheckoutProgress from '../components/CheckoutProgress'
 import { PAYMENT_METHOD_LABELS } from '../constants/payment'
 import { getImageSrc } from '../utils/imageUrl'
-import { addressToCheckoutForm, formatCheckoutShippingAddress } from '../utils/addressBook'
+import { addressToCheckoutForm, applyMapAddressToCheckoutForm, formatCheckoutShippingAddress } from '../utils/addressBook'
 import './CheckoutAddress.css'
+
+const DeliveryLocationPicker = lazy(() => import('../components/DeliveryLocationPicker'))
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
 const SHIPPING_FEE = 30000
-
-const cityOptions = ['TP. Hồ Chí Minh', 'Hà Nội', 'Đà Nẵng', 'Cần Thơ', 'Bình Dương', 'Đồng Nai', 'Khác']
-
-const districtOptionsByCity = {
-  'TP. Hồ Chí Minh': ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 7', 'Quận 10', 'Quận Bình Thạnh', 'Quận Gò Vấp', 'Quận Phú Nhuận', 'Thành phố Thủ Đức', 'Huyện Bình Chánh'],
-  'Hà Nội': ['Quận Ba Đình', 'Quận Hoàn Kiếm', 'Quận Đống Đa', 'Quận Hai Bà Trưng', 'Quận Cầu Giấy', 'Quận Thanh Xuân', 'Quận Hà Đông', 'Quận Tây Hồ', 'Huyện Đông Anh', 'Huyện Gia Lâm'],
-  'Đà Nẵng': ['Quận Hải Châu', 'Quận Thanh Khê', 'Quận Sơn Trà', 'Quận Ngũ Hành Sơn', 'Quận Liên Chiểu', 'Quận Cẩm Lệ', 'Huyện Hòa Vang'],
-  'Cần Thơ': ['Quận Ninh Kiều', 'Quận Bình Thủy', 'Quận Cái Răng', 'Quận Ô Môn', 'Quận Thốt Nốt', 'Huyện Phong Điền', 'Huyện Cờ Đỏ'],
-  'Bình Dương': ['Thành phố Thủ Dầu Một', 'Thành phố Dĩ An', 'Thành phố Thuận An', 'Thành phố Tân Uyên', 'Thị xã Bến Cát', 'Huyện Bắc Tân Uyên', 'Huyện Dầu Tiếng'],
-  'Đồng Nai': ['Thành phố Biên Hòa', 'Thành phố Long Khánh', 'Huyện Nhơn Trạch', 'Huyện Long Thành', 'Huyện Trảng Bom', 'Huyện Vĩnh Cửu', 'Huyện Thống Nhất'],
-}
-
-const wardOptionsByDistrict = {
-  'Quận Hải Châu': ['Phường Hải Châu I', 'Phường Hải Châu II', 'Phường Thạch Thang', 'Phường Thanh Bình', 'Phường Thuận Phước', 'Phường Nam Dương', 'Phường Bình Hiên'],
-  'Quận Thanh Khê': ['Phường Thanh Khê Đông', 'Phường Thanh Khê Tây', 'Phường Xuân Hà', 'Phường Tam Thuận', 'Phường Chính Gián', 'Phường Tân Chính'],
-  'Quận Sơn Trà': ['Phường An Hải Bắc', 'Phường An Hải Đông', 'Phường An Hải Tây', 'Phường Mân Thái', 'Phường Nại Hiên Đông', 'Phường Phước Mỹ'],
-  'Quận Ngũ Hành Sơn': ['Phường Mỹ An', 'Phường Khuê Mỹ', 'Phường Hòa Hải', 'Phường Hòa Quý'],
-  'Quận Liên Chiểu': ['Phường Hòa Khánh Bắc', 'Phường Hòa Khánh Nam', 'Phường Hòa Minh', 'Phường Hòa Hiệp Bắc', 'Phường Hòa Hiệp Nam'],
-  'Quận Cẩm Lệ': ['Phường Khuê Trung', 'Phường Hòa Thọ Đông', 'Phường Hòa Thọ Tây', 'Phường Hòa An', 'Phường Hòa Phát', 'Phường Hòa Xuân'],
-  'Huyện Hòa Vang': ['Xã Hòa Châu', 'Xã Hòa Phước', 'Xã Hòa Tiến', 'Xã Hòa Phong', 'Xã Hòa Khương', 'Xã Hòa Sơn'],
-  'Quận 1': ['Phường Bến Nghé', 'Phường Bến Thành', 'Phường Cầu Kho', 'Phường Cầu Ông Lãnh', 'Phường Đa Kao', 'Phường Nguyễn Thái Bình'],
-  'Quận 3': ['Phường Võ Thị Sáu', 'Phường 1', 'Phường 2', 'Phường 3', 'Phường 4', 'Phường 5'],
-  'Quận Bình Thạnh': ['Phường 1', 'Phường 2', 'Phường 3', 'Phường 5', 'Phường 7', 'Phường 11', 'Phường 14', 'Phường 25'],
-  'Thành phố Thủ Đức': ['Phường Linh Trung', 'Phường Linh Xuân', 'Phường Hiệp Bình Chánh', 'Phường Thảo Điền', 'Phường An Phú', 'Phường Bình Thọ'],
-  'Quận Ba Đình': ['Phường Phúc Xá', 'Phường Trúc Bạch', 'Phường Vĩnh Phúc', 'Phường Cống Vị', 'Phường Liễu Giai', 'Phường Kim Mã'],
-  'Quận Hoàn Kiếm': ['Phường Chương Dương', 'Phường Cửa Đông', 'Phường Cửa Nam', 'Phường Hàng Bạc', 'Phường Hàng Bài', 'Phường Tràng Tiền'],
-  'Quận Cầu Giấy': ['Phường Dịch Vọng', 'Phường Dịch Vọng Hậu', 'Phường Mai Dịch', 'Phường Nghĩa Đô', 'Phường Nghĩa Tân', 'Phường Yên Hòa'],
-  'Quận Ninh Kiều': ['Phường Cái Khế', 'Phường An Hòa', 'Phường Thới Bình', 'Phường An Nghiệp', 'Phường Tân An', 'Phường Xuân Khánh'],
-  'Thành phố Thủ Dầu Một': ['Phường Phú Cường', 'Phường Phú Hòa', 'Phường Hiệp Thành', 'Phường Chánh Nghĩa', 'Phường Phú Lợi'],
-  'Thành phố Biên Hòa': ['Phường Tân Phong', 'Phường Trảng Dài', 'Phường Long Bình', 'Phường Bửu Long', 'Phường Hố Nai', 'Phường Tam Hiệp'],
-}
 
 const readSelectedCartItemIds = (locationState) => {
   if (locationState?.buyNowIntent) return []
@@ -84,6 +55,9 @@ function Checkout() {
   const [savedAddresses, setSavedAddresses] = useState([])
   const [selectedAddressId, setSelectedAddressId] = useState('manual')
   const [addressBookError, setAddressBookError] = useState('')
+  const [coordinateStorageReady, setCoordinateStorageReady] = useState(false)
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false)
+  const [manualAddressFields, setManualAddressFields] = useState(new Set())
   const [formData, setFormData] = useState({
     receiver_name: '',
     receiver_phone: '',
@@ -91,6 +65,8 @@ function Checkout() {
     district: '',
     ward: '',
     address_detail: '',
+    latitude: null,
+    longitude: null,
     note: '',
     payment_method: 'cod',
   })
@@ -133,11 +109,15 @@ function Checkout() {
     api.get('/addresses').then((response) => {
       if (!active) return
       const addresses = Array.isArray(response.data?.data) ? response.data.data : []
+      const coordinatesReady = response.data?.capabilities?.delivery_coordinates === true
       setSavedAddresses(addresses)
+      setCoordinateStorageReady(coordinatesReady)
       const preferred = addresses.find((address) => Boolean(Number(address.is_default)))
       if (preferred) {
         setSelectedAddressId(String(preferred.id))
-        setFormData((current) => ({ ...current, ...addressToCheckoutForm(preferred) }))
+        const preferredForm = addressToCheckoutForm(preferred, coordinatesReady)
+        setManualAddressFields(new Set(['address_detail', 'ward', 'city'].filter((field) => Boolean(preferredForm[field]))))
+        setFormData((current) => ({ ...current, ...preferredForm }))
       }
     }).catch((requestError) => {
       if (active) setAddressBookError(requestError.response?.data?.message || 'Không thể tải địa chỉ đã lưu. Bạn vẫn có thể nhập địa chỉ mới.')
@@ -174,13 +154,10 @@ function Checkout() {
   )
   const totalQuantity = selectedItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0)
   const total = selectedSubtotal + (selectedItems.length > 0 ? SHIPPING_FEE : 0)
-  const districtSuggestions = districtOptionsByCity[formData.city] || []
-  const wardSuggestions = wardOptionsByDistrict[formData.district] || []
   const isShippingInfoComplete = [
     formData.receiver_name,
     formData.receiver_phone,
     formData.city,
-    formData.district,
     formData.ward,
     formData.address_detail,
   ].every((value) => value.trim())
@@ -188,17 +165,20 @@ function Checkout() {
 
   const handleChange = (event) => {
     const { name, value } = event.target
-    if (['receiver_name', 'receiver_phone', 'city', 'district', 'ward', 'address_detail'].includes(name)) setSelectedAddressId('manual')
+    if (['receiver_name', 'receiver_phone', 'city', 'ward', 'address_detail'].includes(name)) setSelectedAddressId('manual')
+    if (['city', 'ward', 'address_detail'].includes(name)) setManualAddressFields((current) => new Set(current).add(name))
     setFormData((current) => {
+      const invalidateCoordinates = ['city', 'ward', 'address_detail'].includes(name)
       if (name === 'city') {
-        return { ...current, city: value, district: '', ward: '' }
+        return { ...current, city: value, district: '', ward: '', ...(invalidateCoordinates ? { latitude: null, longitude: null } : {}) }
       }
 
-      if (name === 'district') {
-        return { ...current, district: value, ward: '' }
+      return {
+        ...current,
+        [name]: value,
+        ...(['ward', 'address_detail'].includes(name) ? { district: '' } : {}),
+        ...(invalidateCoordinates ? { latitude: null, longitude: null } : {}),
       }
-
-      return { ...current, [name]: value }
     })
   }
 
@@ -210,11 +190,16 @@ function Checkout() {
     const selectedId = event.target.value
     setSelectedAddressId(selectedId)
     if (selectedId === 'manual') {
-      setFormData((current) => ({ ...current, receiver_name: '', receiver_phone: '', city: '', district: '', ward: '', address_detail: '' }))
+      setManualAddressFields(new Set())
+      setFormData((current) => ({ ...current, receiver_name: '', receiver_phone: '', city: '', district: '', ward: '', address_detail: '', latitude: null, longitude: null }))
       return
     }
     const address = savedAddresses.find((item) => String(item.id) === selectedId)
-    if (address) setFormData((current) => ({ ...current, ...addressToCheckoutForm(address) }))
+    if (address) {
+      const addressForm = addressToCheckoutForm(address, coordinateStorageReady)
+      setManualAddressFields(new Set(['address_detail', 'ward', 'city'].filter((field) => Boolean(addressForm[field]))))
+      setFormData((current) => ({ ...current, ...addressForm }))
+    }
   }
 
   const handleSubmit = async (event) => {
@@ -243,6 +228,8 @@ function Checkout() {
         receiver_name: formData.receiver_name,
         receiver_phone: formData.receiver_phone,
         shipping_address: shippingAddress,
+        latitude: formData.latitude,
+        longitude: formData.longitude,
         note: formData.note,
         payment_method: formData.payment_method,
       }
@@ -397,34 +384,23 @@ function Checkout() {
                   </div>
                   <div className="checkout-field full">
                     <label htmlFor="city">Tỉnh / Thành phố</label>
-                    <input id="city" name="city" list="checkout-city-options" value={formData.city} onChange={handleChange} placeholder="Nhập hoặc chọn tỉnh / thành phố" required />
-                    <datalist id="checkout-city-options">{cityOptions.map((city) => <option value={city} key={city} />)}</datalist>
-                  </div>
-                  <div className="checkout-field">
-                    <label htmlFor="district">Quận / Huyện</label>
-                    <input id="district" name="district" list="checkout-district-options" value={formData.district} onChange={handleChange} placeholder="Nhập hoặc chọn quận / huyện" required />
-                    <datalist id="checkout-district-options">
-                      {districtSuggestions.map((district) => (
-                        <option value={district} key={district} />
-                      ))}
-                    </datalist>
+                    <input id="city" name="city" value={formData.city} onChange={handleChange} placeholder="Nhập tỉnh / thành phố" required />
                   </div>
                   <div className="checkout-field">
                     <label htmlFor="ward">Phường / Xã</label>
-                    <input id="ward" name="ward" list="checkout-ward-options" value={formData.ward} onChange={handleChange} placeholder="Nhập hoặc chọn phường / xã" required />
-                    <datalist id="checkout-ward-options">
-                      {wardSuggestions.map((ward) => (
-                        <option value={ward} key={ward} />
-                      ))}
-                    </datalist>
+                    <input id="ward" name="ward" value={formData.ward} onChange={handleChange} placeholder="Nhập phường / xã" required />
                   </div>
                   <div className="checkout-field full">
                     <label htmlFor="address_detail">Địa chỉ cụ thể</label>
-                    <input id="address_detail" name="address_detail" value={formData.address_detail} onChange={handleChange} placeholder="Số nhà, tên đường..." required />
+                    <input id="address_detail" name="address_detail" value={formData.address_detail} onChange={handleChange} placeholder="Số nhà, hẻm/ngõ, tên đường..." required />
+                    <div className="checkout-map-picker-control">
+                      <button type="button" className="checkout-map-picker-button" onClick={() => setLocationPickerOpen(true)} disabled={!coordinateStorageReady}>Chọn trên bản đồ</button>
+                      <span className="checkout-map-picker-note">Địa chỉ gợi ý sẽ điền vào biểu mẫu; bạn có thể chỉnh sửa trước khi đặt hàng.</span>
+                    </div>
                   </div>
                   <div className="checkout-field full">
                     <label htmlFor="note">Ghi chú cho shop</label>
-                    <textarea id="note" name="note" rows="2" value={formData.note} onChange={handleChange} placeholder="Không bắt buộc"></textarea>
+                    <textarea id="note" name="note" rows="2" value={formData.note} onChange={handleChange} placeholder="Không bắt buộc; có thể ghi chỉ dẫn giao hàng"></textarea>
                   </div>
                 </div>
               </section>
@@ -505,6 +481,18 @@ function Checkout() {
           </div>
         )}
       </div>
+      {locationPickerOpen && <Suspense fallback={<div className="checkout-address-map-loading" role="status">Đang mở bản đồ…</div>}>
+        <DeliveryLocationPicker
+          initialPosition={formData.latitude != null && formData.longitude != null ? [Number(formData.latitude), Number(formData.longitude)] : null}
+          onCancel={() => setLocationPickerOpen(false)}
+          onConfirm={({ address, coordinates }) => {
+            setSelectedAddressId('manual')
+            setFormData((current) => applyMapAddressToCheckoutForm(current, address, coordinates, manualAddressFields))
+            if (address?.replace_mapped_fields) setManualAddressFields(new Set())
+            setLocationPickerOpen(false)
+          }}
+        />
+      </Suspense>}
     </section>
   )
 }

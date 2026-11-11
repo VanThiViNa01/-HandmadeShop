@@ -4,6 +4,7 @@ import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { transformWithOxc } from 'vite'
+import { addressToCheckoutForm, applyMapAddressToCheckoutForm, formatCheckoutShippingAddress } from '../src/utils/addressBook.js'
 
 const require = createRequire(import.meta.url)
 const React = require('react')
@@ -33,6 +34,8 @@ function makeHarness(locationState, storedItems = [
     },
   }
   globalThis.__checkoutHooks = {
+    lazy: React.lazy,
+    Suspense: React.Suspense,
     useState(initial) {
       const i = hooks.cursor++
       if (!(i in hooks.states)) hooks.states[i] = initial
@@ -58,6 +61,7 @@ function makeHarness(locationState, storedItems = [
   globalThis.__checkoutProgress = () => null
   globalThis.__checkoutPaymentLabels = { cod: 'Thanh toán khi nhận hàng', bank_transfer: 'Chuyển khoản ngân hàng' }
   globalThis.__checkoutImage = (value) => `resolved:${value}`
+  globalThis.__checkoutAddressBook = { addressToCheckoutForm, applyMapAddressToCheckoutForm, formatCheckoutShippingAddress }
   return { hooks, calls, navigations, session, product, storedItems }
 }
 
@@ -74,12 +78,14 @@ function find(node, predicate) {
 async function loadCheckout() {
   let source = await fs.readFile(new URL('../src/pages/Checkout.jsx', import.meta.url), 'utf8')
   source = source
-    .replace("import { useEffect, useMemo, useRef, useState } from 'react'", 'const {useEffect,useMemo,useRef,useState}=globalThis.__checkoutHooks')
+    .replace("import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'", 'const {lazy,Suspense,useEffect,useMemo,useRef,useState}=globalThis.__checkoutHooks')
     .replace("import { Link, useLocation, useNavigate } from 'react-router-dom'", 'const {Link,useLocation,useNavigate}=globalThis.__checkoutRouter')
     .replace("import api from '../services/api'", 'const api=globalThis.__checkoutApi')
     .replace("import CheckoutProgress from '../components/CheckoutProgress'", 'const CheckoutProgress=globalThis.__checkoutProgress')
     .replace("import { PAYMENT_METHOD_LABELS } from '../constants/payment'", 'const PAYMENT_METHOD_LABELS=globalThis.__checkoutPaymentLabels')
     .replace("import { getImageSrc } from '../utils/imageUrl'", 'const getImageSrc=globalThis.__checkoutImage')
+    .replace("import { addressToCheckoutForm, applyMapAddressToCheckoutForm, formatCheckoutShippingAddress } from '../utils/addressBook'", 'const {addressToCheckoutForm,applyMapAddressToCheckoutForm,formatCheckoutShippingAddress}=globalThis.__checkoutAddressBook')
+    .replace("import './CheckoutAddress.css'", '')
   const transformed = await transformWithOxc(source, 'Checkout.jsx', { jsx: { runtime: 'classic' } })
   const reactUrl = pathToFileURL(require.resolve('react')).href
   return (await import(`data:text/javascript;base64,${Buffer.from(`import React from ${JSON.stringify(reactUrl)};\n${transformed.code}`).toString('base64')}#${++version}`)).default
@@ -92,11 +98,11 @@ function render(Component, harness) {
 }
 
 function clearGlobals() {
-  for (const key of ['__checkoutHooks', '__checkoutRouter', '__checkoutApi', '__checkoutProgress', '__checkoutPaymentLabels', '__checkoutImage']) delete globalThis[key]
+  for (const key of ['__checkoutHooks', '__checkoutRouter', '__checkoutApi', '__checkoutProgress', '__checkoutPaymentLabels', '__checkoutImage', '__checkoutAddressBook']) delete globalThis[key]
 }
 
 async function fillDeliveryForm(tree) {
-  const values = { receiver_name: 'Test Customer', receiver_phone: '0900000000', city: 'Đà Nẵng', district: 'Quận Hải Châu', ward: 'Phường Hải Châu I', address_detail: '1 Test Street' }
+  const values = { receiver_name: 'Test Customer', receiver_phone: '0900000000', city: 'Đà Nẵng', ward: 'Phường Hải Châu I', address_detail: '1 Test Street' }
   for (const [name, value] of Object.entries(values)) {
     const field = find(tree, (node) => ['input', 'select'].includes(node.type) && node.props.name === name)
     assert(field, `missing field ${name}`)

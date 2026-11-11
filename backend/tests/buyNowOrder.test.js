@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 const path = require('node:path');
 
-function createHarness({ product = {}, stock = 8, failAt = null, noteCapacity = { characters: 1000, bytes: 4000 }, truncateNote = false } = {}) {
+function createHarness({ product = {}, stock = 8, failAt = null, noteCapacity = { characters: 1000, bytes: 4000 }, truncateNote = false, coordinateReady = false } = {}) {
     const state = {
         orders: [], orderItems: [], payments: [], stock,
         cart: [{ cart_item_id: 501, product_id: 99, quantity: 2 }],
@@ -11,6 +11,11 @@ function createHarness({ product = {}, stock = 8, failAt = null, noteCapacity = 
     };
     const productRow = { product_id: 40, name: 'Túi len thật', price: '125000.00', stock_quantity: stock, status: 'active', ...product };
     const lockTails = new Map();
+    const coordinateMetadata = (table) => {
+        if (!coordinateReady) return [];
+        const names = table === 'addresses' ? ['latitude', 'longitude'] : ['shipping_latitude', 'shipping_longitude'];
+        return names.map(COLUMN_NAME => ({ COLUMN_NAME, COLUMN_TYPE: 'decimal(10,7)', IS_NULLABLE: 'YES' }));
+    };
     const acquireUserLock = async (userId, connection) => {
         const previous = lockTails.get(userId) || Promise.resolve();
         let release;
@@ -25,14 +30,22 @@ function createHarness({ product = {}, stock = 8, failAt = null, noteCapacity = 
 
     const db = {
         async getConnection() {
-            const tx = { orders: [], items: [], payments: [], stock: state.stock };
+            const tx = { orders: [], items: [], payments: [], removedCartIds: [], stock: state.stock };
             let active = false;
             const connection = {
                 async beginTransaction() { active = true; },
                 async execute(sql, params = []) {
+                    if (sql.includes('COLUMN_NAME IN (?, ?)')) return [coordinateMetadata(params[0])];
+                    if (sql.includes('information_schema.COLUMNS')) return [[]];
                     if (sql.includes('FROM users WHERE id')) {
                         await acquireUserLock(Number(params[0]), connection);
                         return [[{ id: Number(params[0]) }]];
+                    }
+                    if (sql.includes('FROM carts WHERE user_id')) return [[{ id: 1 }]];
+                    if (sql.includes('FROM cart_items ci JOIN products p')) {
+                        const selected = new Set(params.slice(1).map(Number));
+                        return [state.cart.filter(item => selected.has(item.cart_item_id)).map(item => ({ ...productRow,
+                            cart_item_id: item.cart_item_id, product_id: 40, quantity: item.quantity, stock_quantity: tx.stock }))];
                     }
                     if (sql.includes('FROM orders WHERE user_id') && sql.includes('RIGHT(note')) {
                         return [state.orders.filter((order) => order.user_id === Number(params[0]) && order.note?.endsWith(params[2])).slice(0, 2)];
@@ -53,6 +66,8 @@ function createHarness({ product = {}, stock = 8, failAt = null, noteCapacity = 
                             receiver_phone: params[3], shipping_address: params[4], subtotal: params[5], shipping_fee: params[6],
                             total_amount: params[7], payment_method: params[8], payment_status: params[9], order_status: 'pending',
                             note: truncateNote ? String(params[10]).slice(0, -1) : params[10],
+                            shipping_latitude: coordinateReady ? params[11] : null,
+                            shipping_longitude: coordinateReady ? params[12] : null,
                             custom_request_id: null, cancel_request_status: 'none' });
                         return [{ insertId: id, affectedRows: 1 }];
                     }
@@ -78,6 +93,11 @@ function createHarness({ product = {}, stock = 8, failAt = null, noteCapacity = 
                         tx.payments.push({ order_id: Number(params[0]), payment_method: params[1], amount: params[2], status: params[3], payment_stage: 'full' });
                         return [{ insertId: tx.payments.length, affectedRows: 1 }];
                     }
+                    if (sql.startsWith('DELETE FROM cart_items')) {
+                        const selected = params.slice(1).map(Number);
+                        tx.removedCartIds.push(...selected);
+                        return [{ affectedRows: selected.length }];
+                    }
                     throw new Error(`Unexpected transaction SQL: ${sql}`);
                 },
                 async commit() {
@@ -86,6 +106,7 @@ function createHarness({ product = {}, stock = 8, failAt = null, noteCapacity = 
                     state.orderItems.push(...tx.items);
                     state.payments.push(...tx.payments);
                     state.stock = tx.stock;
+                    state.cart = state.cart.filter(item => !tx.removedCartIds.includes(item.cart_item_id));
                     active = false;
                     connection.releaseUserLock?.();
                 },
@@ -98,6 +119,8 @@ function createHarness({ product = {}, stock = 8, failAt = null, noteCapacity = 
             return connection;
         },
         async execute(sql, params = []) {
+            if (sql.includes('COLUMN_NAME IN (?, ?)')) return [coordinateMetadata(params[0])];
+            if (sql.includes('information_schema.COLUMNS')) return [[]];
             if (sql.includes('FROM orders o') && sql.includes('JOIN users')) {
                 const order = state.orders.find((item) => item.id === Number(params[0]) && (!params[1] || item.user_id === Number(params[1])));
                 return [order ? [{ ...order, customer_name: 'Test customer', customer_email: 'test@example.invalid' }] : []];
@@ -156,6 +179,11 @@ const invoke = async (controller, body, userId = 5) => {
     await controller.createBuyNowOrder({ body, user: { id: userId } }, res);
     return res;
 };
+const invokeCart = async (controller, body, userId = 5) => {
+    const res = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
+    await controller.createOrder({ body, user: { id: userId } }, res);
+    return res;
+};
 
 test('Buy Now creates from current database price and leaves the existing cart unchanged', async () => {
     const { state, controller } = createHarness();
@@ -171,6 +199,46 @@ test('Buy Now creates from current database price and leaves the existing cart u
     ]);
     assert.equal(state.stock, 6);
     assert.deepEqual(state.cart, priorCart);
+});
+
+test('Buy Now snapshots a valid pin when schema supports it and rejects an invalid pair before writes', async () => {
+    const { state, controller } = createHarness({ coordinateReady: true });
+    const response = await invoke(controller, validBody({ latitude: 16.02, longitude: 108.12 }));
+    assert.equal(response.statusCode, 201);
+    assert.equal(state.orders[0].shipping_latitude, 16.02);
+    assert.equal(state.orders[0].shipping_longitude, 108.12);
+    const other = createHarness({ coordinateReady: true });
+    const invalid = await invoke(other.controller, validBody({ latitude: 16.02 }));
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(other.state.orders.length, 0);
+});
+
+test('cart checkout stores a coordinate snapshot while consuming only selected cart rows', async () => {
+    const { state, controller } = createHarness({ coordinateReady: true });
+    state.cart = [{ cart_item_id: 501, product_id: 40, quantity: 2 }, { cart_item_id: 502, product_id: 99, quantity: 1 }];
+    const response = await invokeCart(controller, { receiver_name: 'Nguyen Test', receiver_phone: '0900000000',
+        shipping_address: 'Dia chi test', payment_method: 'cod', cart_item_ids: [501], latitude: 16.02, longitude: 108.12 });
+    assert.equal(response.statusCode, 201);
+    assert.equal(state.orders[0].shipping_latitude, 16.02);
+    assert.equal(state.orders[0].shipping_longitude, 108.12);
+    assert.equal(state.orders[0].shipping_address, 'Dia chi test');
+    assert.deepEqual(state.cart.map(item => item.cart_item_id), [502]);
+});
+
+test('Buy Now idempotent replay compares nullable and saved coordinate snapshots correctly', async () => {
+    const withoutPin = createHarness({ coordinateReady: true });
+    const textOnlyBody = validBody();
+    assert.equal((await invoke(withoutPin.controller, textOnlyBody)).statusCode, 201);
+    assert.equal((await invoke(withoutPin.controller, textOnlyBody)).statusCode, 200);
+    assert.equal(withoutPin.state.orders.length, 1);
+
+    const withPin = createHarness({ coordinateReady: true });
+    const pinnedBody = validBody({ latitude: 16.02, longitude: 108.12 });
+    assert.equal((await invoke(withPin.controller, pinnedBody)).statusCode, 201);
+    assert.equal((await invoke(withPin.controller, pinnedBody)).statusCode, 200);
+    assert.equal(withPin.state.orders.length, 1);
+    assert.equal((await invoke(withPin.controller, { ...pinnedBody, longitude: 108.13 })).statusCode, 409);
+    assert.equal(withPin.state.orders.length, 1);
 });
 
 test('same idempotency key is replay-safe and concurrent submissions create one order', async () => {

@@ -39,3 +39,7 @@
 .account-address-form__actions button.is-secondary:hover { background:#f1f6f0; }
 @media (max-width:700px) { .account-address-book { padding:15px; } .account-address-list { grid-template-columns:1fr; } }
 @media (max-width:480px) { .account-address-heading { align-items:flex-start; flex-direction:column; } .account-address-form__grid { grid-template-columns:1fr; } .account-address-form__grid label.is-wide { grid-column:auto; } }
+.account-address-map-action{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-top:-3px}
+.account-address-map-action button,.checkout-map-picker-button{min-height:36px;padding:0 12px;border:1px solid #d2e0d3;border-radius:9px;background:#f5f9f4;color:#42674c;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
+.account-address-map-action button:hover,.checkout-map-picker-button:hover{border-color:#9fb9a3;background:#edf5ed}
+.account-address-map-action span,.checkout-map-picker-note{color:#7c8980;font-size:11px;line-height:1.45}
