@@ -1,6 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const { validateImageContent } = require('../utils/imageValidation');
-const { translateHandmadeText } = require('../controllers/handmadeAiPreviewController');
+const { translateHandmadeText, DESIGN_VARIATIONS } = require('../controllers/handmadeAiPreviewController');
 
 const MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
 const API_ORIGIN = 'https://api.cloudflare.com/client/v4';
@@ -13,11 +13,7 @@ const OUTPUT_TILE_USD = 0.000287;
 const OUTPUT_TILES = 4;
 const ESTIMATED_USD_PER_IMAGE = INPUT_TILE_USD + OUTPUT_TILE_USD * OUTPUT_TILES;
 const ESTIMATED_VND_PER_USD = 30000;
-const VARIATIONS = [
-    'Design option 1: use the reference silhouette and stitch style as the faithful baseline; front three-quarter product view.',
-    'Design option 2: keep the exact subject, colors, outfit, and accessories; explore a subtly different crochet stitch texture and yarn finishing without adding motifs.',
-    'Design option 3: keep the exact subject, colors, outfit, and accessories; explore a subtly different handmade proportion and construction while remaining clearly the same requested item.',
-];
+const VARIATIONS = DESIGN_VARIATIONS;
 
 function errorWith(code, status, message) {
     return Object.assign(new Error(message), { code, status });
@@ -63,9 +59,9 @@ function buildVariantPrompts(description) {
     const normalized = String(description || '').normalize('NFC').trim();
     if (!normalized || normalized.length > MAX_PROMPT_LENGTH) throw errorWith('AI_PROMPT_INVALID', 400, 'Mô tả phải dài từ 1 đến 700 ký tự.');
     const translated = translateHandmadeText(normalized);
-    const rules = 'Create one faithful handmade crochet product concept based closely on the reference photo. Preserve product type, silhouette, crochet structure, requested colors, clothing, accessories, and all named details. Do not replace the subject or invent decorations. Show visible yarn fibers and crochet stitches, with a neutral product-photo background and no text or watermark.';
+    const rules = 'Create one handmade crochet concept. All written customer requirements are mandatory and are the source of truth; the reference image is secondary and may guide silhouette, construction, and stitch style only. If image and text differ, follow the text. Preserve each named part, its exact color, shape, material, and count; never substitute a color or omit a feature. Vary only details the customer did not specify. Show visible yarn fibers and crochet stitches, neutral product-photo background, no text or watermark.';
     return VARIATIONS.map((variation, index) => {
-        const prompt = `${rules} Customer request in Vietnamese: “${normalized}”. Interpreted design details: “${translated}”. ${variation}`;
+        const prompt = `${rules} Exact customer request in Vietnamese: “${normalized}”. English interpretation of the same required details: “${translated}”. ${variation}`;
         return { index, prompt };
     });
 }

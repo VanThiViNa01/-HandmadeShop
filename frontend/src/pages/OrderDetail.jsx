@@ -481,42 +481,54 @@ function OrderDetail() {
             </div>
             {recommendedProducts.length > 0 && (
               <section className="cart-recommend-section order-detail-recommend-section">
-                <div className="cart-recommend-head">
-                  <h2>CÓ THỂ BẠN CŨNG THÍCH</h2>
+                <div className="home-section-head split order-detail-recommend-head">
+                  <div>
+                    <span>Sản phẩm gợi ý</span>
+                    <h2>Bạn có thể cũng thích</h2>
+                  </div>
                   <Link to="/products">Xem thêm sản phẩm</Link>
                 </div>
-                <div className="cart-recommend-grid cart-recommend-product-grid">
-                  {recommendedProducts.map((product) => {
+                <div className="order-detail-recommend-grid">
+                  {recommendedProducts.slice(0, 5).map((product) => {
                     const badge = getProductBadge(product)
 
                     return (
-                    <article className="catalog-hover-card cart-recommend-product-card" key={product.id}>
-                      <Link className="catalog-hover-image" to={`/products/${product.id}`}>
+                    <article className="home-product-card home-product-card-new" key={product.id}>
+                      <div className="home-product-image home-product-image-new order-recommend-image">
+                        <Link to={`/products/${product.id}`} aria-label={`Xem ${product.name}`}>
                         {product.image_url ? (
                           <img src={getImageSrc(product.image_url)} alt={product.name} />
                         ) : (
                           <span>Len Handmade</span>
                         )}
-                        <button aria-label={product.is_favorited ? 'Bỏ yêu thích' : 'Yêu thích'} className={`catalog-heart ${product.is_favorited ? 'is-favorited' : ''}`} type="button" disabled={favoritingProductId === product.id} onClick={(event) => handleToggleFavorite(event, product)}>{product.is_favorited ? '♥' : '♡'}</button>
-                        {badge && <small>{badge}</small>}
-                        <div className="catalog-hover-actions">
-                          <span>Xem chi tiết</span>
+                        </Link>
+                        {badge && <small className="home-product-soldout">{badge}</small>}
+                        <button
+                          aria-label={product.is_favorited ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
+                          aria-pressed={Boolean(product.is_favorited)}
+                          className={`home-product-favorite${product.is_favorited ? ' is-favorited' : ''}`}
+                          type="button"
+                          disabled={favoritingProductId === product.id}
+                          onClick={(event) => handleToggleFavorite(event, product)}
+                        >{product.is_favorited ? '♥ Đã thích' : '♡ Yêu thích'}</button>
+                      </div>
+                      <div className="home-product-info home-product-info-new">
+                        <small>{product.category_name || 'Len Handmade'}</small>
+                        <h3><Link to={`/products/${product.id}`}>{product.name}</Link></h3>
+                        <div className="home-product-price-row">
+                          <strong>{formatCurrency(product.price)}</strong>
+                          <span>{getProductRatingText(product)}</span>
+                        </div>
+                        <div className="home-product-action-row order-detail-recommend-actions">
                           <button
+                            className="home-cart-button"
                             type="button"
                             disabled={addingProductId === product.id || product.stock_quantity < 1}
-                            onClick={(event) => {
-                              event.preventDefault()
-                              handleAddToCart(product)
-                            }}
+                            onClick={() => handleAddToCart(product)}
                           >
-                            + Thêm giỏ hàng
+                            {addingProductId === product.id ? 'Đang thêm…' : 'Thêm giỏ'}
                           </button>
                         </div>
-                      </Link>
-                      <div className="catalog-hover-body">
-                        <h2>{product.name}</h2>
-                        <p>★★★★★ <span>{getProductRatingText(product)}</span></p>
-                        <strong>{formatCurrency(product.price)}</strong>
                       </div>
                     </article>
                   )

@@ -356,12 +356,16 @@ function Products() {
         </div>
 
         <div className="catalog-custom-banner">
-          <div>
+          <div className="catalog-custom-copy">
             <span>Tạo phiên bản của bạn</span>
             <h2>Không tìm thấy mẫu bạn thích? Hãy gửi ý tưởng để shop thiết kế riêng.</h2>
+            <p>Chọn màu sắc và kiểu dáng bạn yêu thích. Shop sẽ cùng bạn hoàn thiện một món len thật riêng.</p>
             <Link to="/custom-request">Đặt handmade theo yêu cầu</Link>
           </div>
-          <img src="/images/home-hero-len.png" alt="Đặt handmade theo yêu cầu" />
+          <div className="catalog-custom-visual">
+            <img src="/images/home-hero-len.png" alt="Các sản phẩm len handmade được làm theo yêu cầu" />
+            <span>Made by hand · Made for you</span>
+          </div>
         </div>
       </div>
     </section>

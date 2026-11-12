@@ -276,7 +276,7 @@ function createHandmadeCloudflareImageService({
         return image;
     }
 
-    async function generate({ prompt, count = 3, requestId = crypto.randomUUID() } = {}) {
+    async function generate({ prompt, prompts, count = 3, requestId = crypto.randomUUID() } = {}) {
         const totalStartedAt = Date.now();
         serviceLog(requestId, 'provider-request-start', totalStartedAt, { timeoutMs });
         if (!['true', '1'].includes(String(env.HANDMADE_AI_ENABLED || '').toLowerCase())) {
@@ -295,12 +295,16 @@ function createHandmadeCloudflareImageService({
             throw serviceError('AI_PROMPT_INVALID', 400, 'Mô tả tạo ảnh phải dài từ 1 đến 2.048 ký tự.');
         }
         const requested = Math.max(1, Math.min(Number.isInteger(count) ? count : 3, 3));
+        if (prompts !== undefined && (!Array.isArray(prompts) || prompts.length !== requested || prompts.some((candidate) => typeof candidate !== 'string' || !candidate.trim() || candidate.trim().length > MAX_PROMPT_LENGTH))) {
+            throw serviceError('AI_PROMPT_INVALID', 400, 'Danh sách mô tả biến thể không hợp lệ.');
+        }
         const items = [];
         let lastError;
         for (let index = 0; index < requested; index += 1) {
             try {
-                const image = await runOne(prompt.trim(), requestId, index + 1);
-                items.push({ ...image, seed: null, prompt: prompt.trim() });
+                const currentPrompt = (prompts?.[index] || prompt).trim();
+                const image = await runOne(currentPrompt, requestId, index + 1);
+                items.push({ ...image, seed: null, prompt: currentPrompt });
             } catch (error) {
                 lastError = error?.code?.startsWith?.('AI_') ? error : classifyCloudflareError({ originalError: error, timeoutMs });
                 if (items.length) break;

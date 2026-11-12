@@ -42,6 +42,9 @@ function CustomRequest() {
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [aiQuota, setAiQuota] = useState(null)
+  const [needProducts, setNeedProducts] = useState([])
+  const [needLoading, setNeedLoading] = useState(false)
+  const [needMessage, setNeedMessage] = useState('')
   const submitLock = useRef(false)
   const aiImageLock = useRef(false)
   const aiDesignRevision = useRef(0)
@@ -76,6 +79,28 @@ function CustomRequest() {
     const { name, value } = event.target
     setFormData((current) => ({ ...current, [name]: value }))
     if (['product_type', 'description', 'color', 'size'].includes(name)) clearAiOptions()
+    if (['product_type', 'title', 'description', 'color', 'size', 'expected_budget'].includes(name)) {
+      setNeedProducts([])
+      setNeedMessage('')
+    }
+  }
+
+  const handleFindExistingProducts = async () => {
+    const query = [formData.product_type, formData.title, formData.description, formData.color, formData.size].filter(Boolean).join(' ').trim().slice(0, 500)
+    if (query.length < 2 || needLoading) return
+    setNeedLoading(true)
+    setNeedMessage('')
+    setNeedProducts([])
+    try {
+      const response = await api.get('/recommendations/by-need', { params: { query, budget: formData.expected_budget || undefined } })
+      const data = Array.isArray(response.data?.data) ? response.data.data : []
+      setNeedProducts(data)
+      setNeedMessage(data.length ? '' : 'Chưa tìm thấy sản phẩm có sẵn phù hợp. Bạn vẫn có thể gửi yêu cầu handmade riêng.')
+    } catch (requestError) {
+      setNeedMessage(requestError.response?.data?.message || 'Chưa thể tìm sản phẩm phù hợp lúc này. Bạn vẫn có thể gửi yêu cầu handmade riêng.')
+    } finally {
+      setNeedLoading(false)
+    }
   }
 
   const clearAiOptions = () => {
@@ -290,6 +315,19 @@ function CustomRequest() {
                   <span>Mô tả chi tiết <b>*</b></span>
                   <textarea className="form-control" id="description" name="description" required rows="4" value={formData.description} disabled={isGeneratingImages} onChange={handleChange} placeholder="Mô tả kiểu dáng, họa tiết, chất liệu hoặc cảm hứng bạn yêu thích…" />
                 </label>
+                <div className="request-field request-field--wide request-need-search">
+                  <button type="button" className="btn btn-outline-custom" onClick={handleFindExistingProducts} disabled={needLoading || !formData.description.trim()}>
+                    {needLoading ? 'Đang tìm sản phẩm…' : 'Tìm sản phẩm có sẵn phù hợp'}
+                  </button>
+                  {needMessage && <p role="status">{needMessage}</p>}
+                  {needProducts.length > 0 && <div className="request-need-results" aria-label="Sản phẩm có thể phù hợp với yêu cầu">
+                    {needProducts.slice(0, 4).map((product) => <Link to={`/products/${product.id}`} key={product.id}>
+                      {product.image_url ? <img src={getImageSrc(product.image_url)} alt="" loading="lazy" /> : <span className="request-need-placeholder">Len</span>}
+                      <span><strong>{product.name}</strong><small>{Number(product.price || 0).toLocaleString('vi-VN')}đ</small></span>
+                    </Link>)}
+                  </div>}
+                  {needProducts.length > 0 && <small className="request-need-note">Gợi ý từ sản phẩm đang bán. Mẫu thiết kế và báo giá handmade vẫn do shop gửi riêng.</small>}
+                </div>
               </div>
             </section>
 

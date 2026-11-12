@@ -118,6 +118,7 @@ const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + '
 function Home() {
   const navigate = useNavigate()
   const [featuredProducts, setFeaturedProducts] = useState([])
+  const [bestSellingProducts, setBestSellingProducts] = useState([])
   const [homeCategories, setHomeCategories] = useState(fallbackCategories)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -127,8 +128,14 @@ function Home() {
 
   useEffect(() => {
     api.get('/products')
-      .then((response) => setFeaturedProducts((response.data.data || []).sort((first, second) => Number(second.favorite_count || 0) - Number(first.favorite_count || 0)).slice(0, 10)))
-      .catch(() => setFeaturedProducts([]))
+      .then((response) => {
+        const products = Array.isArray(response.data.data) ? response.data.data : []
+        setFeaturedProducts([...products].sort((first, second) => Number(second.favorite_count || 0) - Number(first.favorite_count || 0)).slice(0, 10))
+        setBestSellingProducts([...products]
+          .sort((first, second) => Number(second.total_sold || 0) - Number(first.total_sold || 0))
+          .slice(0, 10))
+      })
+      .catch(() => { setFeaturedProducts([]); setBestSellingProducts([]) })
 
     api.get('/categories')
       .then((response) => {
@@ -279,8 +286,8 @@ function Home() {
         <div className="home-shell">
           <div className="home-section-head split">
             <div>
-              <span>Sản phẩm nổi bật</span>
-              <h2>Những món len được yêu thích</h2>
+              <span>Sản phẩm nổi bật theo lượt bán</span>
+              <h2>Top 10 sản phẩm theo lượt bán</h2>
             </div>
             <Link to="/products">Xem toàn bộ</Link>
           </div>
@@ -290,7 +297,7 @@ function Home() {
             {error && <div className="alert alert-danger">{error}</div>}
 
             <div className="home-product-grid">
-              {featuredProducts.map((product) => {
+              {bestSellingProducts.length > 0 ? bestSellingProducts.map((product) => {
                 const badge = getProductBadge(product)
 
                 return (
@@ -333,7 +340,7 @@ function Home() {
                   </div>
                 </article>
                 )
-              })}
+              }) : <p className="home-sales-empty">Sản phẩm đã giao hoặc hoàn thành sẽ được xếp hạng tại đây.</p>}
             </div>
           </div>
         </div>

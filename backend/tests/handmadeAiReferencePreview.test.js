@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildReferencePromptDescription, createHandmadeAiPreviewController } = require('../src/controllers/handmadeAiPreviewController');
+const { buildVariantPrompts } = require('../src/services/handmadeCloudflareKleinTestService');
 
 function jpegFixture(width = 16, height = 16) {
     return Buffer.from([0xff,0xd8, 0xff,0xc0, 0x00,0x0b, 0x08, (height >> 8)&255,height&255, (width >> 8)&255,width&255, 1, 1,0x11,0,
@@ -27,9 +28,10 @@ const request = (file) => ({
 test('reference prompt keeps product, color and size within the FLUX.2 input bound', () => {
     const prompt = buildReferencePromptDescription({ description: 'x'.repeat(2000), productType: 'Thú len', color: 'trắng kem', size: '20 cm' });
     assert.ok(prompt.length <= 700);
-    assert.match(prompt, /Product type: Thú len/);
-    assert.match(prompt, /Requested color: trắng kem/);
-    assert.match(prompt, /Requested size: 20 cm/);
+    assert.match(prompt, /Mandatory product type: Thú len/);
+    assert.match(prompt, /Mandatory overall color preference: trắng kem/);
+    assert.match(prompt, /Mandatory size: 20 cm/);
+    assert.match(prompt, /Exact customer description in Vietnamese \(authoritative\)/);
 });
 
 test('uses mocked FLUX.2 with the uploaded reference and stores up to three preview outputs', async () => {
@@ -53,7 +55,8 @@ test('uses mocked FLUX.2 with the uploaded reference and stores up to three prev
     await handler(req, res);
     assert.equal(res.statusCode, 201);
     assert.equal(referenceCall.referenceImage, req.file);
-    assert.match(referenceCall.description, /Product type: Thú len/);
+    assert.match(referenceCall.description, /Mandatory product type: Thú len/);
+    assert.match(referenceCall.description, /Exact customer description in Vietnamese/);
     assert.equal(savedItems.length, 3);
     assert.equal(res.body.data.options.length, 3);
     assert.equal(req.finished, true);
@@ -106,4 +109,21 @@ test('does not fall back to FLUX.1 when reference FLUX.2 fails with a quota erro
     assert.equal(textCalls, 0);
     assert.equal(saved, false);
     assert.equal(req.finished, false);
+});
+
+test('keeps per-part crab colors and counts mandatory while making all three reference variants distinct', () => {
+    const requestText = 'Chú cua len thân đỏ, càng đỏ, hai cuống mắt trắng với đồng tử đen, yếm xanh dương nhạt và các chi tiết màu vàng.';
+    const prompts = buildVariantPrompts(`${requestText} Mandatory product type: Thú len. Mandatory overall color preference: thân đỏ, càng đỏ, cuống mắt trắng, đồng tử đen, yếm xanh dương nhạt, chi tiết vàng.`);
+    assert.equal(prompts.length, 3);
+    for (const { prompt } of prompts) {
+        assert.match(prompt, /All written customer requirements are mandatory and are the source of truth/);
+        assert.match(prompt, /If image and text differ, follow the text/);
+        assert.match(prompt, /body red, claws red, two eye stalks white with pupils black, pinafore pale blue/);
+        assert.match(prompt, /yellow details/);
+        assert.match(prompt, /thân đỏ, càng đỏ, hai cuống mắt trắng với đồng tử đen/);
+    }
+    assert.equal(new Set(prompts.map(({ prompt }) => prompt)).size, 3);
+    assert.ok(prompts[0].prompt.includes('Option 1 — closest match'));
+    assert.ok(prompts[1].prompt.includes('Option 2 — gentle variation'));
+    assert.ok(prompts[2].prompt.includes('Option 3 — creative presentation'));
 });

@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
 import { startBuyNow } from '../utils/buyNow'
-import { getCategoryAwareRecommendations } from '../utils/recommendProducts'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
 import './ProductDetail.css'
 
@@ -23,6 +22,8 @@ function ProductDetail() {
   const navigate = useNavigate()
   const [product, setProduct] = useState(null)
   const [relatedProducts, setRelatedProducts] = useState([])
+  const [relatedLoading, setRelatedLoading] = useState(true)
+  const [relatedError, setRelatedError] = useState(false)
   const [reviewSummary, setReviewSummary] = useState({ average_rating: 0, review_count: 0, reviews: [] })
   const [quantity, setQuantity] = useState(1)
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
@@ -42,15 +43,13 @@ function ProductDetail() {
         setIsLoading(true)
         setError('')
 
-        const [detailResponse, productsResponse, reviewsResponse] = await Promise.all([
+        const [detailResponse, reviewsResponse] = await Promise.all([
           api.get(`/products/${id}`),
-          api.get('/products'),
           api.get(`/products/${id}/reviews`),
         ])
 
         if (!isCurrent) return
         const productData = detailResponse.data.data
-        const products = productsResponse.data.data || []
         const reviewData = reviewsResponse.data.data || {}
 
         setProduct(productData)
@@ -62,14 +61,12 @@ function ProductDetail() {
           review_count: Number(reviewData.review_count || 0),
           reviews: Array.isArray(reviewData.reviews) ? reviewData.reviews : [],
         })
-        setRelatedProducts(
-          getCategoryAwareRecommendations({
-            products,
-            referenceItems: [productData],
-            excludeProductIds: [productData.id],
-            limit: 4,
-          }),
-        )
+        setRelatedLoading(true)
+        setRelatedError(false)
+        api.get(`/recommendations/similar/${productData.id}`)
+          .then((response) => { if (isCurrent) setRelatedProducts(response.data?.data || []) })
+          .catch(() => { if (isCurrent) { setRelatedProducts([]); setRelatedError(true) } })
+          .finally(() => { if (isCurrent) setRelatedLoading(false) })
       } catch (requestError) {
         if (isCurrent) setError(requestError.response?.data?.message || 'Không thể tải chi tiết sản phẩm.')
       } finally {
@@ -322,41 +319,41 @@ function ProductDetail() {
         </section>
         </div>
 
-        {relatedProducts.length > 0 && (
+        {(relatedLoading || relatedProducts.length > 0 || relatedError) && (
           <section className="pd-related-section" aria-labelledby="pd-related-title">
             <div className="pd-section-header">
-              <div><span className="pd-section-kicker">Khám phá thêm</span><h2 id="pd-related-title">Sản phẩm liên quan</h2></div>
+              <div><span className="pd-section-kicker">Khám phá thêm</span><h2 id="pd-related-title">Sản phẩm tương tự</h2></div>
               <Link to="/products">Xem tất cả <span aria-hidden="true">→</span></Link>
             </div>
-            <div className="pd-related-grid">
-              {relatedProducts.map((item) => {
+            {relatedLoading ? <p className="pd-state" role="status">Đang tìm sản phẩm phù hợp…</p> : relatedError ? <p className="pd-state" role="status">Chưa thể tải gợi ý lúc này. Bạn vẫn có thể xem toàn bộ sản phẩm.</p> : <div className="pd-related-grid">
+              {relatedProducts.slice(0, 5).map((item) => {
                 const badge = getProductBadge(item)
                 const itemHasReviews = Number(item.review_count || 0) > 0
                 return (
-                  <article className="pd-related-card" key={item.id}>
-                    <Link className="pd-related-image" to={`/products/${item.id}`}>
-                      {item.image_url ? <img src={getImageSrc(item.image_url)} alt={item.name} /> : <span>Chưa có ảnh</span>}
-                      {badge && <small>{badge}</small>}
-                    </Link>
-                    <div className="pd-related-body">
-                      <div className="pd-related-title-row">
-                        <Link to={`/products/${item.id}`}>{item.name}</Link>
-                        <button
-                          className={`pd-related-favorite${item.is_favorited ? ' is-active' : ''}`}
-                          type="button"
-                          aria-label={item.is_favorited ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
-                          aria-pressed={Boolean(item.is_favorited)}
-                          disabled={favoritingProductId === item.id}
-                          onClick={(event) => handleToggleFavorite(event, item)}
-                        >{item.is_favorited ? '♥' : '♡'}</button>
-                      </div>
-                      <div className="pd-related-rating">
-                        {itemHasReviews && <span className="pd-stars" aria-hidden="true">{renderStars(item.average_rating)}</span>}
-                        <span>{getProductRatingText(item)}</span>
-                      </div>
-                      <div className="pd-related-footer">
+                  <article className="pd-related-card home-product-card-new" key={item.id}>
+                    <div className="pd-related-image home-product-image-new">
+                      <Link to={`/products/${item.id}`} aria-label={`Xem ${item.name}`}>
+                        {item.image_url ? <img src={getImageSrc(item.image_url)} alt={item.name} /> : <span>Chưa có ảnh</span>}
+                      </Link>
+                      {badge && <small className="home-product-soldout">{badge}</small>}
+                      <button
+                        className={`home-product-favorite${item.is_favorited ? ' is-favorited' : ''}`}
+                        type="button"
+                        aria-label={item.is_favorited ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
+                        aria-pressed={Boolean(item.is_favorited)}
+                        disabled={favoritingProductId === item.id}
+                        onClick={(event) => handleToggleFavorite(event, item)}
+                      >{item.is_favorited ? '♥ Đã thích' : '♡ Yêu thích'}</button>
+                    </div>
+                    <div className="pd-related-body home-product-info-new">
+                      <small>{item.category_name || 'Len Handmade'}</small>
+                      <h3><Link to={`/products/${item.id}`}>{item.name}</Link></h3>
+                      <div className="home-product-price-row">
                         <strong>{formatCurrency(item.price)}</strong>
-                        <button type="button" disabled={addingRelatedProductId === item.id || Number(item.stock_quantity || 0) < 1} onClick={() => handleAddRelatedToCart(item)}>
+                        <span>{itemHasReviews && <span className="pd-stars" aria-hidden="true">{renderStars(item.average_rating)} </span>}{getProductRatingText(item)}</span>
+                      </div>
+                      <div className="home-product-action-row pd-related-action-row">
+                        <button className="home-cart-button" type="button" disabled={addingRelatedProductId === item.id || Number(item.stock_quantity || 0) < 1} onClick={() => handleAddRelatedToCart(item)}>
                           {addingRelatedProductId === item.id ? 'Đang thêm…' : 'Thêm giỏ'}
                         </button>
                       </div>
@@ -364,7 +361,7 @@ function ProductDetail() {
                   </article>
                 )
               })}
-            </div>
+            </div>}
           </section>
         )}
       </div>

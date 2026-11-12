@@ -44,6 +44,26 @@ test('sends at most three sequential minimal Cloudflare inferences and validates
     assert.equal(result.partial, false);
 });
 
+test('sends each distinct text-only variant prompt while preserving the required colors', async () => {
+    const requests = [];
+    const prompts = [
+        'Option 1 closest match. Crochet crab: red body, red claws, white eye stalks with black pupils, pale blue bib, yellow details.',
+        'Option 2 gentle pose variation. Crochet crab: red body, red claws, white eye stalks with black pupils, pale blue bib, yellow details.',
+        'Option 3 side view variation. Crochet crab: red body, red claws, white eye stalks with black pupils, pale blue bib, yellow details.',
+    ];
+    const service = createHandmadeCloudflareImageService({
+        env,
+        fetchImpl: async (_url, options) => {
+            requests.push(JSON.parse(options.body));
+            return imageResponse();
+        },
+    });
+    const result = await service.generate({ prompt: prompts[0], prompts, count: 3 });
+    assert.deepEqual(requests.map(({ prompt }) => prompt), prompts);
+    assert.equal(result.items.length, 3);
+    assert.ok(requests.every(({ prompt }) => /red body, red claws, white eye stalks with black pupils, pale blue bib, yellow details/.test(prompt)));
+});
+
 test('stops after a later quota failure, keeps prior valid images, and does not retry', async () => {
     let calls = 0;
     const service = createHandmadeCloudflareImageService({

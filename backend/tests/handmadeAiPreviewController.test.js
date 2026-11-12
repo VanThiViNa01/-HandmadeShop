@@ -2,9 +2,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createImageGenerationGate, createHandmadeAiPreviewController, createHandmadeAiQuotaStatusController, translateHandmadeText, buildHandmadeImagePrompt } = require('../src/controllers/handmadeAiPreviewController');
 const { FAILURE_COOLDOWN_MS } = require('../src/services/handmadeAiGenerationQuota');
+const { buildVariantPrompts } = require('../src/services/handmadeCloudflareKleinTestService');
 
 function response() {
     return { statusCode: 200, headers: {}, status(code) { this.statusCode = code; return this; }, set(name, value) { this.headers[name] = value; }, json(value) { this.body = value; return this; } };
+}
+
+function jpegFixture(width = 16, height = 16) {
+    return Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, (height >> 8) & 255, height & 255, (width >> 8) & 255, width & 255, 1, 1, 0x11, 0,
+        0xff, 0xda, 0x00, 0x08, 1, 1, 0, 0, 63, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0xff, 0xd9]);
 }
 
 function quotaFixture() {
@@ -118,22 +124,29 @@ test('a fully failed generation gets a persistent five-minute cooldown, not a 24
     req.releaseAiGenerationLock();
 });
 
-test('generates three text-only candidates and returns only backend preview URLs', async () => {
+test('generates text-only candidates with distinct prompts that preserve required part colors', async () => {
     const reference = { originalname: 'bag.png', mimetype: 'image/png', buffer: Buffer.from('reference bytes') };
     let request; let outcome;
     const handler = createHandmadeAiPreviewController({
         imageService: { async generate(options) { request = options; return { items: [{ buffer: Buffer.from('provider image'), ext: '.png', seed: 7, prompt: 'verified prompt' }], partial: true, code: 'AI_QUOTA_EXHAUSTED', message: 'quota ended after the first image' }; } },
         store: { async savePreview(userId, items) { assert.equal(userId, 14); assert.equal(items.length, 1); return { id: '8d1b6437-79ed-4871-8b7e-1c054f9c35cd', options: [{ index: 0, image_url: '/uploads/ai-previews/preview.png', seed: 7, prompt: 'verified prompt' }] }; } },
     });
-    const req = { user: { id: 14, role: 'customer' }, body: { description: 'Túi len móc tay', product_type: 'Túi len', color: 'Kem', size: '20 cm', image_count: '1' }, files: [reference], aiPreviewImageCount: 1, finishAiGeneration(value) { outcome = value; } };
+    const req = { user: { id: 14, role: 'customer' }, body: { description: 'Túi len móc tay', product_type: 'Túi len', color: 'Kem', size: '20 cm', image_count: '1' }, files: [], aiPreviewImageCount: 0, finishAiGeneration(value) { outcome = value; } };
     const res = response();
     await handler(req, res);
     assert.equal(res.statusCode, 201);
     assert.equal(Object.hasOwn(request, 'referenceFiles'), false);
     assert.match(request.prompt, /Faithful product photo of one crocheted bag/);
-    assert.match(request.prompt, /crocheted bag hand-crocheted/);
-    assert.match(request.prompt, /Requested color: cream/);
-    assert.doesNotMatch(request.prompt, /primary image-to-image reference/i);
+    assert.match(request.prompt, /English interpretation: crocheted bag hand-crocheted/);
+    assert.match(request.prompt, /Mandatory colors exactly as requested: Kem \(cream\)/);
+    assert.ok(Array.isArray(request.prompts));
+    assert.equal(request.prompts.length, 3);
+    assert.equal(new Set(request.prompts).size, 3);
+    assert.match(request.prompts[0], /Option 1 — closest match/);
+    assert.match(request.prompts[1], /Option 2 — gentle variation/);
+    assert.match(request.prompts[2], /Option 3 — creative presentation/);
+    assert.ok(request.prompts.every((prompt) => /Mandatory colors exactly as requested: Kem \(cream\)/.test(prompt)));
+    assert.ok(request.prompts.every((prompt) => prompt.length <= 2048));
     assert.equal(request.count, 3);
     assert.ok(request.prompt.length <= 2048);
     assert.equal(res.body.data.options[0].image_url, '/uploads/ai-previews/preview.png');
@@ -141,6 +154,30 @@ test('generates three text-only candidates and returns only backend preview URLs
     assert.match(res.body.message, /quota ended after the first image/);
     assert.equal(res.headers['Cache-Control'], 'no-store');
     assert.equal(outcome, true);
+});
+
+test('reference-image requests use the reference model and retain all three distinct variant prompts', async () => {
+    let request;
+    const handler = createHandmadeAiPreviewController({
+        referenceImageService: { async generate(options) { request = options; return { outputs: [0, 1, 2].map((index) => ({ buffer: Buffer.from(`image-${index}`), ext: '.jpg', prompt: options.description })) }; } },
+        imageService: { async generate() { assert.fail('text-only path must not run with a reference image'); } },
+        store: { async savePreview(_userId, items) { return { id: 'preview', options: items.map((_item, index) => ({ index, image_url: `/preview-${index}.jpg` })) }; } },
+    });
+    const res = response();
+    const file = { originalname: 'reference.jpg', mimetype: 'image/jpeg', buffer: jpegFixture() };
+    await handler({
+        user: { id: 14, role: 'customer' },
+        body: { description: 'Chú cua len thân đỏ, càng đỏ, hai cuống mắt trắng với đồng tử đen, yếm xanh dương nhạt và chi tiết vàng.', product_type: 'Thú len', color: 'thân đỏ, càng đỏ, cuống mắt trắng, đồng tử đen, yếm xanh dương nhạt, chi tiết vàng' },
+        file, aiPreviewImageCount: 1,
+    }, res);
+    assert.equal(res.statusCode, 201);
+    assert.equal(request.referenceImage, file);
+    assert.match(request.description, /Chú cua len thân đỏ, càng đỏ, hai cuống mắt trắng với đồng tử đen, yếm xanh dương nhạt và chi tiết vàng/);
+    assert.equal(res.body.data.options.length, 3);
+    const prompts = buildVariantPrompts(request.description).map(({ prompt }) => prompt);
+    assert.equal(new Set(prompts).size, 3);
+    assert.ok(prompts.every((prompt) => /body red, claws red, two eye stalks white with pupils black, pinafore pale blue and details yellow/.test(prompt)));
+    assert.ok(prompts.every((prompt) => /written customer requirements are mandatory and are the source of truth/.test(prompt)));
 });
 
 test('does not call the provider when the customer description is missing', async () => {
@@ -163,8 +200,9 @@ test('caps the provider prompt at the Cloudflare model limit while retaining the
     await handler({ user: { id: 9, role: 'customer' }, body: { product_type: 'Túi len', description: 'x'.repeat(2000), color: 'Kem', size: '20 cm' } }, res);
     assert.equal(res.statusCode, 201);
     assert.ok(prompt.length <= 2048);
-    assert.match(prompt, /Customer's required design details \(translated from Vietnamese\): x+/);
-    assert.match(prompt, /simple neutral background/);
+    assert.match(prompt, /Mandatory customer description in Vietnamese \(preserve every stated detail\): x+/);
+    assert.match(prompt, /Treat the customer description as mandatory and authoritative/);
+    assert.match(prompt, /neutral background/);
 });
 
 test('translates and preserves the requested crochet animal, colors, and clothing without adding product details', () => {
@@ -175,10 +213,41 @@ test('translates and preserves the requested crochet animal, colors, and clothin
     assert.match(prompt, /Main subject: rabbit, not a human doll/);
     assert.match(prompt, /cream-white/);
     assert.match(prompt, /light-blue pinafore dress/);
-    assert.match(prompt, /Requested size: 20 cm/);
-    assert.match(prompt, /Do not substitute, omit, or invent/);
+    assert.match(prompt, /Mandatory size exactly as requested: 20 cm/);
+    assert.match(prompt, /Do not replace colors, omit details, or invent/);
     assert.doesNotMatch(prompt, /flower|extra bow|hat/);
     assert.ok(prompt.length <= 2048);
+});
+
+test('preserves explicit colors by product part and asks for clarification before reserving quota on contradictions', () => {
+    let reservationCalls = 0;
+    const req = {
+        user: { id: 14, role: 'customer' },
+        body: { product_type: 'Thú len', description: 'Chú cua len thân đỏ, càng đỏ, hai cuống mắt trắng với đồng tử đen, yếm xanh dương nhạt và chi tiết vàng; thân trắng.' },
+    };
+    const res = response();
+    createImageGenerationGate({
+        env: enabledEnv,
+        now: () => 1000,
+        quotaStore: {
+            status() { return { allowed: true, successCount: 0, remaining: 3, max: 3 }; },
+            reserve() { reservationCalls += 1; return { allowed: true }; },
+        },
+    })(req, res, () => assert.fail('conflicting colors must be clarified before generation'));
+    assert.equal(res.statusCode, 422);
+    assert.equal(res.body.code, 'AI_DESIGN_DETAILS_CONFLICT');
+    assert.equal(res.body.clarification_required, true);
+    assert.match(res.body.message, /thân/);
+    assert.equal(reservationCalls, 0);
+
+    const prompt = buildHandmadeImagePrompt({
+        description: 'Chú cua len thân đỏ, càng đỏ, hai cuống mắt trắng với đồng tử đen, yếm xanh dương nhạt và các chi tiết màu vàng.',
+        productType: 'Thú len',
+        color: 'thân đỏ, càng đỏ, cuống mắt trắng, đồng tử đen, yếm xanh dương nhạt, chi tiết vàng',
+    });
+    assert.match(prompt, /Mandatory customer description in Vietnamese/);
+    assert.match(prompt, /body red, claws red, two eye stalks white with pupils black, pinafore pale blue and the yellow details/);
+    assert.match(prompt, /Mandatory colors exactly as requested: thân đỏ, càng đỏ/);
 });
 
 test('rejects the legacy provider and missing Cloudflare credentials before reserving a generation', (t) => {

@@ -5,6 +5,11 @@ const previewStore = require('../services/handmadeAiPreviewStore');
 
 const PRODUCT_TYPES = new Set(['Thú len', 'Móc khóa len', 'Hoa len', 'Túi len', 'Đồ trang trí len', 'Phụ kiện len']);
 const WINDOW_MS = 24 * 60 * 60 * 1000;
+const DESIGN_VARIATIONS = [
+    'Option 1 — closest match: preserve the reference silhouette and construction; use a clear front three-quarter product view. Add no unspecified accessories.',
+    'Option 2 — gentle variation: keep the same required parts, colors, count, and overall proportions; use a distinct pose or composition when suitable, and vary only an unspecified expression or stitch texture.',
+    'Option 3 — creative presentation: keep every required part, color, count, and product identity unchanged; use a noticeably different side-facing view or composition and vary only unspecified stitch accents or tiny trim.',
+];
 const PRODUCT_TYPE_PROMPTS = {
     'Thú len': 'crocheted animal plush toy',
     'Móc khóa len': 'crocheted yarn keychain',
@@ -14,8 +19,10 @@ const PRODUCT_TYPE_PROMPTS = {
     'Phụ kiện len': 'crocheted yarn accessory',
 };
 const VIETNAMESE_DESIGN_TERMS = [
-    ['thú bông thỏ len', 'crocheted rabbit plush toy'], ['thú bông thỏ', 'rabbit plush toy'],
+    ['thú bông thỏ len', 'crocheted rabbit plush toy'], ['thú bông thỏ', 'rabbit plush toy'], ['cua len', 'crocheted crab plush'],
     ['móc khóa len', 'crocheted keychain'], ['túi len', 'crocheted bag'], ['móc tay', 'hand-crocheted'], ['móc thủ công', 'hand-crocheted'],
+    ['hai cuống mắt', 'two eye stalks'], ['ba cuống mắt', 'three eye stalks'], ['cuống mắt', 'eye stalks'],
+    ['chi tiết màu vàng', 'yellow details'], ['đồng tử', 'pupils'], ['chi tiết', 'details'], ['đường viền', 'trim'], ['càng', 'claws'], ['thân', 'body'],
     ['váy yếm xanh nhạt', 'light-blue pinafore dress'], ['mặc váy yếm', 'wearing a pinafore dress'],
     ['thú bông', 'plush toy'], ['gấu bông', 'teddy bear plush'], ['khủng long', 'dinosaur'],
     ['cá voi', 'whale'], ['cá heo', 'dolphin'], ['thỏ len', 'crocheted rabbit'], ['gấu len', 'crocheted bear'],
@@ -32,10 +39,10 @@ const VIETNAMESE_DESIGN_TERMS = [
     ['vịt', 'duck'], ['ếch', 'frog'], ['heo', 'pig'], ['lợn', 'pig'], ['cừu', 'sheep'],
     ['voi', 'elephant'], ['cáo', 'fox'], ['ngựa', 'horse'], ['khỉ', 'monkey'], ['ong', 'bee'],
     ['hoa', 'flower'], ['túi xách', 'handbag'], ['ba lô', 'backpack'], ['nơ', 'bow'],
-    ['giày', 'shoes'], ['mũ', 'hat'], ['váy', 'dress'], ['yếm', 'overalls'], ['áo', 'top'],
+    ['giày', 'shoes'], ['mũ', 'hat'], ['váy', 'dress'], ['yếm', 'pinafore'], ['áo', 'top'],
     ['quần', 'pants'], ['mặc', 'wearing'], ['đeo', 'wearing'], ['cầm', 'holding'],
     ['ngồi', 'sitting'], ['đứng', 'standing'], ['nằm', 'lying down'], ['màu', 'color'],
-    ['có', 'with'], ['và', 'and'], ['không có', 'without'], ['không thêm', 'do not add'],
+    ['có', 'with'], ['với', 'with'], ['các', 'the'], ['và', 'and'], ['không có', 'without'], ['không thêm', 'do not add'],
 ].sort(([left], [right]) => right.length - left.length);
 const ANIMAL_PROMPTS = [
     ['thỏ', 'rabbit'], ['gấu', 'bear'], ['mèo', 'cat'], ['chó', 'dog'], ['vịt', 'duck'], ['ếch', 'frog'],
@@ -61,28 +68,67 @@ function translateHandmadeText(value) {
     return translated.replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').trim();
 }
 
-function buildHandmadeImagePrompt({ description, productType, color = '', size = '' } = {}) {
+const COLOR_WORDS = [
+    'xanh dương nhạt', 'xanh lá nhạt', 'trắng kem', 'hồng pastel', 'hồng nhạt', 'nâu nhạt',
+    'xanh dương', 'xanh lá', 'xanh nhạt', 'đỏ', 'trắng', 'đen', 'vàng', 'cam', 'hồng', 'tím', 'nâu', 'xám', 'kem', 'be',
+];
+const COLOR_COMPONENTS = ['cuống mắt', 'đồng tử', 'đường viền', 'chi tiết', 'càng', 'thân', 'yếm', 'chân', 'mắt', 'tai'];
+
+function findConflictingComponentColors(description) {
+    const source = String(description || '').normalize('NFC').toLocaleLowerCase('vi');
+    const found = new Map();
+    const colorPattern = COLOR_WORDS.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    for (const component of COLOR_COMPONENTS) {
+        const escaped = component.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const afterComponent = new RegExp(`(?:^|[^\\p{L}])${escaped}(?:\\s+(?:màu|là))?\\s+(${colorPattern})(?=$|[^\\p{L}])`, 'gu');
+        const beforeComponent = new RegExp(`(?:^|[^\\p{L}])(${colorPattern})\\s+(?:của\\s+)?${escaped}(?=$|[^\\p{L}])`, 'gu');
+        for (const match of source.matchAll(afterComponent)) {
+            const colors = found.get(component) || new Set();
+            colors.add(match[1]);
+            found.set(component, colors);
+        }
+        for (const match of source.matchAll(beforeComponent)) {
+            const colors = found.get(component) || new Set();
+            colors.add(match[1]);
+            found.set(component, colors);
+        }
+    }
+    return [...found.entries()].filter(([, colors]) => colors.size > 1).map(([component]) => component);
+}
+
+function buildHandmadeImagePrompt({ description, productType, color = '', size = '', variation = DESIGN_VARIATIONS[0] } = {}) {
     const normalizedDescription = String(description || '').normalize('NFC').toLocaleLowerCase('vi');
     const category = PRODUCT_TYPE_PROMPTS[productType] || 'handmade crochet item';
     const animal = productType === 'Thú len'
         ? ANIMAL_PROMPTS.filter(([term]) => includesVietnamesePhrase(normalizedDescription, term)).sort(([left], [right]) => normalizedDescription.indexOf(left) - normalizedDescription.indexOf(right))[0]?.[1]
         : '';
-    const requirements = translateHandmadeText(description);
+    const originalDescription = String(description || '').normalize('NFC').trim().replace(/[.!?]+$/, '');
+    const requirements = translateHandmadeText(originalDescription);
     const colorRequirement = translateHandmadeText(color);
     const sizeRequirement = translateHandmadeText(size);
     const intro = `Faithful product photo of one ${category}.`;
     const subject = animal ? `Main subject: ${animal}, not a human doll.` : '';
-    const requirementLine = `Customer's required design details (translated from Vietnamese): `;
     const extras = [
-        colorRequirement ? `Requested color: ${colorRequirement}.` : '',
-        sizeRequirement ? `Requested size: ${sizeRequirement}.` : '',
+        colorRequirement ? `Mandatory colors exactly as requested: ${String(color).normalize('NFC').trim()} (${colorRequirement}).` : '',
+        sizeRequirement ? `Mandatory size exactly as requested: ${String(size).normalize('NFC').trim()} (${sizeRequirement}).` : '',
     ].filter(Boolean);
-    const rules = 'Preserve the exact product type, main subject, silhouette, colors, clothing, accessories, and every stated detail. Do not substitute, omit, or invent decorations, patterns, garments, characters, or props. Only camera angle and composition may vary across samples. Show hand-crocheted yarn fibers and visible crochet stitches, not knit, sewn cloth, or plastic. One complete item, simple neutral background, no text or watermark.';
-    const prefix = `${intro}${subject ? ` ${subject}` : ''} ${requirementLine}`;
+    const rules = `Treat the customer description as mandatory and authoritative. Keep every named part, its exact color, shape, material, and count. Never let a reference image override written requirements. Do not replace colors, omit details, or invent defining features. Only unspecified expression, pose, framing, stitch accents, or small accessories may vary. Show hand-crocheted yarn fibers and visible crochet stitches, not knit, sewn cloth, or plastic. One complete item, neutral background, no text or watermark. ${variation}`;
+    const prefix = `${intro}${subject ? ` ${subject}` : ''} Mandatory customer description in Vietnamese (preserve every stated detail): `;
+    const middle = `. English interpretation: `;
     const suffix = `${extras.length ? ` ${extras.join(' ')}` : ''} ${rules}`;
-    const available = Math.max(1, MAX_PROMPT_LENGTH - prefix.length - suffix.length - 1);
-    const detailText = requirements.length > available ? requirements.slice(0, available).trimEnd() : requirements;
-    return `${prefix}${detailText}.${suffix}`;
+    const available = Math.max(2, MAX_PROMPT_LENGTH - prefix.length - middle.length - suffix.length - 2);
+    const originalBudget = Math.min(originalDescription.length, Math.ceil(available * 0.56));
+    const translatedBudget = Math.max(0, available - originalBudget);
+    const exactText = originalDescription.slice(0, originalBudget).trimEnd();
+    const englishText = requirements.slice(0, translatedBudget).trimEnd();
+    return `${prefix}${exactText}${middle}${englishText}.${suffix}`.slice(0, MAX_PROMPT_LENGTH);
+}
+
+function buildHandmadeTextVariantPrompts(input = {}) {
+    return DESIGN_VARIATIONS.map((variation, index) => ({
+        index,
+        prompt: buildHandmadeImagePrompt({ ...input, variation }),
+    }));
 }
 
 function logRequest(req, stage, details = {}) {
@@ -129,6 +175,15 @@ function createImageGenerationGate({ env = process.env, now = Date.now, quotaSto
         if (!description) return res.status(400).json({ success: false, code: 'AI_PROMPT_REQUIRED', message: 'Nhập mô tả ý tưởng trước khi tạo mẫu.' });
         if (description.length > 2000) return res.status(400).json({ success: false, code: 'AI_PROMPT_TOO_LONG', message: 'Mô tả ý tưởng tối đa 2.000 ký tự.' });
         if (!PRODUCT_TYPES.has(productType)) return res.status(400).json({ success: false, code: 'AI_PRODUCT_TYPE_INVALID', message: 'Vui lòng chọn đúng loại sản phẩm handmade.' });
+        const conflictingParts = findConflictingComponentColors(description);
+        if (conflictingParts.length) {
+            return res.status(422).json({
+                success: false,
+                code: 'AI_DESIGN_DETAILS_CONFLICT',
+                message: `Mô tả đang ghi nhiều màu cho cùng một bộ phận (${conflictingParts.join(', ')}). Vui lòng làm rõ màu trước khi tạo mẫu.`,
+                clarification_required: true,
+            });
+        }
         const timestamp = now();
         let quotaStatus;
         try { quotaStatus = quota.status(userId, timestamp); }
@@ -205,15 +260,16 @@ function createHandmadeAiQuotaStatusController({ quotaStore = createHandmadeAiGe
 }
 
 function buildReferencePromptDescription({ description, productType, color = '', size = '' } = {}) {
-    const details = [
-        `Product type: ${String(productType || '').trim()}`,
-        String(color || '').trim() ? `Requested color: ${String(color).trim().slice(0, 120)}` : '',
-        String(size || '').trim() ? `Requested size: ${String(size).trim().slice(0, 120)}` : '',
-    ].filter(Boolean).join('. ');
-    const suffix = details ? `. ${details}` : '';
-    const descriptionBudget = Math.max(1, 700 - suffix.length);
+    const fields = [
+        `Mandatory product type: ${String(productType || '').trim()}`,
+        String(color || '').trim() ? `Mandatory overall color preference: ${String(color).normalize('NFC').trim().slice(0, 120)}` : '',
+        String(size || '').trim() ? `Mandatory size: ${String(size).normalize('NFC').trim().slice(0, 120)}` : '',
+    ].filter(Boolean);
+    const prefix = 'Exact customer description in Vietnamese (authoritative): ';
+    const suffix = `. ${fields.join('. ')}`;
+    const descriptionBudget = Math.max(1, 700 - prefix.length - suffix.length - 2);
     const shortDescription = String(description || '').normalize('NFC').trim().slice(0, descriptionBudget).trimEnd();
-    return `${shortDescription}${suffix}`.slice(0, 700);
+    return `${prefix}${shortDescription}${suffix}`.slice(0, 700);
 }
 
 function createHandmadeAiPreviewController({ imageService = createHandmadeCloudflareImageService(), referenceImageService, store = previewStore, env = process.env } = {}) {
@@ -250,8 +306,8 @@ function createHandmadeAiPreviewController({ imageService = createHandmadeCloudf
                     items: generated.outputs,
                 };
             } else {
-                const prompt = buildHandmadeImagePrompt({ description, productType, color: req.body?.color, size: req.body?.size });
-                result = await imageService.generate({ prompt, count: 3, requestId: req.aiGenerationRequestId });
+                const prompts = buildHandmadeTextVariantPrompts({ description, productType, color: req.body?.color, size: req.body?.size });
+                result = await imageService.generate({ prompt: prompts[0].prompt, prompts: prompts.map(({ prompt }) => prompt), count: 3, requestId: req.aiGenerationRequestId });
             }
             if (!Array.isArray(result?.items) || result.items.length < 1 || result.items.length > 3) {
                 throw Object.assign(new Error('Dịch vụ tạo ảnh không trả về ảnh hợp lệ. Lượt này chưa được tính là tạo thành công.'), { code: 'AI_INVALID_RESPONSE', status: 502 });
@@ -310,8 +366,11 @@ function createHandmadeAiPreviewController({ imageService = createHandmadeCloudf
 module.exports = {
     WINDOW_MS,
     PRODUCT_TYPES,
+    DESIGN_VARIATIONS,
     translateHandmadeText,
+    findConflictingComponentColors,
     buildHandmadeImagePrompt,
+    buildHandmadeTextVariantPrompts,
     buildReferencePromptDescription,
     createImageGenerationGate,
     createHandmadeAiQuotaStatusController,
