@@ -38154,3 +38154,90 @@ select:focus {
     flex-basis: 40px !important;
   }
 }
+
+/* About page quote: compact boutique callout */
+.about-creative-page .about-quote-block {
+  padding-block: clamp(28px, 4vw, 48px) !important;
+}
+
+.about-creative-page .about-quote-panel {
+  width: min(940px, 100%) !important;
+  min-height: 0 !important;
+  display: grid !important;
+  grid-template-columns: 62px minmax(0, 1fr) !important;
+  align-items: center !important;
+  column-gap: 24px !important;
+  padding: clamp(28px, 4vw, 42px) clamp(24px, 5vw, 56px) !important;
+  border: 1px solid #dce7dc !important;
+  border-radius: 20px !important;
+  background: linear-gradient(115deg, #eef4ee 0%, #fbfaf5 100%) !important;
+  color: #263a30 !important;
+  text-align: left !important;
+  box-shadow: 0 12px 32px rgba(38, 55, 45, 0.06) !important;
+}
+
+.about-creative-page .about-quote-panel::before,
+.about-creative-page .about-quote-panel::after {
+  display: none !important;
+}
+
+.about-creative-page .about-quote-panel > span {
+  grid-column: 1 !important;
+  grid-row: 1 / span 2 !important;
+  align-self: center !important;
+  width: 56px !important;
+  height: 56px !important;
+  display: grid !important;
+  place-items: center !important;
+  border: 1px solid #d4e2d5 !important;
+  border-radius: 50% !important;
+  background: #fff !important;
+  color: #42644c !important;
+  font-size: 1.35rem !important;
+}
+
+.about-creative-page .about-quote-panel h2 {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  max-width: 720px !important;
+  margin: 0 0 8px !important;
+  color: #263a30 !important;
+  font-size: clamp(1.35rem, 2.5vw, 2rem) !important;
+  font-weight: 750 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.02em !important;
+  text-transform: none !important;
+}
+
+.about-creative-page .about-quote-panel p {
+  grid-column: 2 !important;
+  grid-row: 2 !important;
+  margin: 0 !important;
+  color: #69796e !important;
+  font-size: 0.92rem !important;
+  line-height: 1.55 !important;
+}
+
+@media (max-width: 600px) {
+  .about-creative-page .about-quote-panel {
+    grid-template-columns: 44px minmax(0, 1fr) !important;
+    column-gap: 14px !important;
+    padding: 22px 18px !important;
+    border-radius: 16px !important;
+  }
+
+  .about-creative-page .about-quote-panel > span {
+    width: 42px !important;
+    height: 42px !important;
+    font-size: 1.1rem !important;
+  }
+
+  .about-creative-page .about-quote-panel h2 {
+    font-size: 1.2rem !important;
+    line-height: 1.3 !important;
+  }
+
+  .about-creative-page .about-quote-panel p {
+    font-size: 0.84rem !important;
+  }
+}

@@ -100,7 +100,7 @@ export default function HandmadeWorkflow({ request, adminView = false, onChanged
 
   return (
     <section className="handmade-workflow">
-      <header className="hw-heading"><div><span className="section-eyebrow">Đặt riêng</span><h2>{adminView ? 'Mẫu và báo giá chính thức' : 'Mẫu đề xuất cho bạn'}</h2></div><button className="btn btn-outline-custom" type="button" disabled={busy} onClick={() => run(refresh)}>Cập nhật</button></header>
+      <header className="hw-heading"><div>{adminView && <span className="section-eyebrow">Đặt riêng</span>}<h2>{adminView ? 'Mẫu và báo giá chính thức' : 'Mẫu và báo giá từ cửa hàng'}</h2></div><button className="btn btn-outline-custom" type="button" disabled={busy} onClick={() => run(refresh)}>{adminView ? 'Cập nhật' : 'Làm mới'}</button></header>
       {error && <p className="alert alert-danger" role="alert">{error}</p>}
       {message && <p className="alert alert-success" role="status">{message}</p>}
 
@@ -129,7 +129,7 @@ export default function HandmadeWorkflow({ request, adminView = false, onChanged
             <dl><div><dt>Đơn giá × số lượng</dt><dd>{currency(proposal.unit_price)} × {proposal.quantity}</dd></div><div><dt>Phí giao hàng</dt><dd>{currency(proposal.shipping_fee)}</dd></div><div className="hw-total"><dt>Tổng cộng</dt><dd>{currency(proposal.total_amount)}</dd></div><div><dt>Cọc 50% tiền hàng</dt><dd>{currency(Math.round(Number(proposal.unit_price) * Number(proposal.quantity) * 0.5))}</dd></div><div><dt>Dự kiến hoàn thiện</dt><dd>{proposal.completion_days} ngày sau khi nhận cọc</dd></div></dl>
             {proposal.design_note && <p>{proposal.design_note}</p>}{proposal.note && <p>{proposal.note}</p>}
             {proposal.revision_note && <p className="hw-notice"><strong>Nội dung cần sửa:</strong> {proposal.revision_note}</p>}
-            {!adminView && canConfirm && <div className="hw-actions"><button className="btn btn-primary-custom" type="button" disabled={busy} onClick={() => setAction('confirm')}>Xác nhận mẫu và đặt hàng</button><button className="btn btn-outline-custom" type="button" disabled={busy} onClick={() => setAction('revision')}>Yêu cầu chỉnh sửa</button></div>}
+            {!adminView && canConfirm && <div className="hw-actions" id="request-confirm-actions"><button className="btn btn-primary-custom" type="button" disabled={busy} onClick={() => setAction('confirm')}>Xác nhận mẫu và đặt hàng</button><button className="btn btn-outline-custom" type="button" disabled={busy} onClick={() => setAction('revision')}>Yêu cầu chỉnh sửa</button></div>}
             {proposal.order_id && <Link className="btn btn-primary-custom" to={`${adminView ? '/admin' : ''}/orders/${proposal.order_id}`}>Xem đơn hàng</Link>}
           </div>
         </div>

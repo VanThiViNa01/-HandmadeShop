@@ -274,7 +274,7 @@ function DesignSamples({ requestId, requestStatus, adminView = false, onChanged,
               )}
 
               {canCustomerAct(sample) && (
-                <div className="design-action-box">
+                <div className="design-action-box" id={!adminView ? 'request-confirm-actions' : undefined}>
                   {combinedQuotation?.design_sample_id && Number(combinedQuotation.design_sample_id) === Number(sample.id) ? <>
                     <p>Hãy xem cả mẫu và giá rồi chọn xác nhận hoặc yêu cầu chỉnh sửa.</p>
                     <button className="btn btn-primary-custom" type="button" disabled={isSubmitting || combinedQuotation.status !== 'sent'} onClick={confirmCombinedOffer}>

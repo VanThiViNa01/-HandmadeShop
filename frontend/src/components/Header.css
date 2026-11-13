@@ -1,0 +1,42 @@
+.fresh-header .fresh-header-inner .fresh-brand.fresh-brand--image {
+  display: flex !important;
+  align-items: center !important;
+  justify-self: start !important;
+  width: clamp(190px, 19vw, 248px) !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  line-height: 0 !important;
+}
+
+.fresh-header .fresh-header-inner .fresh-brand-logo {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: 68px !important;
+  margin: 0 !important;
+  object-fit: contain !important;
+  object-position: left center !important;
+}
+
+@media (max-width: 820px) {
+  .fresh-header .fresh-header-inner .fresh-brand.fresh-brand--image {
+    width: min(64vw, 230px) !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .fresh-header .fresh-header-inner .fresh-brand.fresh-brand--image {
+    width: min(62vw, 210px) !important;
+  }
+
+  .fresh-header .fresh-header-inner .fresh-brand-logo {
+    max-height: 58px !important;
+  }
+}

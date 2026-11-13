@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { STORE_CONTACT } from '../constants/storeContact'
 
 function Footer() {
   return (
@@ -32,8 +33,8 @@ function Footer() {
           </div>
           <div className="col-md-4 col-lg-3">
             <h3>Liên hệ</h3>
-            <p className="footer-contact">Email: navan.010104@gmail.com</p>
-            <p className="footer-contact">Hotline: 0777743258</p>
+            <p className="footer-contact">Email: {STORE_CONTACT.email}</p>
+            <p className="footer-contact">Hotline: {STORE_CONTACT.phone}</p>
             <p className="footer-contact">Nhận tư vấn sản phẩm custom mỗi ngày.</p>
           </div>
         </div>

@@ -4,6 +4,7 @@ import api from '../services/api'
 import { buildProductSearchUrl } from '../utils/productSearch'
 import NotificationBell from './NotificationBell'
 import AccountMenu from './AccountMenu'
+import './Header.css'
 
 const navItems = [
   { path: '/', label: 'Trang chủ' },
@@ -85,12 +86,8 @@ function Header() {
   return (
     <header className="fresh-header">
       <div className="fresh-header-inner">
-        <Link className="fresh-brand" to="/">
-          <span>LH</span>
-          <div>
-            <strong>Len Nhà Mình</strong>
-            <small>Handmade with love</small>
-          </div>
+        <Link className="fresh-brand fresh-brand--image" to="/" aria-label="Len Nhà Mình - Trang chủ">
+          <img className="fresh-brand-logo" src="/images/logo-len-nha-minh.png" alt="Len Nhà Mình · Handmade with love" />
         </Link>
 
         <nav className="fresh-nav" aria-label="Menu chính">

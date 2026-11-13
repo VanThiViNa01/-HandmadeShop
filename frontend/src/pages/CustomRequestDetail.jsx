@@ -16,6 +16,55 @@ const API_ORIGIN = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api')
 const formatCurrency = (value) => value !== null && value !== undefined && value !== '' ? Number(value).toLocaleString('vi-VN') + 'đ' : 'Chưa có'
 const formatDate = (value) => value ? new Date(value).toLocaleDateString('vi-VN') : 'Chưa có'
 const getImageSrc = (url) => url?.startsWith('http') ? url : `${API_ORIGIN}${url}`
+const orderStatusText = {
+  pending: 'Chờ xác nhận đơn',
+  confirmed: 'Chờ thực hiện',
+  processing: 'Đang làm sản phẩm handmade',
+  ready: 'Sản phẩm đã hoàn thiện',
+  shipping: 'Đang giao hàng',
+  delivered: 'Đã giao hàng',
+  completed: 'Hoàn thành đơn hàng',
+  cancelled: 'Đơn hàng đã hủy',
+}
+
+function RequestStepHeading({ number, title, description }) {
+  return <div className="request-process-heading">
+    <span>{number}</span>
+    <div><p>BƯỚC {number}</p><h2>{title}</h2>{description && <small>{description}</small>}</div>
+  </div>
+}
+
+function RequestNextAction({ request, depositFlow }) {
+  let title = 'Shop đang tiếp nhận yêu cầu'
+  let description = 'Thông tin bạn gửi đã được lưu. Shop sẽ cập nhật tiến độ và phản hồi tại trang này.'
+
+  if (request.status === 'cancelled' || request.status === 'rejected') {
+    title = request.status === 'cancelled' ? 'Yêu cầu đã được hủy' : 'Yêu cầu đã kết thúc'
+    description = request.cancel_reason || request.reject_reason || 'Các bước tiếp theo đã dừng. Lịch sử yêu cầu vẫn được lưu tại đây.'
+  } else if (request.order) {
+    title = 'Đơn handmade đã được tạo'
+    description = 'Bạn có thể theo dõi trạng thái đơn và thông tin thanh toán riêng trong chi tiết đơn hàng.'
+  } else if (request.status === 'quotation_confirmed') {
+    title = depositFlow.checking ? 'Đang kiểm tra bước thanh toán cọc' : 'Báo giá đã được xác nhận'
+    description = depositFlow.intent?.status === 'pending'
+      ? 'Khoản cọc đang chờ shop đối soát. Quét QR chưa đồng nghĩa với việc thanh toán đã được xác nhận.'
+      : depositFlow.available === false
+        ? 'Shop đang tiếp tục chuẩn bị đơn hàng theo quy trình hiện tại.'
+        : 'Hoàn tất thông tin nhận hàng và khoản cọc ở Bước 4 để shop tiếp tục xử lý.'
+  } else if (request.status === 'waiting_quotation' || request.status === 'waiting_design_approval') {
+    title = 'Mẫu thiết kế và báo giá đang chờ bạn xem'
+    description = 'Hãy xem phương án ở Bước 2, sau đó xác nhận hoặc gửi yêu cầu chỉnh sửa tại Bước 3.'
+  } else if (request.status === 'quotation_adjustment_requested' || request.status === 'revision_requested') {
+    title = 'Shop đang xem nội dung chỉnh sửa'
+    description = 'Phản hồi mới sẽ xuất hiện trong phần thiết kế, báo giá và trao đổi bên dưới.'
+  }
+
+  return <aside className="request-next-action" aria-live="polite">
+    <span>TRẠNG THÁI HIỆN TẠI</span>
+    <div><strong>{title}</strong><p>{description}</p></div>
+    {request.order && <Link className="btn btn-primary-custom" to={`/orders/${request.order.id}`}>Theo dõi đơn hàng <span aria-hidden="true">→</span></Link>}
+  </aside>
+}
 
 function QuotationHistory({ quotations = [] }) {
   if (quotations.length <= 1) return null
@@ -190,7 +239,7 @@ function QuotationCard({ request, onChanged }) {
       {actionError && <div className="alert alert-danger mt-3">{actionError}</div>}
 
       {canRespond && (
-        <div className="quotation-actions">
+        <div className="quotation-actions" id="request-confirm-actions">
           <button className="btn btn-primary-custom" type="button" onClick={() => setConfirmOpen(true)}>
             Xác nhận báo giá
           </button>
@@ -374,88 +423,101 @@ function CustomRequestDetail() {
             </header>
 
             <HandmadeFourStepProgress request={request} />
+            <RequestNextAction request={request} depositFlow={depositFlow} />
 
-            <div className="customer-request-overview-grid">
-              <section className="order-detail-card request-detail-card">
-                <div className="customer-request-section-heading"><span className="section-eyebrow">Ý tưởng ban đầu</span><h2>Thông tin bạn đã gửi</h2></div>
-                <p className="request-description">{request.description}</p>
-                <div className="request-info-grid">
-                  <p><strong>Sản phẩm</strong>{request.product_type}</p>
-                  <p><strong>Màu sắc</strong>{request.color}</p>
-                  <p><strong>Kích thước</strong>{request.size}</p>
-                  <p><strong>Số lượng</strong>{request.quantity}</p>
-                  <p><strong>Ngân sách dự kiến</strong>{formatCurrency(request.expected_budget)}</p>
-                  <p><strong>Ngày mong muốn</strong>{formatDate(request.desired_date)}</p>
+            <section className="request-process-section request-process-step-one">
+              <RequestStepHeading number="01" title="Gửi yêu cầu" description="Thông tin và hình ảnh bạn đã chia sẻ với shop." />
+              <section className={`order-detail-card request-detail-card request-step-one-card${request.images?.length ? ' request-step-one-card--with-images' : ''}`}>
+                <div className="request-step-one-main">
+                  {request.description && <p className="request-description">{request.description}</p>}
+                  <div className="request-info-grid request-step-one-facts">
+                    {request.product_type && <p><strong>Sản phẩm</strong>{request.product_type}</p>}
+                    {request.color && <p><strong>Màu sắc</strong>{request.color}</p>}
+                    {request.size && <p><strong>Kích thước</strong>{request.size}</p>}
+                    {request.quantity !== null && request.quantity !== undefined && <p><strong>Số lượng</strong>{request.quantity}</p>}
+                    {request.expected_budget !== null && request.expected_budget !== undefined && request.expected_budget !== '' && <p><strong>Ngân sách dự kiến</strong>{formatCurrency(request.expected_budget)}</p>}
+                    {request.desired_date && <p><strong>Ngày mong muốn</strong>{formatDate(request.desired_date)}</p>}
+                  </div>
+                  {request.admin_note && <p className="request-step-one-shop-note"><strong>Phản hồi từ shop</strong>{request.admin_note}</p>}
                 </div>
 
-                <div className="customer-request-reference-heading">
-                  <div><span className="section-eyebrow">Hình ảnh</span><h3>Ảnh đã gửi kèm</h3></div>
-                  <span>{request.images?.length || 0} ảnh</span>
-                </div>
-                {request.images?.length > 0 ? (
+                {request.images?.length > 0 && <aside className="request-step-one-images">
+                  <div className="customer-request-reference-heading">
+                    <h3>Ảnh đính kèm <span>{request.images.length}</span></h3>
+                  </div>
                   <div className="request-gallery customer-request-reference-gallery">
                     {request.images.map((image) => {
                       const isSelectedAiImage = isSelectedAiCustomRequestImage(image.image_url)
                       const label = isSelectedAiImage ? 'Mẫu AI khách đã chọn' : 'Ảnh tham khảo'
                       return <a href={getImageSrc(image.image_url)} target="_blank" rel="noreferrer" key={image.id} aria-label={`Mở ${label.toLowerCase()}: ${request.title}`}>
                         <img src={getImageSrc(image.image_url)} alt={`${label} đã gửi: ${request.title}`} loading="lazy" />
-                        <span>{isSelectedAiImage ? label : 'Mở ảnh tham khảo'}</span>
+                        {isSelectedAiImage && <span>{label}</span>}
                       </a>
                     })}
                   </div>
-                ) : (
-                  <p>Chưa có ảnh gửi kèm.</p>
-                )}
+                </aside>}
               </section>
+            </section>
 
-              <aside className="customer-request-side-stack">
-                <section className="order-detail-card request-detail-note-card customer-request-shop-note">
-                  <span className="section-eyebrow">Phản hồi từ shop</span>
-                  <h2>Ghi chú cửa hàng</h2>
-                  <p>{request.admin_note || 'Shop chưa gửi ghi chú cho yêu cầu này.'}</p>
+            <section className="request-process-section request-process-step-two">
+              <RequestStepHeading number="02" title="Thiết kế và báo giá" description="Xem mẫu, giá và thời gian dự kiến trước khi phản hồi." />
+              <div className="customer-request-live-flow">
+                <HandmadeWorkflow request={request} onChanged={loadRequest} onReady={setCombinedWorkflowActive} />
+                {combinedWorkflowActive === false && <div className="customer-request-legacy-offer-grid">
+                  <DesignSamples
+                    requestId={request.id}
+                    requestStatus={request.status}
+                    combinedQuotation={request.quotation}
+                    heading="Mẫu thiết kế từ cửa hàng"
+                    onChanged={loadRequest}
+                  />
+                  {!request.quotation?.design_sample_id && request.quotation && <QuotationCard request={request} onChanged={setRequest} />}
+                </div>}
+              </div>
+            </section>
+
+            <section className="request-process-section request-process-step-three">
+              <RequestStepHeading number="03" title="Khách hàng xác nhận" description="Bạn chỉ cần phản hồi khi đã xem đủ mẫu thiết kế và báo giá." />
+              {request.status === 'cancelled' || request.status === 'rejected' ? (
+                <p className="request-step-state request-step-state--closed" role="status">Yêu cầu đã kết thúc; không còn thao tác xác nhận.</p>
+              ) : request.order || request.status === 'quotation_confirmed' ? (
+                <p className="request-step-state request-step-state--complete" role="status">Bước xác nhận đã hoàn tất. Thông tin đặt cọc hoặc đơn hàng nằm ở Bước 4.</p>
+              ) : request.quotation?.status === 'sent' && ['waiting_quotation', 'waiting_design_approval'].includes(request.status) ? (
+                <div className="request-confirm-hint">
+                  <p>Hãy kiểm tra mẫu và báo giá tại Bước 2. Nút xác nhận hoặc yêu cầu chỉnh sửa chỉ xuất hiện khi phương án hợp lệ.</p>
+                  <a href="#request-confirm-actions">Đến lựa chọn xác nhận / chỉnh sửa <span aria-hidden="true">↓</span></a>
+                </div>
+              ) : (
+                <p className="request-step-state" role="status">Chưa có phương án hợp lệ để xác nhận. Bạn có thể trao đổi với shop ở phần bên dưới.</p>
+              )}
+            </section>
+
+            <section className="request-process-section request-process-step-four">
+              <RequestStepHeading number="04" title="Đơn hàng, thanh toán và giao hàng" description="Thanh toán và trạng thái xử lý đơn là hai thông tin riêng biệt." />
+              {request.order ? (
+                <section className="quotation-card custom-order-card customer-request-order-card">
+                  <div><span className="section-eyebrow">Đơn hàng handmade</span><h3>Đơn hàng đã được tạo</h3><p>Mã đơn <strong>{request.order.order_code}</strong></p></div>
+                  <div className="customer-request-order-total"><span>Trạng thái đơn hàng</span><strong>{orderStatusText[request.order.order_status] || request.order.order_status || 'Đang cập nhật'}</strong></div>
+                  <div className="customer-request-payment-hint"><span>Trạng thái thanh toán</span><p>Mở chi tiết đơn để xem khoản thanh toán được shop xác nhận.</p></div>
+                  <Link className="btn btn-primary-custom" to={`/orders/${request.order.id}`}>Xem chi tiết đơn <span aria-hidden="true">→</span></Link>
                 </section>
-                {request.cancel_reason && <section className="order-detail-card customer-request-closed-card"><strong>Yêu cầu đã hủy</strong><p>{request.cancel_reason}</p><small>{formatDate(request.cancelled_at)}</small></section>}
-                {request.reject_reason && <section className="order-detail-card customer-request-closed-card customer-request-closed-card--danger"><strong>Thông tin từ cửa hàng</strong><p>{request.reject_reason}</p><small>{formatDate(request.rejected_at)}</small></section>}
-              </aside>
-            </div>
-
-            <div className="customer-request-live-flow">
-              <HandmadeWorkflow request={request} onChanged={loadRequest} onReady={setCombinedWorkflowActive} />
-              {combinedWorkflowActive === false && !request.quotation?.design_sample_id && <QuotationCard request={request} onChanged={setRequest} />}
-            </div>
-            {request.order && (
-              <section className="quotation-card custom-order-card customer-request-order-card">
-                <div><span className="section-eyebrow">Đơn hàng Handmade</span><h2>Yêu cầu đã thành đơn hàng</h2><p>Mã đơn <strong>{request.order.order_code}</strong></p></div>
-                <div className="customer-request-order-total"><span>Tổng cộng</span><strong>{formatCurrency(request.order.total_amount)}</strong></div>
-                <Link className="btn btn-primary-custom" to={`/orders/${request.order.id}`}>Xem đơn hàng <span aria-hidden="true">→</span></Link>
-              </section>
-            )}
-            {!request.order && request.status === 'quotation_confirmed' && depositFlow.enabled && (
-              <CustomerHandmadeDepositPanel key={request.id} request={request} qrConfig={depositFlow.qrConfig} initialIntent={depositFlow.intent}
-                onCreated={({ intent, qrConfig }) => setDepositFlow((current) => ({ ...current, intent, qrConfig }))} />
-            )}
-            {!request.order && request.status === 'quotation_confirmed' && depositFlow.checking && (
-              <p className="customer-request-order-pending" role="status">Đang kiểm tra thông tin thanh toán cọc…</p>
-            )}
-            {!request.order && request.status === 'quotation_confirmed' && depositFlow.available === false && !depositFlow.checking && (
-              <p className="customer-request-order-pending" role="status">
-                Đã xác nhận báo giá. Cửa hàng đang chuẩn bị đơn hàng cho bạn.
-              </p>
-            )}
-            {!request.order && request.status === 'quotation_confirmed' && depositFlow.available === null && !depositFlow.checking && depositFlow.error && (
-              <p className="alert alert-warning" role="alert">{depositFlow.error}</p>
-            )}
+              ) : request.status === 'quotation_confirmed' && depositFlow.enabled ? (
+                <CustomerHandmadeDepositPanel key={request.id} request={request} qrConfig={depositFlow.qrConfig} initialIntent={depositFlow.intent}
+                  onCreated={({ intent, qrConfig }) => setDepositFlow((current) => ({ ...current, intent, qrConfig }))} />
+              ) : request.status === 'quotation_confirmed' && depositFlow.checking ? (
+                <p className="customer-request-order-pending" role="status">Đang kiểm tra thông tin thanh toán cọc…</p>
+              ) : request.status === 'quotation_confirmed' && depositFlow.available === false ? (
+                <p className="customer-request-order-pending" role="status">Đã xác nhận báo giá. Cửa hàng đang chuẩn bị bước tiếp theo cho bạn.</p>
+              ) : request.status === 'quotation_confirmed' && depositFlow.available === null && depositFlow.error ? (
+                <p className="alert alert-warning" role="alert">{depositFlow.error}</p>
+              ) : (
+                <p className="request-step-state">Thông tin đơn hàng và thanh toán sẽ xuất hiện tại đây sau khi hoàn tất các bước trước.</p>
+              )}
+            </section>
 
             <details className="customer-request-history">
               <summary>Lịch sử mẫu và trao đổi với cửa hàng</summary>
               <div className="customer-request-history-grid">
-                {combinedWorkflowActive === false && <DesignSamples
-                  requestId={request.id}
-                  requestStatus={request.status}
-                  combinedQuotation={request.quotation}
-                  heading="Lịch sử mẫu thiết kế"
-                  onChanged={loadRequest}
-                />}
                 <RequestChat requestId={request.id} title="Trao đổi với cửa hàng" />
               </div>
             </details>

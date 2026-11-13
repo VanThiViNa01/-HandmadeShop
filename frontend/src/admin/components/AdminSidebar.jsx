@@ -1,5 +1,6 @@
 import { Link, NavLink } from 'react-router-dom'
 import AdminIcon from './AdminIcon'
+import './AdminSidebar.css'
 
 const menuItems = [
   { path: '/admin', label: 'Tổng quan', icon: 'dashboard', end: true },
@@ -14,12 +15,8 @@ const menuItems = [
 function AdminSidebar({ open, onLogout }) {
   return (
     <aside className={open ? 'admin-sidebar open' : 'admin-sidebar'}>
-      <Link className="admin-sidebar-brand" to="/admin">
-        <span>LH</span>
-        <div>
-          <strong>Len Handmade</strong>
-          <small>Quản trị</small>
-        </div>
+      <Link className="admin-sidebar-brand admin-sidebar-brand--image" to="/admin" aria-label="Len Nhà Mình - Tổng quan quản trị">
+        <img className="admin-sidebar-brand-logo" src="/images/logo-len-nha-minh.png" alt="Len Nhà Mình · Handmade with love" />
       </Link>
 
       <nav className="admin-sidebar-menu" aria-label="Admin menu">
