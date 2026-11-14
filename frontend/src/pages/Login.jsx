@@ -152,6 +152,9 @@ function Login() {
                 onChange={handleChange}
                 placeholder="Nhập mật khẩu"
               />
+              <div className="text-end mt-2">
+                <Link to="/forgot-password">Quên mật khẩu?</Link>
+              </div>
             </div>
 
             <button className="btn btn-primary-custom w-100" type="submit" disabled={isSubmitting}>

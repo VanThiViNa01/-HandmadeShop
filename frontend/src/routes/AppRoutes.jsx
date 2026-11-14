@@ -16,6 +16,7 @@ import Checkout from '../pages/Checkout'
 import CustomRequest from '../pages/CustomRequest'
 import CustomRequestDetail from '../pages/CustomRequestDetail'
 import Favorites from '../pages/Favorites'
+import ForgotPassword from '../pages/ForgotPassword'
 import Home from '../pages/Home'
 import Login from '../pages/Login'
 import MyCustomRequests from '../pages/MyCustomRequests'
@@ -48,6 +49,7 @@ function AppRoutes() {
         <Route path="customers" element={<AdminCustomers />} />
       </Route>
       <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/register" element={<Register />} />
       <Route path="/custom-request" element={<CustomRequest />} />
       <Route path="/my-custom-requests" element={<MyCustomRequests />} />

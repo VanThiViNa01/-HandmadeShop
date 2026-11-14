@@ -19,7 +19,8 @@
     "express": "latest",
     "jsonwebtoken": "latest",
     "multer": "latest",
-    "mysql2": "latest"
+    "mysql2": "latest",
+    "nodemailer": "^10.5.0"
   },
   "devDependencies": {
     "nodemon": "latest"
