@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import api from '../services/api'
+import './AuthBrand.css'
 
 function Login() {
   const navigate = useNavigate()
@@ -101,10 +102,13 @@ function Login() {
 
   if (isCheckingSession) {
     return (
-      <section className="auth-page">
-        <div className="container">
-          <div className="auth-card auth-card-narrow">
-            <div className="alert alert-light mb-0">Đang kiểm tra phiên đăng nhập...</div>
+      <section className="auth-page auth-redesign-page">
+        <div className="container auth-redesign-container">
+          <div className="auth-redesign-shell">
+            <AuthBrandPanel />
+            <main className="auth-redesign-content auth-loading-content">
+              <div className="alert alert-light mb-0">Đang kiểm tra phiên đăng nhập...</div>
+            </main>
           </div>
         </div>
       </section>
@@ -112,62 +116,81 @@ function Login() {
   }
 
   return (
-    <section className="auth-page">
-      <div className="container">
-        <div className="auth-card auth-card-narrow">
-          <div className="auth-intro">
-            <span className="section-eyebrow">Chào mừng trở lại</span>
-            <h1>Đăng nhập</h1>
-            <p>Đăng nhập để theo dõi đơn hàng và yêu cầu handmade của bạn.</p>
-          </div>
-
-          <form className="auth-form" onSubmit={handleSubmit}>
-            {error && <div className="alert alert-danger">{error}</div>}
-
-            <div className="mb-3">
-              <label className="form-label" htmlFor="login-email">
-                Email
-              </label>
-              <input
-                className="form-control"
-                id="login-email"
-                name="email"
-                type="email"
-                value={formData.email}
-                onChange={handleChange}
-                placeholder="email@example.com"
-              />
+    <section className="auth-page auth-redesign-page">
+      <div className="container auth-redesign-container">
+        <div className="auth-redesign-shell">
+          <AuthBrandPanel />
+          <main className="auth-redesign-content">
+            <div className="auth-intro">
+              <span className="section-eyebrow">Chào mừng trở lại</span>
+              <h1>Đăng nhập</h1>
+              <p>Đăng nhập để theo dõi đơn hàng và yêu cầu handmade của bạn.</p>
             </div>
 
-            <div className="mb-4">
-              <label className="form-label" htmlFor="login-password">
-                Mật khẩu
-              </label>
-              <input
-                className="form-control"
-                id="login-password"
-                name="password"
-                type="password"
-                value={formData.password}
-                onChange={handleChange}
-                placeholder="Nhập mật khẩu"
-              />
-              <div className="text-end mt-2">
-                <Link to="/forgot-password">Quên mật khẩu?</Link>
+            <form className="auth-form" onSubmit={handleSubmit}>
+              {error && <div className="alert alert-danger">{error}</div>}
+
+              <div className="mb-3">
+                <label className="form-label" htmlFor="login-email">
+                  Email
+                </label>
+                <input
+                  className="form-control"
+                  id="login-email"
+                  name="email"
+                  type="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  placeholder="email@example.com"
+                />
               </div>
-            </div>
 
-            <button className="btn btn-primary-custom w-100" type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
-            </button>
+              <div className="mb-4">
+                <label className="form-label" htmlFor="login-password">
+                  Mật khẩu
+                </label>
+                <input
+                  className="form-control"
+                  id="login-password"
+                  name="password"
+                  type="password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  placeholder="Nhập mật khẩu"
+                />
+                <div className="text-end mt-2">
+                  <Link to="/forgot-password">Quên mật khẩu?</Link>
+                </div>
+              </div>
 
-            <p className="auth-switch">
-              Chưa có tài khoản? <Link to="/register">Đăng ký</Link>
-            </p>
-          </form>
+              <button className="btn btn-primary-custom w-100" type="submit" disabled={isSubmitting}>
+                {isSubmitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
+              </button>
+
+              <p className="auth-switch">
+                Chưa có tài khoản? <Link to="/register">Đăng ký</Link>
+              </p>
+            </form>
+          </main>
         </div>
       </div>
     </section>
+  )
+}
+
+function AuthBrandPanel() {
+  return (
+    <aside className="auth-redesign-aside">
+      <Link className="auth-brand" to="/" aria-label="Len Nhà Mình — về trang chủ">
+        <img src="/images/logo-len-nha-minh.png" alt="Len Nhà Mình · Handmade With Love" />
+      </Link>
+      <div className="auth-aside-copy">
+        <span>HANDMADE WITH LOVE</span>
+        <h2>Mỗi món len đều có một câu chuyện riêng.</h2>
+        <p>Đăng nhập để tiếp tục hành trình cùng những món đồ được làm riêng cho bạn.</p>
+      </div>
+      <div className="auth-aside-signature">Len Nhà Mình <span>·</span> Handmade with love</div>
+    </aside>
   )
 }
 
