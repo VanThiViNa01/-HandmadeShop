@@ -9,7 +9,10 @@ function transferState(order, payments) {
         || order.cancel_request_status === 'pending' || payments.length !== 1) throw inconsistent();
     const payment = payments[0];
     const total = cents(order.total_amount);
-    if (total <= 0n || total !== cents(order.subtotal) + cents(order.shipping_fee)
+    const subtotal = cents(order.subtotal);
+    const discount = order.discount_amount == null ? 0n : cents(order.discount_amount);
+    if (total <= 0n || discount < 0n || discount > subtotal
+        || total !== subtotal - discount + cents(order.shipping_fee)
         || String(payment.order_id) !== String(order.id) || payment.payment_method !== 'bank_transfer'
         || cents(payment.amount) !== total) throw inconsistent();
     if (payment.status === 'paid' && payment.paid_at && order.payment_status === 'paid') return { payment, total, paid: true };

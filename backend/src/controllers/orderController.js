@@ -6,6 +6,7 @@ const { getPublicBankTransferQrConfig } = require('../services/bankTransferQrCon
 const { requireOrdinaryCheckoutSchema, requireBuyNowCheckoutSchema } = require('../services/ordinaryCheckoutService');
 const { createForUser, notifyAdmins } = require('../services/notificationService');
 const { coordinateColumnsState, coordinateRequestPresent, deliveryCoordinateCapability, readCoordinatePair } = require('../utils/deliveryCoordinates');
+const { lockVoucherForOrder, voucherOrderColumnsState } = require('../services/voucherService');
 
 const SHIPPING_FEE = 30000;
 
@@ -119,10 +120,14 @@ const getOrderDetailById = async (orderId, userId = null) => {
     const coordinateSelect = coordinateState.available
         ? ', o.shipping_latitude, o.shipping_longitude'
         : ', NULL AS shipping_latitude, NULL AS shipping_longitude';
+    const voucherState = await voucherOrderColumnsState(db);
+    const voucherSelect = voucherState
+        ? ', o.voucher_id, o.voucher_code, o.discount_amount'
+        : ', NULL AS voucher_id, NULL AS voucher_code, 0.00 AS discount_amount';
     const [orders] = await db.execute(
         `SELECT
             o.id, o.user_id, o.custom_request_id, o.order_code, o.receiver_name, o.receiver_phone,
-            o.shipping_address, o.subtotal, o.shipping_fee, o.total_amount${coordinateSelect},
+            o.shipping_address, o.subtotal, o.shipping_fee, o.total_amount${coordinateSelect}${voucherSelect},
             o.payment_method, o.payment_status, o.order_status, o.note,
             o.cancel_request_status, o.cancel_request_reason, o.cancel_requested_at,
             o.cancel_request_decision_note, o.cancel_request_decided_at, o.cancel_request_decided_by,
@@ -266,8 +271,13 @@ const createOrdinaryOrder = async (req, res, source) => {
         const schemaMode = source === 'buy-now' ? checkoutSchema.mode : checkoutSchema;
         let coordinateState = { available: false };
         try { coordinateState = await coordinateColumnsState(connection, 'orders'); } catch { /* Text-only checkout remains available on older or uninspected schemas. */ }
-        const { receiver_name, receiver_phone, shipping_address, payment_method = 'cod', note, cart_item_ids,
+        const voucherState = await voucherOrderColumnsState(connection);
+        const { receiver_name, receiver_phone, shipping_address, payment_method = 'cod', note, cart_item_ids, voucher_code,
             product_id, quantity, idempotency_key } = req.body || {};
+        if (voucher_code != null && typeof voucher_code !== 'string') {
+            return res.status(400).json({ success: false, message: 'Mã giảm giá không hợp lệ.' });
+        }
+        const requestedVoucherCode = typeof voucher_code === 'string' ? voucher_code.trim() : '';
         const coordinates = readCoordinatePair(req.body || {});
         if (coordinateRequestPresent(req.body || {})
             && (!coordinateState.available || !(await deliveryCoordinateCapability(connection)))) {
@@ -317,8 +327,9 @@ const createOrdinaryOrder = async (req, res, source) => {
             if (!users.length) throw Object.assign(new Error('Không tìm thấy tài khoản đặt hàng.'), { status: 401 });
             const marker = buyNowMarker(idempotency_key);
             const coordinateSelect = coordinateState.available ? ', shipping_latitude, shipping_longitude' : '';
+            const voucherSelect = voucherState ? ', voucher_id, voucher_code, discount_amount' : ', NULL AS voucher_id, NULL AS voucher_code, 0.00 AS discount_amount';
             const [priorOrders] = await connection.execute(`SELECT id, user_id, receiver_name, receiver_phone, shipping_address,
-                payment_method, note${coordinateSelect} FROM orders WHERE user_id = ?
+                payment_method, note${coordinateSelect}${voucherSelect} FROM orders WHERE user_id = ?
                 AND BINARY RIGHT(note, CHAR_LENGTH(?)) = BINARY ? ORDER BY id DESC LIMIT 2 FOR UPDATE`,
             [req.user.id, marker, marker]);
             if (priorOrders.length > 1) throw Object.assign(new Error('Không thể xác minh lần mua trước. Vui lòng liên hệ shop trước khi thử lại.'), { status: 409 });
@@ -334,6 +345,7 @@ const createOrdinaryOrder = async (req, res, source) => {
                     && (!coordinateState.available || ((prior.shipping_latitude == null ? null : Number(prior.shipping_latitude)) === coordinates.latitude
                         && (prior.shipping_longitude == null ? null : Number(prior.shipping_longitude)) === coordinates.longitude))
                     && prior.payment_method === payment_method
+                    && String(prior.voucher_code || '') === requestedVoucherCode.toUpperCase()
                     && (stripBuyNowMarker(prior.note) || '') === normalizedNote;
                 if (!matches) throw Object.assign(new Error('Mã gửi đơn đã được dùng cho thông tin khác. Hãy tải lại trang sản phẩm để bắt đầu lượt mua mới.'), { status: 409 });
                 await connection.rollback();
@@ -373,18 +385,26 @@ const createOrdinaryOrder = async (req, res, source) => {
             if (price <= 0n) throw Object.assign(new Error('Giá sản phẩm không hợp lệ.'), { status: 409 });
             itemTotals.push(price * BigInt(quantity)); subtotalCents += itemTotals[itemTotals.length - 1];
         }
-        const subtotal = decimal(subtotalCents), shippingFee = decimal(cents(SHIPPING_FEE)), totalAmount = decimal(subtotalCents + cents(SHIPPING_FEE));
+        const appliedVoucher = requestedVoucherCode
+            ? await lockVoucherForOrder(connection, requestedVoucherCode, subtotalCents)
+            : { id: null, code: null, discountCents: 0n };
+        const discountCents = appliedVoucher.discountCents;
+        const subtotal = decimal(subtotalCents), shippingFee = decimal(cents(SHIPPING_FEE)),
+            discountAmount = decimal(discountCents), totalAmount = decimal(subtotalCents - discountCents + cents(SHIPPING_FEE));
         try { cents(totalAmount); } catch { throw Object.assign(new Error('Tổng giá trị đơn vượt giới hạn được hỗ trợ.'), { status: 400 }); }
         const coordinateInsertColumns = coordinateState.available ? ', shipping_latitude, shipping_longitude' : '';
         const coordinateInsertValues = coordinateState.available ? ', ?, ?' : '';
+        const voucherInsertColumns = appliedVoucher.id != null ? ', voucher_id, voucher_code, discount_amount' : '';
+        const voucherInsertValues = appliedVoucher.id != null ? ', ?, ?, ?' : '';
         const insertValues = [req.user.id, 'TMP-' + require('node:crypto').randomUUID(), receiver_name.trim(), receiver_phone.trim(), shipping_address.trim(),
             subtotal, shippingFee, totalAmount, payment_method, initialStatus,
             source === 'buy-now' ? noteWithBuyNowMarker(normalizedNote, idempotency_key) : (normalizedNote || null)];
         if (coordinateState.available) insertValues.push(coordinates.latitude, coordinates.longitude);
+        if (appliedVoucher.id != null) insertValues.push(appliedVoucher.id, appliedVoucher.code, discountAmount);
         const [created] = await connection.execute(`INSERT INTO orders
             (user_id, custom_request_id, order_code, receiver_name, receiver_phone, shipping_address,
-            subtotal, shipping_fee, total_amount, payment_method, payment_status, order_status, note${coordinateInsertColumns})
-            VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?${coordinateInsertValues})`, insertValues);
+            subtotal, shipping_fee, total_amount, payment_method, payment_status, order_status, note${coordinateInsertColumns}${voucherInsertColumns})
+            VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?${coordinateInsertValues}${voucherInsertValues})`, insertValues);
         const orderId = created.insertId, orderCode = formatOrderCode(orderId);
         await connection.execute('UPDATE orders SET order_code = ? WHERE id = ?', [orderCode, orderId]);
         if (source === 'buy-now') {
@@ -421,7 +441,8 @@ const createOrdinaryOrder = async (req, res, source) => {
         // Return the committed result directly: a later detail-read failure must not report checkout as failed.
         return res.status(201).json({ success: true, message: 'Đặt hàng thành công. Chưa ghi nhận thanh toán.',
             data: { id: orderId, order_code: orderCode, custom_request_id: null, subtotal, shipping_fee: shippingFee,
-                total_amount: totalAmount, payment_method, payment_status: initialStatus, order_status: 'pending',
+                total_amount: totalAmount, voucher_id: appliedVoucher.id, voucher_code: appliedVoucher.code,
+                discount_amount: discountAmount, payment_method, payment_status: initialStatus, order_status: 'pending',
                 paid_amount: '0.00', remaining_amount: totalAmount, payment_schema_ready: schemaMode === 'multi',
                 shipping_latitude: coordinates.latitude, shipping_longitude: coordinates.longitude,
                 bank_transfer_config: payment_method === 'bank_transfer'
@@ -1161,8 +1182,10 @@ const updateOrderStatus = async (req, res) => {
     const connection = await db.getConnection();
     try {
         await connection.beginTransaction();
+        const voucherState = await voucherOrderColumnsState(connection);
+        const voucherSelect = voucherState ? ', discount_amount' : ', 0.00 AS discount_amount';
         const [orders] = await connection.execute(
-            'SELECT id, user_id, order_code, custom_request_id, subtotal, shipping_fee, total_amount, payment_method, payment_status, order_status, cancel_request_status FROM orders WHERE id = ? LIMIT 1 FOR UPDATE', [req.params.id]
+            `SELECT id, user_id, order_code, custom_request_id, subtotal, shipping_fee, total_amount${voucherSelect}, payment_method, payment_status, order_status, cancel_request_status FROM orders WHERE id = ? LIMIT 1 FOR UPDATE`, [req.params.id]
         );
         if (!orders.length) {
             await connection.rollback();

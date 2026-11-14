@@ -6,6 +6,7 @@ import { PAYMENT_METHOD_LABELS } from '../constants/payment'
 import { getImageSrc } from '../utils/imageUrl'
 import { addressToCheckoutForm, applyMapAddressToCheckoutForm, formatCheckoutShippingAddress } from '../utils/addressBook'
 import './CheckoutAddress.css'
+import './CheckoutVoucher.css'
 
 const DeliveryLocationPicker = lazy(() => import('../components/DeliveryLocationPicker'))
 
@@ -74,6 +75,10 @@ function Checkout() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [createdOrder, setCreatedOrder] = useState(null)
+  const [voucherCode, setVoucherCode] = useState('')
+  const [appliedVoucher, setAppliedVoucher] = useState(null)
+  const [voucherError, setVoucherError] = useState('')
+  const [isCheckingVoucher, setIsCheckingVoucher] = useState(false)
   const submission = useRef('idle')
   const buyNowIntent = useMemo(() => readBuyNowIntent(location.state), [location.state])
   const isBuyNowMode = Boolean(buyNowIntent)
@@ -153,7 +158,8 @@ function Checkout() {
     0,
   )
   const totalQuantity = selectedItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0)
-  const total = selectedSubtotal + (selectedItems.length > 0 ? SHIPPING_FEE : 0)
+  const voucherDiscount = Number(appliedVoucher?.discount_amount || 0)
+  const total = Math.max(0, selectedSubtotal - voucherDiscount) + (selectedItems.length > 0 ? SHIPPING_FEE : 0)
   const isShippingInfoComplete = [
     formData.receiver_name,
     formData.receiver_phone,
@@ -185,6 +191,32 @@ function Checkout() {
   const getShippingAddress = () => (
     formatCheckoutShippingAddress(formData)
   )
+
+  const handleVoucherCodeChange = (event) => {
+    setVoucherCode(event.target.value)
+    setAppliedVoucher(null)
+    setVoucherError('')
+  }
+
+  const handleApplyVoucher = async (event) => {
+    event.preventDefault()
+    setVoucherError('')
+    setAppliedVoucher(null)
+    if (!voucherCode.trim()) { setVoucherError('Nhập mã giảm giá để kiểm tra.'); return }
+    if (selectedItems.length === 0) { setVoucherError('Chưa có sản phẩm để áp dụng mã.'); return }
+    try {
+      setIsCheckingVoucher(true)
+      const payload = isBuyNowMode
+        ? { code: voucherCode, product_id: buyNowIntent.product_id, quantity: buyNowIntent.quantity }
+        : { code: voucherCode, cart_item_ids: selectedCartItemIds }
+      const response = await api.post('/vouchers/validate', payload)
+      setAppliedVoucher(response.data.data)
+    } catch (requestError) {
+      setVoucherError(requestError.response?.data?.message || 'Không thể áp dụng mã giảm giá.')
+    } finally {
+      setIsCheckingVoucher(false)
+    }
+  }
 
   const handleSavedAddressChange = (event) => {
     const selectedId = event.target.value
@@ -232,6 +264,7 @@ function Checkout() {
         longitude: formData.longitude,
         note: formData.note,
         payment_method: formData.payment_method,
+        ...(appliedVoucher ? { voucher_code: appliedVoucher.code } : {}),
       }
       const response = isBuyNowMode
         ? await api.post('/orders/buy-now', {
@@ -333,6 +366,10 @@ function Checkout() {
                 <span>Phương thức</span>
                 <strong>{PAYMENT_METHOD_LABELS[createdOrder.payment_method]}</strong>
               </div>
+              {Number(createdOrder.discount_amount || 0) > 0 && <div>
+                <span>Mã giảm giá · {createdOrder.voucher_code}</span>
+                <strong>−{formatCurrency(createdOrder.discount_amount)}</strong>
+              </div>}
               <div>
                 <span>Tổng thanh toán</span>
                 <strong>{formatCurrency(createdOrder.total_amount)}</strong>
@@ -458,11 +495,25 @@ function Checkout() {
                 ))}
               </div>
 
+              <form className="checkout-voucher-box" onSubmit={handleApplyVoucher}>
+                <label htmlFor="checkout-voucher-code">Mã giảm giá</label>
+                <div className="checkout-voucher-controls">
+                  <input id="checkout-voucher-code" value={voucherCode} onChange={handleVoucherCodeChange} placeholder="Nhập mã" autoComplete="off" />
+                  <button type="submit" disabled={isCheckingVoucher || !voucherCode.trim()}>{isCheckingVoucher ? 'Đang kiểm tra…' : appliedVoucher ? 'Áp dụng lại' : 'Áp dụng'}</button>
+                </div>
+                {voucherError && <p className="checkout-voucher-error" role="alert">{voucherError}</p>}
+                {appliedVoucher && <p className="checkout-voucher-success" role="status">Đã áp dụng {appliedVoucher.code}: giảm {formatCurrency(appliedVoucher.discount_amount)}. Mã sẽ được kiểm tra lại khi đặt hàng.</p>}
+              </form>
+
               <div className="checkout-summary-lines">
                 <div>
                   <span>Tạm tính</span>
                   <strong>{formatCurrency(selectedSubtotal)}</strong>
                 </div>
+                {voucherDiscount > 0 && <div className="checkout-voucher-discount-line">
+                  <span>Giảm giá{appliedVoucher?.code ? ` · ${appliedVoucher.code}` : ''}</span>
+                  <strong>−{formatCurrency(voucherDiscount)}</strong>
+                </div>}
                 <div>
                   <span>Phí vận chuyển</span>
                   <strong>{formatCurrency(SHIPPING_FEE)}</strong>

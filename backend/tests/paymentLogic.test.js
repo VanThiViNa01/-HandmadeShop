@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { cents, decimal, depositCents, paymentState, paymentView, confirmPayment, requirePaymentSchema } = require('../src/services/paymentService');
 const { harness, order, pending, payload } = require('./helpers/paymentHarness');
+const { transferState } = require('../src/services/ordinaryTransferService');
 const confirm = (h, body = payload()) => confirmPayment(h.db, { orderId: 1, adminId: 9, body });
 const rejects409 = (promise) => assert.rejects(promise, (e) => e.status === 409);
 
@@ -11,6 +12,15 @@ test('exact cents, existing whole-VND deposit rounding and shipping in balance',
     assert.equal(decimal(depositCents('49000.99')), '24500.00');
     assert.equal(decimal(paymentState(order(), [pending()]).amount), '200000.00');
     for (const value of [undefined, null, '', '-1', 'Infinity', 'NaN', '1e3', '1.001', '10000000000']) assert.throws(() => cents(value));
+});
+
+test('legacy bank transfer reconciles a voucher-adjusted total', () => {
+    const orderRow = { id: 1, custom_request_id: null, payment_method: 'bank_transfer', order_status: 'pending',
+        cancel_request_status: null, subtotal: '1000.00', discount_amount: '150.00', shipping_fee: '30.00',
+        total_amount: '880.00', payment_status: 'pending' };
+    const payment = { id: 2, order_id: 1, payment_method: 'bank_transfer', amount: '880.00', status: 'pending', paid_at: null };
+    assert.equal(transferState(orderRow, [payment]).total, 88000n);
+    assert.throws(() => transferState({ ...orderRow, total_amount: '1030.00' }, [payment]), { status: 409 });
 });
 
 test('pending/unpaid never contribute to collected revenue or paid amount', () => {

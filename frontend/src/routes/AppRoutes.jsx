@@ -11,6 +11,7 @@ import AdminCustomRequests from '../pages/AdminCustomRequests'
 import AdminCustomers from '../pages/AdminCustomers'
 import AdminDashboard from '../pages/AdminDashboard'
 import AdminAiImageTest from '../pages/AdminAiImageTest'
+import AdminVouchers from '../pages/AdminVouchers'
 import Cart from '../pages/Cart'
 import Checkout from '../pages/Checkout'
 import CustomRequest from '../pages/CustomRequest'
@@ -47,6 +48,7 @@ function AppRoutes() {
         <Route path="notifications" element={<Notifications />} />
         <Route path="ai-image-test" element={<AdminAiImageTest />} />
         <Route path="customers" element={<AdminCustomers />} />
+        <Route path="vouchers" element={<AdminVouchers />} />
       </Route>
       <Route path="/login" element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />

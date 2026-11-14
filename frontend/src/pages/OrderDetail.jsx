@@ -463,7 +463,7 @@ function OrderDetail() {
                 <div className="order-detail-total-box">
                   <div className="summary-line"><span>Tạm tính</span><strong>{formatCurrency(order.subtotal)}</strong></div>
                   <div className="summary-line"><span>Phí vận chuyển</span><strong>{formatCurrency(order.shipping_fee)}</strong></div>
-                  {Number(order.discount_amount) > 0 && <div className="summary-line"><span>Giảm giá</span><strong>−{formatCurrency(order.discount_amount)}</strong></div>}
+                  {Number(order.discount_amount) > 0 && <div className="summary-line"><span>Giảm giá{order.voucher_code ? ` · ${order.voucher_code}` : ''}</span><strong>−{formatCurrency(order.discount_amount)}</strong></div>}
                   <div className="summary-line total"><span>Tổng thanh toán</span><strong>{formatCurrency(order.total_amount)}</strong></div>
                 </div>
 

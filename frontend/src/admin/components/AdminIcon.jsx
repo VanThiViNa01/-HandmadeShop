@@ -28,6 +28,12 @@ const icons = {
       <path d="M9 8V6a3 3 0 0 1 6 0v2" />
     </>
   ),
+  tag: (
+    <>
+      <path d="M20.5 13 13 20.5 3.5 11V3.5H11L20.5 13Z" />
+      <circle cx="7.5" cy="7.5" r="1" />
+    </>
+  ),
   file: (
     <>
       <path d="M7 3h7l4 4v14H7V3Z" />

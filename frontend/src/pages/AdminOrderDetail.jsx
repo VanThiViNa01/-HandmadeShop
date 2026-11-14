@@ -244,6 +244,7 @@ function AdminOrderDetail() {
                     <div className="admin-order-money-lines">
                       <p><span>Tiền hàng</span><strong>{formatCurrency(order.subtotal)}</strong></p>
                       <p><span>Phí vận chuyển</span><strong>{formatCurrency(order.shipping_fee)}</strong></p>
+                      {Number(order.discount_amount) > 0 && <p><span>Giảm giá{order.voucher_code ? ` · ${order.voucher_code}` : ''}</span><strong>−{formatCurrency(order.discount_amount)}</strong></p>}
                       <p className="is-total"><span>Tổng thanh toán</span><strong>{formatCurrency(order.total_amount)}</strong></p>
                       {order.deposit_required && <p className="is-deposit"><span>Đặt cọc dự kiến · 50% tiền hàng</span><strong>{formatCurrency(order.deposit_amount)}</strong></p>}
                     </div>

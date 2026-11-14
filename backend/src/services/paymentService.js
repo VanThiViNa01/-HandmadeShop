@@ -51,8 +51,13 @@ function paymentState(order, payments) {
     const subtotal = cents(order.subtotal);
     const shipping = cents(order.shipping_fee);
     const handmade = Boolean(order.custom_request_id);
+      // Legacy orders and handmade orders have no voucher discount; ordinary orders
+      // may carry a server-calculated discount after the approved voucher migration.
+      const discount = order.discount_amount == null ? 0n : cents(order.discount_amount);
     const deposit = handmade ? depositCents(order.subtotal) : 0n;
-    if (total <= 0n || subtotal + shipping !== total || (handmade && (deposit <= 0n || deposit > total))) throw conflict();
+      if (total <= 0n || discount < 0n || discount > subtotal
+          || subtotal - discount + shipping !== total
+          || (handmade && (discount !== 0n || deposit <= 0n || deposit > total))) throw conflict();
     if (!['cod', 'bank_transfer'].includes(order.payment_method)) throw conflict();
     const legacy = payments.filter((p) => p.payment_stage == null);
     if (legacy.length > 1) throw conflict();

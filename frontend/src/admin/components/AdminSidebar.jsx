@@ -6,6 +6,7 @@ const menuItems = [
   { path: '/admin', label: 'Tổng quan', icon: 'dashboard', end: true },
   { path: '/admin/products', label: 'Sản phẩm', icon: 'package' },
   { path: '/admin/categories', label: 'Danh mục', icon: 'grid' },
+  { path: '/admin/vouchers', label: 'Mã giảm giá', icon: 'tag' },
   { path: '/admin/orders', label: 'Đơn hàng', icon: 'bag' },
   { path: '/admin/custom-requests', label: 'Yêu cầu Handmade', icon: 'file' },
   { path: '/admin/ai-image-test', label: 'Thử ảnh AI', icon: 'sparkles' },
