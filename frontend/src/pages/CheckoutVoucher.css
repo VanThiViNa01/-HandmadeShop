@@ -6,13 +6,36 @@
   background: #f8faf6;
 }
 
-.checkout-voucher-box > label {
+.checkout-voucher-heading > label {
   display: block;
   margin-bottom: 8px;
   color: #344a3c;
   font-size: 14px;
   font-weight: 700;
 }
+
+.checkout-voucher-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.checkout-voucher-heading > label { margin: 0; }
+
+.checkout-voucher-picker-toggle {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #426b55;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.checkout-voucher-picker-toggle:hover { text-decoration: underline; }
 
 .checkout-voucher-controls {
   display: flex;
@@ -50,6 +73,68 @@
   opacity: .6;
 }
 
+.checkout-voucher-picker {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+
+.checkout-voucher-picker-state {
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fff;
+  color: #718077;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.checkout-voucher-picker-state.is-error { color: #a33f3a; }
+
+.checkout-voucher-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 1px solid #e1e9df;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.checkout-voucher-option.is-ineligible { background: #f3f4f1; }
+
+.checkout-voucher-option__details {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.checkout-voucher-option__details strong { color: #344a3c; font-size: 14px; }
+.checkout-voucher-option__details span,
+.checkout-voucher-option__details small { color: #718077; font-size: 12px; line-height: 1.35; }
+.checkout-voucher-option__details .checkout-voucher-option__reason { color: #945b51; }
+
+.checkout-voucher-option > button {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #426b55;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.checkout-voucher-option > button:disabled {
+  background: #e4e8e2;
+  color: #758077;
+  cursor: not-allowed;
+}
+
 .checkout-voucher-error,
 .checkout-voucher-success {
   margin: 9px 0 0;
@@ -68,4 +153,7 @@
   .checkout-voucher-box { padding: 12px; }
   .checkout-voucher-controls { flex-wrap: wrap; }
   .checkout-voucher-controls button { flex: 0 0 auto; }
+  .checkout-voucher-heading { align-items: flex-start; }
+  .checkout-voucher-option { align-items: flex-start; }
+  .checkout-voucher-option > button { max-width: 112px; white-space: normal; }
 }

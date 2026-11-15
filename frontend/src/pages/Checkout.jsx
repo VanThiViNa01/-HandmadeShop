@@ -79,6 +79,10 @@ function Checkout() {
   const [appliedVoucher, setAppliedVoucher] = useState(null)
   const [voucherError, setVoucherError] = useState('')
   const [isCheckingVoucher, setIsCheckingVoucher] = useState(false)
+  const [publicVouchers, setPublicVouchers] = useState([])
+  const [isVoucherPickerOpen, setIsVoucherPickerOpen] = useState(false)
+  const [isLoadingPublicVouchers, setIsLoadingPublicVouchers] = useState(false)
+  const [publicVoucherError, setPublicVoucherError] = useState('')
   const submission = useRef('idle')
   const buyNowIntent = useMemo(() => readBuyNowIntent(location.state), [location.state])
   const isBuyNowMode = Boolean(buyNowIntent)
@@ -198,17 +202,17 @@ function Checkout() {
     setVoucherError('')
   }
 
-  const handleApplyVoucher = async (event) => {
-    event.preventDefault()
+  const applyVoucherCode = async (code) => {
     setVoucherError('')
     setAppliedVoucher(null)
-    if (!voucherCode.trim()) { setVoucherError('Nhập mã giảm giá để kiểm tra.'); return }
+    const normalizedCode = String(code || '').trim()
+    if (!normalizedCode) { setVoucherError('Nhập mã giảm giá để kiểm tra.'); return }
     if (selectedItems.length === 0) { setVoucherError('Chưa có sản phẩm để áp dụng mã.'); return }
     try {
       setIsCheckingVoucher(true)
       const payload = isBuyNowMode
-        ? { code: voucherCode, product_id: buyNowIntent.product_id, quantity: buyNowIntent.quantity }
-        : { code: voucherCode, cart_item_ids: selectedCartItemIds }
+        ? { code: normalizedCode, product_id: buyNowIntent.product_id, quantity: buyNowIntent.quantity }
+        : { code: normalizedCode, cart_item_ids: selectedCartItemIds }
       const response = await api.post('/vouchers/validate', payload)
       setAppliedVoucher(response.data.data)
     } catch (requestError) {
@@ -216,6 +220,40 @@ function Checkout() {
     } finally {
       setIsCheckingVoucher(false)
     }
+  }
+
+  const handleApplyVoucher = (event) => {
+    event.preventDefault()
+    applyVoucherCode(voucherCode)
+  }
+
+  const handleToggleVoucherPicker = async () => {
+    if (isVoucherPickerOpen) {
+      setIsVoucherPickerOpen(false)
+      return
+    }
+    setIsVoucherPickerOpen(true)
+    setPublicVoucherError('')
+    if (selectedItems.length === 0) {
+      setPublicVouchers([])
+      return
+    }
+    try {
+      setIsLoadingPublicVouchers(true)
+      const response = await api.get('/vouchers/public', { params: { subtotal: selectedSubtotal, limit: 50 } })
+      setPublicVouchers(Array.isArray(response.data?.data) ? response.data.data : [])
+    } catch (requestError) {
+      setPublicVoucherError(requestError.response?.data?.message || 'Chưa thể tải mã ưu đãi. Bạn vẫn có thể nhập mã thủ công.')
+    } finally {
+      setIsLoadingPublicVouchers(false)
+    }
+  }
+
+  const handleSelectPublicVoucher = (voucher) => {
+    if (!voucher?.eligible || isCheckingVoucher) return
+    setVoucherCode(voucher.code)
+    setIsVoucherPickerOpen(false)
+    applyVoucherCode(voucher.code)
   }
 
   const handleSavedAddressChange = (event) => {
@@ -496,11 +534,36 @@ function Checkout() {
               </div>
 
               <form className="checkout-voucher-box" onSubmit={handleApplyVoucher}>
-                <label htmlFor="checkout-voucher-code">Mã giảm giá</label>
+                <div className="checkout-voucher-heading">
+                  <label htmlFor="checkout-voucher-code">Mã giảm giá</label>
+                  <button className="checkout-voucher-picker-toggle" type="button" onClick={handleToggleVoucherPicker} aria-expanded={isVoucherPickerOpen}>
+                    {isVoucherPickerOpen ? 'Ẩn ưu đãi' : 'Chọn mã giảm giá'}
+                  </button>
+                </div>
                 <div className="checkout-voucher-controls">
                   <input id="checkout-voucher-code" value={voucherCode} onChange={handleVoucherCodeChange} placeholder="Nhập mã" autoComplete="off" />
                   <button type="submit" disabled={isCheckingVoucher || !voucherCode.trim()}>{isCheckingVoucher ? 'Đang kiểm tra…' : appliedVoucher ? 'Áp dụng lại' : 'Áp dụng'}</button>
                 </div>
+                {isVoucherPickerOpen && <div className="checkout-voucher-picker" aria-live="polite">
+                  {isLoadingPublicVouchers ? <p className="checkout-voucher-picker-state">Đang tải mã ưu đãi…</p>
+                    : publicVoucherError ? <p className="checkout-voucher-picker-state is-error" role="alert">{publicVoucherError}</p>
+                      : publicVouchers.length === 0 ? <p className="checkout-voucher-picker-state">Hiện chưa có mã công khai phù hợp.</p>
+                        : publicVouchers.map((voucher) => (
+                          <div className={`checkout-voucher-option ${voucher.eligible ? '' : 'is-ineligible'}`} key={voucher.code}>
+                            <div className="checkout-voucher-option__details">
+                              <strong>{voucher.code}</strong>
+                              <span>{voucher.discount_type === 'percent'
+                                ? `Giảm ${Number(voucher.discount_value)}%${Number(voucher.max_discount_amount) > 0 ? ` · tối đa ${formatCurrency(voucher.max_discount_amount)}` : ''}`
+                                : `Giảm ${formatCurrency(voucher.discount_value)}`}</span>
+                              <small>Đơn tối thiểu {formatCurrency(voucher.min_order_amount)}</small>
+                              {!voucher.eligible && voucher.reason && <small className="checkout-voucher-option__reason">{voucher.reason}</small>}
+                            </div>
+                            <button type="button" disabled={!voucher.eligible || isCheckingVoucher} onClick={() => handleSelectPublicVoucher(voucher)}>
+                              {voucher.eligible ? 'Dùng mã' : 'Chưa đủ điều kiện'}
+                            </button>
+                          </div>
+                        ))}
+                </div>}
                 {voucherError && <p className="checkout-voucher-error" role="alert">{voucherError}</p>}
                 {appliedVoucher && <p className="checkout-voucher-success" role="status">Đã áp dụng {appliedVoucher.code}: giảm {formatCurrency(appliedVoucher.discount_amount)}. Mã sẽ được kiểm tra lại khi đặt hàng.</p>}
               </form>

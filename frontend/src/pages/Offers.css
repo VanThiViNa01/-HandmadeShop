@@ -1,0 +1,44 @@
+.public-offers-page {
+  min-height: 60vh;
+  padding: 34px 0 64px;
+  background: #faf9f5;
+}
+
+.public-offers-shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+.public-offers-breadcrumb { display:flex; gap:10px; align-items:center; color:#7b887f; font-size:14px; }
+.public-offers-breadcrumb a { color:#416b53; text-decoration:none; }
+.public-offers-heading { max-width:680px; margin:38px 0 28px; }
+.public-offers-eyebrow { color:#66806f; font-size:12px; font-weight:800; letter-spacing:.13em; }
+.public-offers-heading h1 { margin:9px 0 8px; color:#26382e; font-size:clamp(28px,4vw,40px); line-height:1.15; }
+.public-offers-heading p { margin:0; color:#718077; font-size:16px; line-height:1.6; }
+.public-offers-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+.public-offer-card { overflow:hidden; border:1px solid #e1e8df; border-radius:16px; background:#fff; box-shadow:0 8px 24px rgb(43 66 53 / 4%); }
+.public-offer-card__top { display:grid; gap:12px; padding:20px 22px; background:#edf4ee; }
+.public-offer-card__tag { color:#6b8172; font-size:11px; font-weight:800; letter-spacing:.12em; }
+.public-offer-card__top > strong { color:#2e5c42; font-size:23px; line-height:1.25; }
+.public-offer-card__body { display:grid; gap:13px; padding:18px 22px 20px; }
+.public-offer-card__code-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.public-offer-card__code-row code { overflow-wrap:anywhere; color:#293d31; font-family:inherit; font-size:17px; font-weight:800; line-height:1.3; letter-spacing:.05em; }
+.public-offer-card__code-row button { flex:0 0 auto; padding:8px 11px; border:1px solid #dce6dc; border-radius:9px; background:#fff; color:#416b53; font-family:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+.public-offer-card__body p { margin:0; color:#6e7d73; font-size:14px; }
+.public-offer-card__body p strong { color:#34483a; }
+.public-offer-card__use { display:flex; justify-content:space-between; align-items:center; margin-top:3px; padding:11px 14px; border-radius:10px; background:#416b53; color:#fff; font-weight:750; text-decoration:none; }
+.public-offer-card__use:hover { background:#31533f; }
+.public-offers-state { display:grid; justify-items:center; gap:10px; padding:44px 22px; border:1px solid #e2e9df; border-radius:16px; background:#fff; color:#708077; text-align:center; }
+.public-offers-state strong { color:#2e4436; font-size:18px; }
+.public-offers-state a { margin-top:5px; color:#416b53; font-weight:750; }
+.public-offers-state.is-error { color:#945b51; }
+.public-offers-copy-error { color:#a33f3a; font-size:13px; }
+.public-offers-note { margin:20px 0 0; color:#849087; font-size:13px; }
+
+@media (max-width: 900px) { .public-offers-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width: 560px) {
+  .public-offers-page { padding:23px 0 42px; }
+  .public-offers-shell { width:calc(100% - 28px); }
+  .public-offers-heading { margin:26px 0 20px; }
+  .public-offers-heading p { font-size:14px; }
+  .public-offers-grid { grid-template-columns:1fr; gap:12px; }
+  .public-offer-card__top { padding:17px 18px; }
+  .public-offer-card__top > strong { font-size:20px; }
+  .public-offer-card__body { padding:15px 18px 18px; }
+}

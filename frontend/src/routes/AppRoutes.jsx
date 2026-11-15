@@ -22,6 +22,7 @@ import Home from '../pages/Home'
 import Login from '../pages/Login'
 import MyCustomRequests from '../pages/MyCustomRequests'
 import Notifications from '../pages/Notifications'
+import Offers from '../pages/Offers'
 import OrderDetail from '../pages/OrderDetail'
 import Orders from '../pages/Orders'
 import ProductDetail from '../pages/ProductDetail'
@@ -36,6 +37,7 @@ function AppRoutes() {
       <Route path="/favorites" element={<Favorites />} />
       <Route path="/account" element={<Account />} />
       <Route path="/about" element={<About />} />
+      <Route path="/offers" element={<Offers />} />
       <Route path="/products/:id" element={<ProductDetail />} />
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<AdminDashboard />} />

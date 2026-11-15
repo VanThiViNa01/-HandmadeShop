@@ -1,0 +1,13 @@
+.home-voucher-section { padding:28px 0 4px; }
+.home-voucher-heading { margin-bottom:15px; }
+.home-voucher-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.home-voucher-card { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:14px; min-height:108px; padding:16px 18px; border:1px solid #dfe8de; border-radius:14px; background:#fff; box-shadow:0 7px 20px rgb(43 66 53 / 4%); }
+.home-voucher-card__amount { color:#315b42; font-size:19px; font-weight:800; line-height:1.25; }
+.home-voucher-card__details { display:grid; justify-items:end; gap:5px; min-width:0; text-align:right; }
+.home-voucher-card__details code { max-width:100%; overflow-wrap:anywhere; padding:5px 8px; border:1px dashed #aabcae; border-radius:7px; color:#34483a; font-weight:800; letter-spacing:.06em; }
+.home-voucher-card__details > span { color:#77847b; font-size:12px; white-space:nowrap; }
+.home-voucher-card__details a { color:#416b53; font-size:13px; font-weight:750; text-decoration:none; }
+.home-voucher-card__details a:hover { text-decoration:underline; }
+
+@media (max-width: 800px) { .home-voucher-grid { grid-template-columns:1fr; gap:9px; } .home-voucher-card { min-height:84px; padding:12px 14px; } }
+@media (max-width: 480px) { .home-voucher-section { padding-top:18px; } .home-voucher-card__amount { font-size:16px; } .home-voucher-card__details > span { white-space:normal; } }

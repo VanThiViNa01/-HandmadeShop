@@ -53,6 +53,22 @@ async function requireVoucherSchema(connection) {
         || !foreignKeys.some((item) => item.COLUMN_NAME === 'voucher_id' && item.REFERENCED_TABLE_NAME === 'vouchers' && item.REFERENCED_COLUMN_NAME === 'id')) throw schemaFail();
 }
 
+async function voucherVisibilityColumnState(connection) {
+    const [rows] = await connection.execute(`SELECT COLUMN_TYPE, IS_NULLABLE
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vouchers' AND COLUMN_NAME = 'is_public'`);
+    if (!rows.length) return false;
+    if (rows[0].COLUMN_TYPE !== 'tinyint(1)' || rows[0].IS_NULLABLE !== 'NO') throw schemaFail();
+    return true;
+}
+
+async function requirePublicVoucherSchema(connection) {
+    await requireVoucherSchema(connection);
+    if (!await voucherVisibilityColumnState(connection)) {
+        throw fail(503, 'Danh sách ưu đãi công khai chưa sẵn sàng. Cần triển khai migration phân loại voucher công khai.');
+    }
+}
+
 async function voucherOrderColumnsState(connection) {
     const [rows] = await connection.execute(`SELECT COLUMN_NAME FROM information_schema.COLUMNS
         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders'
@@ -113,4 +129,4 @@ async function quoteVoucher(connection, { code, subtotal }) {
     return { code: normalized, discount_amount: decimal(discountCents), total_amount: decimal(subtotalCents - discountCents), discount_type: voucher.discount_type };
 }
 
-module.exports = { cents, decimal, normalizeVoucherCode, requireVoucherSchema, voucherOrderColumnsState, computeDiscountCents, lockVoucherForOrder, quoteVoucher, fail };
+module.exports = { cents, decimal, normalizeVoucherCode, requireVoucherSchema, voucherVisibilityColumnState, requirePublicVoucherSchema, voucherOrderColumnsState, computeDiscountCents, lockVoucherForOrder, quoteVoucher, fail };

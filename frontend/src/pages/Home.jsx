@@ -5,6 +5,7 @@ import { getImageSrc } from '../utils/imageUrl'
 import { startBuyNow } from '../utils/buyNow'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
 import './HomeCategories.css'
+import './HomeVouchers.css'
 
 const heroImages = [
   '/images/home-hero-main-new.png',
@@ -114,11 +115,15 @@ const customerReviews = [
 ]
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
+const getVoucherOfferText = (voucher) => voucher.discount_type === 'percent'
+  ? `Giảm ${Number(voucher.discount_value)}%${voucher.max_discount_amount ? ` · tối đa ${formatCurrency(voucher.max_discount_amount)}` : ''}`
+  : `Giảm ${formatCurrency(voucher.discount_value)}`
 
 function Home() {
   const navigate = useNavigate()
   const [featuredProducts, setFeaturedProducts] = useState([])
   const [bestSellingProducts, setBestSellingProducts] = useState([])
+  const [publicVouchers, setPublicVouchers] = useState([])
   const [homeCategories, setHomeCategories] = useState(fallbackCategories)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -152,6 +157,10 @@ function Home() {
         }
       })
       .catch(() => setHomeCategories(fallbackCategories))
+
+    api.get('/vouchers/public', { params: { limit: 3 } })
+      .then((response) => setPublicVouchers(Array.isArray(response.data?.data) ? response.data.data.slice(0, 3) : []))
+      .catch(() => setPublicVouchers([]))
   }, [])
 
   const handleAddToCart = async (product) => {
@@ -251,6 +260,27 @@ function Home() {
           </div>
         </div>
       </section>
+
+      {publicVouchers.length > 0 && <section className="home-voucher-section" aria-labelledby="home-voucher-title">
+        <div className="home-shell">
+          <div className="home-section-head split home-voucher-heading">
+            <div><span>Ưu đãi mới nhất</span><h2 id="home-voucher-title">Ưu đãi dành cho bạn</h2></div>
+            <Link to="/offers">Xem tất cả ưu đãi</Link>
+          </div>
+          <div className="home-voucher-grid">
+            {publicVouchers.map((voucher) => (
+              <article className="home-voucher-card" key={voucher.code}>
+                <div className="home-voucher-card__amount">{getVoucherOfferText(voucher)}</div>
+                <div className="home-voucher-card__details">
+                  <code>{voucher.code}</code>
+                  <span>Đơn tối thiểu {formatCurrency(voucher.min_order_amount)}</span>
+                  <Link to="/offers" aria-label={`Xem ưu đãi ${voucher.code}`}>Chi tiết <span aria-hidden="true">→</span></Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>}
 
       <section className="home-categories home-category-strip">
         <div className="home-shell">

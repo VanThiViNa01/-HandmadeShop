@@ -5,7 +5,7 @@ import './AdminVouchers.css'
 
 const blankForm = {
   id: null, code: '', discount_type: 'percent', discount_value: '', max_discount_amount: '',
-  min_order_amount: '0', starts_at: '', expires_at: '', usage_limit: '', is_active: true,
+  min_order_amount: '0', starts_at: '', expires_at: '', usage_limit: '', is_active: true, is_public: false,
 }
 const formatCurrency = (value) => `${Number(value || 0).toLocaleString('vi-VN')}đ`
 const toLocalInput = (value) => {
@@ -24,10 +24,12 @@ function AdminVouchers() {
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [publicVisibilityReady, setPublicVisibilityReady] = useState(false)
 
   const loadVouchers = useCallback(async () => {
     const response = await api.get('/vouchers')
     setVouchers(response.data.data || [])
+    setPublicVisibilityReady(response.data.capabilities?.public_visibility === true)
   }, [])
 
   // oxlint-disable-next-line react(set-state-in-effect)
@@ -50,6 +52,7 @@ function AdminVouchers() {
       min_order_amount: voucher.min_order_amount, starts_at: toLocalInput(voucher.starts_at),
       expires_at: toLocalInput(voucher.expires_at), usage_limit: voucher.usage_limit ?? '',
       is_active: Number(voucher.is_active) === 1,
+      is_public: Number(voucher.is_public) === 1,
     })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -113,7 +116,12 @@ function AdminVouchers() {
           <label>Bắt đầu<input name="starts_at" type="datetime-local" value={form.starts_at} onChange={updateForm} required /></label>
           <label>Kết thúc<input name="expires_at" type="datetime-local" value={form.expires_at} onChange={updateForm} required /></label>
           <label className="admin-voucher-active"><input name="is_active" type="checkbox" checked={form.is_active} onChange={updateForm} /> Đang bật</label>
+          <label className={`admin-voucher-active admin-voucher-public ${!publicVisibilityReady ? 'is-disabled' : ''}`}>
+            <input name="is_public" type="checkbox" checked={form.is_public} onChange={updateForm} disabled={!publicVisibilityReady} />
+            Công khai cho khách
+          </label>
         </div>
+        {!publicVisibilityReady && <p className="admin-voucher-schema-note">Để công khai ưu đãi cho khách, cần cập nhật schema voucher trước. Các mã hiện tại vẫn được giữ riêng tư.</p>}
         <div className="admin-voucher-form__actions"><button className="btn btn-primary-custom" type="submit" disabled={saving}>{saving ? 'Đang lưu…' : form.id ? 'Lưu thay đổi' : 'Tạo mã'}</button></div>
       </form>
 
@@ -122,13 +130,14 @@ function AdminVouchers() {
         {loading ? <p className="admin-voucher-empty">Đang tải mã giảm giá…</p>
           : vouchers.length === 0 ? <p className="admin-voucher-empty">Chưa có mã giảm giá.</p>
             : <div className="admin-voucher-table-wrap"><table className="admin-voucher-table">
-              <thead><tr><th>Mã</th><th>Mức giảm</th><th>Điều kiện</th><th>Lượt dùng</th><th>Hiệu lực</th><th>Trạng thái</th><th></th></tr></thead>
+              <thead><tr><th>Mã</th><th>Mức giảm</th><th>Điều kiện</th><th>Lượt dùng</th><th>Hiệu lực</th><th>Hiển thị</th><th>Trạng thái</th><th></th></tr></thead>
               <tbody>{vouchers.map((voucher) => <tr key={voucher.id}>
                 <td><strong>{voucher.code}</strong></td>
                 <td>{voucher.discount_type === 'percent' ? `${Number(voucher.discount_value)}%${voucher.max_discount_amount ? ` · tối đa ${formatCurrency(voucher.max_discount_amount)}` : ''}` : formatCurrency(voucher.discount_value)}</td>
                 <td>Từ {formatCurrency(voucher.min_order_amount)}</td>
                 <td>{voucher.used_count}{voucher.usage_limit == null ? ' · không giới hạn' : ` / ${voucher.usage_limit}`}</td>
                 <td>{new Date(voucher.starts_at).toLocaleDateString('vi-VN')} – {new Date(voucher.expires_at).toLocaleDateString('vi-VN')}</td>
+                <td><span className={`admin-voucher-status ${Number(voucher.is_public) === 1 ? 'is-active' : ''}`}>{Number(voucher.is_public) === 1 ? 'Công khai' : 'Riêng tư'}</span></td>
                 <td><span className={`admin-voucher-status ${Number(voucher.is_active) === 1 ? 'is-active' : ''}`}>{Number(voucher.is_active) === 1 ? 'Đang bật' : 'Đang tắt'}</span></td>
                 <td className="admin-voucher-actions"><button type="button" onClick={() => startEdit(voucher)}>Sửa</button><button type="button" disabled={busyId === voucher.id} onClick={() => toggleActive(voucher)}>{Number(voucher.is_active) === 1 ? 'Tắt' : 'Bật'}</button></td>
               </tr>)}</tbody>

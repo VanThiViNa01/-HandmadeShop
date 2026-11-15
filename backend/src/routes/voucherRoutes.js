@@ -1,9 +1,10 @@
 const express = require('express');
 const { verifyToken } = require('../middleware/authMiddleware');
 const { requireAdmin } = require('../middleware/adminMiddleware');
-const { adminList, adminCreate, adminUpdate, adminSetStatus, validateForCheckout } = require('../controllers/voucherController');
+const { publicList, adminList, adminCreate, adminUpdate, adminSetStatus, validateForCheckout } = require('../controllers/voucherController');
 
 const router = express.Router();
+router.get('/public', publicList);
 router.post('/validate', verifyToken, validateForCheckout);
 router.get('/', verifyToken, requireAdmin, adminList);
 router.post('/', verifyToken, requireAdmin, adminCreate);
