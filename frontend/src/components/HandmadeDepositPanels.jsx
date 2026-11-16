@@ -19,6 +19,7 @@ export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent,
   const [error, setError] = useState('')
   const [coordinateStorageReady, setCoordinateStorageReady] = useState(false)
   const [locationPickerOpen, setLocationPickerOpen] = useState(false)
+  const [locationMessage, setLocationMessage] = useState(null)
   useEffect(() => {
     let active = true
     api.get('/addresses').then((response) => {
@@ -88,10 +89,11 @@ export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent,
     <form className="handmade-deposit-form" onSubmit={submit}>
       <label>Người nhận<input className="form-control" maxLength="120" required value={form.recipient_name} onChange={(e) => setForm({ ...form, recipient_name: e.target.value })} /></label>
       <label>Số điện thoại<input className="form-control" maxLength="30" required value={form.recipient_phone} onChange={(e) => setForm({ ...form, recipient_phone: e.target.value })} /></label>
-      <label className="handmade-deposit-form__wide">Địa chỉ giao hàng<textarea className="form-control" maxLength="500" rows="3" required value={form.shipping_address} onChange={(e) => setForm({ ...form, shipping_address: e.target.value, latitude: null, longitude: null })} /></label>
+      <label className="handmade-deposit-form__wide">Địa chỉ giao hàng<textarea className="form-control" maxLength="500" rows="3" required value={form.shipping_address} onChange={(e) => { setLocationMessage(null); setForm({ ...form, shipping_address: e.target.value, latitude: null, longitude: null }) }} /></label>
       <div className="handmade-deposit-form__wide handmade-deposit-map-action">
         <button type="button" className="btn btn-outline-custom" disabled={!coordinateStorageReady} onClick={() => setLocationPickerOpen(true)}>Chọn vị trí trên bản đồ</button>
-        <small>{coordinateStorageReady ? 'Tọa độ được lưu riêng, không ghép vào địa chỉ chữ.' : 'Lưu vị trí ghim sẽ khả dụng sau khi schema được triển khai.'}</small>
+        <small>{coordinateStorageReady ? 'Chọn vị trí sẽ điền địa chỉ nhận diện được; bạn vẫn có thể chỉnh sửa lại.' : 'Lưu vị trí ghim sẽ khả dụng sau khi schema được triển khai.'}</small>
+        {locationMessage && <small className={locationMessage.type === 'warning' ? 'handmade-deposit-location-message is-warning' : 'handmade-deposit-location-message'} role="status">{locationMessage.text}</small>}
       </div>
       <label className="handmade-deposit-form__wide">Ghi chú nhận hàng <span>(không bắt buộc)</span><textarea className="form-control" maxLength="2000" rows="2" value={form.delivery_note} onChange={(e) => setForm({ ...form, delivery_note: e.target.value })} /></label>
       <button className="btn btn-primary-custom handmade-deposit-form__wide" type="submit" disabled={busy}>{busy ? 'Đang tạo mã thanh toán…' : 'Tạo thông tin thanh toán cọc'}</button>
@@ -101,12 +103,16 @@ export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent,
         initialPosition={form.latitude != null && form.longitude != null ? [Number(form.latitude), Number(form.longitude)] : null}
         onCancel={() => setLocationPickerOpen(false)}
         onConfirm={({ address, coordinates }) => {
-          const mappedText = [address?.address_line, address?.ward, address?.district, address?.province].filter(Boolean).join(', ')
+          const mappedText = [address?.address_line, address?.ward, address?.district, address?.province].filter(Boolean).join(', ').trim()
+            || String(address?.display_name || '').trim()
           setForm((current) => ({ ...current,
-            shipping_address: current.shipping_address.trim() || mappedText,
+            shipping_address: mappedText || current.shipping_address,
             latitude: coordinates.latitude,
             longitude: coordinates.longitude,
           }))
+          setLocationMessage(mappedText
+            ? { type: 'success', text: 'Đã cập nhật địa chỉ từ vị trí bản đồ. Bạn có thể chỉnh sửa địa chỉ trước khi tiếp tục.' }
+            : { type: 'warning', text: 'Chưa lấy được địa chỉ từ bản đồ. Địa chỉ bạn đã nhập được giữ nguyên; vui lòng bổ sung địa chỉ chi tiết.' })
           setLocationPickerOpen(false)
         }}
       />

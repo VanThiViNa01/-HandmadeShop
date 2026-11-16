@@ -257,7 +257,7 @@ function DeliveryLocationPicker({ onConfirm, onCancel, initialPosition = null })
 
         <footer className="delivery-location-modal__actions">
           <button type="button" className="delivery-location-secondary" onClick={handleUseCurrentLocation} disabled={isLocating || isConfirming}>{isLocating ? 'Đang xác định…' : 'Dùng vị trí hiện tại'}</button>
-          <div><button type="button" className="delivery-location-secondary" onClick={onCancel} disabled={isConfirming}>Hủy</button><button type="button" className="delivery-location-confirm" onClick={handleConfirm} disabled={!position || isConfirming}>{isConfirming ? 'Đang xác nhận…' : 'Xác nhận vị trí'}</button></div>
+          <div><button type="button" className="delivery-location-secondary" onClick={onCancel} disabled={isConfirming}>Hủy</button><button type="button" className="delivery-location-confirm" onClick={handleConfirm} disabled={!position || isConfirming || isResolvingAddress}>{isConfirming ? 'Đang xác nhận…' : isResolvingAddress ? 'Đang nhận diện địa chỉ…' : 'Xác nhận vị trí'}</button></div>
         </footer>
       </section>
     </div>

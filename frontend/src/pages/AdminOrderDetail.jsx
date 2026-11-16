@@ -87,6 +87,12 @@ function AdminOrderDetail() {
       ? 'Chờ thanh toán'
     : statusOptions.find((item) => item.value === status)?.label || status
 
+  const getOrderPaymentStatusLabel = (paymentStatus = order?.payment_status) =>
+    !order?.custom_request_id && order?.order_status === 'pending' && order?.payment_method === 'bank_transfer'
+      && ['pending', 'unpaid'].includes(order?.payment_status) && ['pending', 'unpaid'].includes(paymentStatus)
+      ? 'Chờ thanh toán'
+      : getPaymentStatusLabel(paymentStatus)
+
   const confirmPayment = async () => {
     if (!paymentConfirm) return
     try {
@@ -184,7 +190,7 @@ function AdminOrderDetail() {
 
             <div className="admin-order-glance" aria-label="Tóm tắt tài chính đơn hàng">
               <article><span>Tổng đơn</span><strong>{formatCurrency(order.total_amount)}</strong><small>{order.items?.length || 0} sản phẩm</small></article>
-              <article><span>Đã thu</span><strong>{formatCurrency(order.paid_amount)}</strong><small>{getPaymentStatusLabel(order.payment_status)}</small></article>
+              <article><span>Đã thu</span><strong>{formatCurrency(order.paid_amount)}</strong><small>{getOrderPaymentStatusLabel()}</small></article>
               <article><span>Còn phải thu</span><strong>{formatCurrency(order.remaining_amount)}</strong><small>{getPaymentMethodLabel(order.payment_method)}</small></article>
             </div>
 
@@ -237,7 +243,7 @@ function AdminOrderDetail() {
                 <section className="order-detail-card payment-section admin-order-payment-card">
                   <div className="admin-order-section-title">
                     <div><span>ĐỐI SOÁT</span><h2>Chi tiết thanh toán</h2></div>
-                    <span className={`admin-order-payment-status is-${order.payment_status || 'unpaid'}`}>{getPaymentStatusLabel(order.payment_status)}</span>
+                    <span className={`admin-order-payment-status is-${order.payment_status || 'unpaid'}`}>{getOrderPaymentStatusLabel()}</span>
                   </div>
 
                   <div className="admin-order-payment-summary">
@@ -272,7 +278,7 @@ function AdminOrderDetail() {
 
                   <div className="admin-order-payment-meta">
                     <span>Phương thức<strong>{getPaymentMethodLabel(order.payment_method)}</strong></span>
-                    <span>Trạng thái thanh toán<strong>{getPaymentStatusLabel(order.payment_status)}</strong></span>
+                    <span>Trạng thái thanh toán<strong>{getOrderPaymentStatusLabel()}</strong></span>
                     <span>Đã ghi nhận<strong>{formatCurrency(order.paid_amount)}</strong></span>
                     {order.payment?.created_at && <span>Tạo khoản thanh toán<strong>{formatDate(order.payment.created_at)}</strong></span>}
                   </div>
@@ -345,7 +351,7 @@ function AdminOrderDetail() {
                 <section className="order-detail-card admin-order-actions-card">
                   <div className="admin-order-section-title"><div><span>QUẢN TRỊ</span><h2>Xử lý đơn hàng</h2></div></div>
                   <div className="admin-order-status-readout"><small>Trạng thái đang lưu</small><strong>{getOrderStatusLabel(order.order_status)}</strong></div>
-                  <div className="admin-order-status-readout is-payment"><small>Trạng thái thanh toán</small><strong>{getPaymentStatusLabel(order.payment_status)}</strong></div>
+                  <div className="admin-order-status-readout is-payment"><small>Trạng thái thanh toán</small><strong>{getOrderPaymentStatusLabel()}</strong></div>
                   {(() => {
                     const action = getOrderNextAction(order)
                     if (!action) return <small className="admin-order-status-help">Đơn này không còn bước xử lý tiếp theo.</small>

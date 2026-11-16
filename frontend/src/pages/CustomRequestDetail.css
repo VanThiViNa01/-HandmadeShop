@@ -177,6 +177,8 @@
 .handmade-deposit-form label { display: grid; gap: 6px; color: #304c3e; font-weight: 700; }
 .handmade-deposit-form label span { color: #738078; font-weight: 400; }
 .handmade-deposit-form__wide { grid-column: 1 / -1; }
+.handmade-deposit-location-message { display: block; color: #315e47; }
+.handmade-deposit-location-message.is-warning { color: #8a6124; }
 .handmade-deposit-reference, .handmade-deposit-disclaimer { margin: 12px 0 0; color: #65766c; }
 .handmade-deposit-reference strong { color: #264938; letter-spacing: .04em; }
 .handmade-deposit-admin-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; }

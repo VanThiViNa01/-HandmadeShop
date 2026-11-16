@@ -6,6 +6,7 @@ import { getImageSrc } from '../utils/imageUrl'
 import { getCategoryAwareRecommendations } from '../utils/recommendProducts'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
 import './CartRecommendations.css'
+import './CartRedesign.css'
 
 const SHIPPING_FEE = 30000
 
@@ -244,7 +245,7 @@ function Cart() {
   }
 
   return (
-    <section className="cart-page cart-polished-page">
+    <section className="cart-page cart-polished-page cart-redesigned">
       <div className="container cart-polished-container">
         <nav className="cart-breadcrumb cart-polished-breadcrumb" aria-label="breadcrumb">
           <Link to="/">Trang chủ</Link>

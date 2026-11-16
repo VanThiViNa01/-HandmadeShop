@@ -35,7 +35,10 @@ const getTimelineMessage = (order) => {
   if (['shipping', 'delivering'].includes(order.order_status)) return 'Đơn hàng đang trên đường giao đến bạn.'
   if (['processing', 'ready', 'preparing'].includes(order.order_status)) return 'Đơn hàng đang được shop chuẩn bị cẩn thận.'
   if (order.order_status === 'confirmed') return 'Đơn đã được xác nhận và đang chờ bàn giao cho đơn vị vận chuyển.'
-  if (order.order_status === 'pending' && order.payment_method === 'bank_transfer' && order.payment_status !== 'paid') return 'Đơn đang chờ cửa hàng xác nhận khoản chuyển khoản.'
+  if (!order.custom_request_id && order.order_status === 'pending' && order.payment_method === 'bank_transfer'
+    && ['pending', 'unpaid'].includes(order.payment_status)) {
+    return 'Vui lòng chuyển khoản theo thông tin thanh toán. Đơn hàng sẽ được xử lý sau khi cửa hàng xác nhận đã nhận đủ tiền.'
+  }
   return 'Shop đã nhận đơn và đang chờ xác nhận.'
 }
 

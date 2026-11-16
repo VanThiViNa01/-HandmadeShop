@@ -116,7 +116,7 @@ const customerReviews = [
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
 const getVoucherOfferText = (voucher) => voucher.discount_type === 'percent'
-  ? `Giảm ${Number(voucher.discount_value)}%${voucher.max_discount_amount ? ` · tối đa ${formatCurrency(voucher.max_discount_amount)}` : ''}`
+  ? `Giảm ${Number(voucher.discount_value)}%`
   : `Giảm ${formatCurrency(voucher.discount_value)}`
 
 function Home() {
@@ -124,6 +124,7 @@ function Home() {
   const [featuredProducts, setFeaturedProducts] = useState([])
   const [bestSellingProducts, setBestSellingProducts] = useState([])
   const [publicVouchers, setPublicVouchers] = useState([])
+  const [copiedVoucherCode, setCopiedVoucherCode] = useState('')
   const [homeCategories, setHomeCategories] = useState(fallbackCategories)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -231,6 +232,29 @@ function Home() {
     }
   }
 
+  const handleCopyVoucherCode = async (code) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code)
+      } else {
+        const input = document.createElement('textarea')
+        input.value = code
+        input.setAttribute('readonly', '')
+        input.style.position = 'fixed'
+        input.style.opacity = '0'
+        document.body.appendChild(input)
+        input.select()
+        const copied = document.execCommand('copy')
+        input.remove()
+        if (!copied) throw new Error('copy_failed')
+      }
+      setCopiedVoucherCode(code)
+      window.setTimeout(() => setCopiedVoucherCode((current) => current === code ? '' : current), 1800)
+    } catch {
+      setCopiedVoucherCode('')
+    }
+  }
+
   return (
     <main className="home-redesign">
       <section className="home-hero">
@@ -260,27 +284,6 @@ function Home() {
           </div>
         </div>
       </section>
-
-      {publicVouchers.length > 0 && <section className="home-voucher-section" aria-labelledby="home-voucher-title">
-        <div className="home-shell">
-          <div className="home-section-head split home-voucher-heading">
-            <div><span>Ưu đãi mới nhất</span><h2 id="home-voucher-title">Ưu đãi dành cho bạn</h2></div>
-            <Link to="/offers">Xem tất cả ưu đãi</Link>
-          </div>
-          <div className="home-voucher-grid">
-            {publicVouchers.map((voucher) => (
-              <article className="home-voucher-card" key={voucher.code}>
-                <div className="home-voucher-card__amount">{getVoucherOfferText(voucher)}</div>
-                <div className="home-voucher-card__details">
-                  <code>{voucher.code}</code>
-                  <span>Đơn tối thiểu {formatCurrency(voucher.min_order_amount)}</span>
-                  <Link to="/offers" aria-label={`Xem ưu đãi ${voucher.code}`}>Chi tiết <span aria-hidden="true">→</span></Link>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>}
 
       <section className="home-categories home-category-strip">
         <div className="home-shell">
@@ -375,6 +378,35 @@ function Home() {
           </div>
         </div>
       </section>
+
+      {publicVouchers.length > 0 && <section className="home-voucher-section" aria-labelledby="home-voucher-title">
+        <div className="home-shell">
+          <div className="home-section-head split home-voucher-heading">
+            <div><span>Ưu đãi mới nhất</span><h2 id="home-voucher-title">Ưu đãi dành cho bạn</h2></div>
+            <Link to="/offers">Xem tất cả ưu đãi</Link>
+          </div>
+          <div className={`home-voucher-grid ${publicVouchers.length === 1 ? 'is-single' : ''}`}>
+            {publicVouchers.map((voucher) => (
+              <article className="home-voucher-card" key={voucher.code}>
+                <div className="home-voucher-card__topline">
+                  <span className="home-voucher-card__tag">Ưu đãi Len Nhà Mình</span>
+                  <span className="home-voucher-card__amount">{getVoucherOfferText(voucher)}</span>
+                </div>
+                <div className="home-voucher-card__details">
+                  {voucher.discount_type === 'percent' && Number(voucher.max_discount_amount) > 0 && <span>Giảm tối đa {formatCurrency(voucher.max_discount_amount)}</span>}
+                  <span>Đơn tối thiểu {formatCurrency(voucher.min_order_amount)}</span>
+                  <div className="home-voucher-card__actions">
+                    <button type="button" onClick={() => handleCopyVoucherCode(voucher.code)} aria-label={`Sao chép mã ${voucher.code}`}>
+                      <code>{voucher.code}</code><span>{copiedVoucherCode === voucher.code ? 'Đã sao chép' : 'Sao chép mã'}</span>
+                    </button>
+                    <Link to="/products">Dùng ngay <span aria-hidden="true">→</span></Link>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>}
 
       <section className="home-custom home-custom-spotlight">
         <div className="home-shell home-custom-spotlight-panel">

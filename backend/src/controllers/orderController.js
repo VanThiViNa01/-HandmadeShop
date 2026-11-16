@@ -39,6 +39,12 @@ const getOrderStatusLabel = (order) => order.custom_request_id
         ? 'Chờ thanh toán'
         : statusLabels[order.order_status] || order.order_status;
 
+const getOrderPaymentStatusLabel = (order, paymentStatus = order.payment_status) =>
+    !order.custom_request_id && order.order_status === 'pending' && order.payment_method === 'bank_transfer'
+        && ['pending', 'unpaid'].includes(order.payment_status) && ['pending', 'unpaid'].includes(paymentStatus)
+        ? 'Chờ thanh toán'
+        : paymentStatusLabels[paymentStatus] || paymentStatus;
+
 const handmadeStatusTransitions = {
     pending: 'confirmed',
     confirmed: 'processing',
@@ -232,15 +238,15 @@ const getOrderDetailById = async (orderId, userId = null) => {
         payment: payments[0] ? {
             ...payments[0],
             method_label: paymentMethodLabels[payments[0].payment_method] || payments[0].payment_method,
-            status_label: paymentStatusLabels[payments[0].status] || payments[0].status
+            status_label: getOrderPaymentStatusLabel(orders[0], payments[0].status)
         } : null,
         payments: payments.map((payment) => ({
             ...payment,
             method_label: paymentMethodLabels[payment.payment_method] || payment.payment_method,
-            status_label: paymentStatusLabels[payment.status] || payment.status
+            status_label: getOrderPaymentStatusLabel(orders[0], payment.status)
         })),
         payment_method_label: paymentMethodLabels[orders[0].payment_method] || "Chưa chọn",
-        payment_status_label: paymentStatusLabels[orders[0].payment_status] || orders[0].payment_status,
+        payment_status_label: getOrderPaymentStatusLabel(orders[0]),
         cancel_request_status_label: cancelRequestStatusLabels[orders[0].cancel_request_status] || orders[0].cancel_request_status
     };
 };
