@@ -67,22 +67,39 @@ const rankSimilarProducts = ({ reference, candidates, limit = 6 }) => {
         .map(({ product, score }) => ({ ...product, recommendation_score: score }));
 };
 
-const rankForYouProducts = ({ signals = [], candidates, limit = 6 }) => {
+const getSignalAgeDays = (eventAt, now) => {
+    const timestamp = eventAt instanceof Date ? eventAt.getTime() : Date.parse(eventAt);
+    if (!Number.isFinite(timestamp)) return null;
+    return Math.max(0, (now - timestamp) / 86400000);
+};
+
+const rankForYouProducts = ({ signals = [], candidates, limit = 6, now = Date.now() }) => {
     const references = signals.filter((item) => item && Number(item.id) > 0);
-    const excluded = new Set(references.map((item) => Number(item.id)));
     if (!references.length) return rankPopularProducts({ candidates, limit });
 
-    return eligibleProducts(candidates)
-        .filter((product) => !excluded.has(Number(product.id)))
+    const recentlyPurchased = new Set(references
+        .filter((reference) => reference.behavior_type === 'purchase' && (getSignalAgeDays(reference.event_at, now) ?? Infinity) <= 30)
+        .map((reference) => Number(reference.id)));
+    const available = eligibleProducts(candidates);
+    const limitCount = Math.min(6, Math.max(1, Number(limit) || 6));
+    const alternatives = available.filter((product) => !recentlyPurchased.has(Number(product.id)));
+    const pool = alternatives.length >= Math.min(limitCount, available.length) ? alternatives : available;
+
+    return pool
         .map((product) => {
+            const id = Number(product.id);
+            const hasInteraction = references.some((reference) => Number(reference.id) === id);
             const score = references.reduce((total, reference) => {
                 const strength = Math.max(1, Number(reference.signal_strength) || 1);
-                return total + baseSimilarityScore(reference, product) * strength;
+                const ageDays = getSignalAgeDays(reference.event_at, now);
+                const recency = ageDays === null ? 1 : Math.pow(0.5, ageDays / 45);
+                return total + baseSimilarityScore(reference, product) * strength * recency;
             }, 0);
-            return { product, score };
+            const repetitionPenalty = recentlyPurchased.has(id) ? 0.1 : hasInteraction ? 0.45 : 1;
+            return { product, score: score * repetitionPenalty };
         })
         .sort(compareRanked)
-        .slice(0, Math.min(6, Math.max(1, Number(limit) || 6)))
+        .slice(0, limitCount)
         .map(({ product, score }) => ({ ...product, recommendation_score: score }));
 };
 

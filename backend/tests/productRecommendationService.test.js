@@ -35,10 +35,66 @@ test('no behavior uses a popularity fallback without claiming personalization', 
     assert.deepEqual(ranked, rankPopularProducts({ candidates: [item(1, { total_sold: 1 }), item(2, { favorite_count: 5 })] }));
 });
 
-test('for-you ranking uses only supplied behavior product data and excludes those products', () => {
-    const ranked = rankForYouProducts({ signals: [item(1, { signal_strength: 3 })], candidates: [item(1), item(2), item(3, { category_id: 2, name: 'Different', description: 'other', price: 300000 })] });
+test('for-you combines favorite, cart, and completed-purchase weights for the same product', () => {
+    const reference = item(1);
+    const candidate = item(2);
+    const combined = rankForYouProducts({
+        signals: [
+            { ...reference, signal_strength: 3, behavior_type: 'favorite' },
+            { ...reference, signal_strength: 2, behavior_type: 'cart' },
+            { ...reference, signal_strength: 5, behavior_type: 'purchase' },
+        ],
+        candidates: [candidate],
+    });
+    const purchaseOnly = rankForYouProducts({
+        signals: [{ ...reference, signal_strength: 5, behavior_type: 'purchase' }],
+        candidates: [candidate],
+    });
+    assert.equal(combined[0].id, 2);
+    assert.ok(combined[0].recommendation_score > purchaseOnly[0].recommendation_score);
+    assert.ok(combined.every((row) => !('email' in row) && !('user_id' in row)));
+});
+
+test('for-you keeps interacted products as low-priority options when inventory is sparse', () => {
+    const ranked = rankForYouProducts({
+        signals: [{ ...item(1), signal_strength: 3, behavior_type: 'favorite' }],
+        candidates: [item(1), item(2)],
+    });
+    assert.equal(ranked.length, 2);
+    assert.ok(ranked.some((product) => product.id === 1));
     assert.equal(ranked[0].id, 2);
-    assert.ok(ranked.every((row) => !('email' in row) && !('user_id' in row)));
+});
+
+test('older behavior loses influence with a 45 day half-life', () => {
+    const now = Date.parse('2026-11-18T00:00:00Z');
+    const reference = item(1);
+    const candidate = item(2);
+    const fresh = rankForYouProducts({ signals: [{ ...reference, signal_strength: 3, event_at: '2026-11-18T00:00:00Z' }], candidates: [candidate], now });
+    const old = rankForYouProducts({ signals: [{ ...reference, signal_strength: 3, event_at: '2026-08-20T00:00:00Z' }], candidates: [candidate], now });
+    assert.ok(old[0].recommendation_score < fresh[0].recommendation_score);
+});
+
+test('a product view starts at one point and decays from last_counted_at', () => {
+    const now = Date.parse('2026-11-19T00:00:00Z');
+    const reference = item(1);
+    const candidate = item(2);
+    const viewed = rankForYouProducts({
+        signals: [{ ...reference, signal_strength: 1, behavior_type: 'view', event_at: '2026-11-19T00:00:00Z' }],
+        candidates: [candidate],
+        now,
+    });
+    const favorited = rankForYouProducts({
+        signals: [{ ...reference, signal_strength: 3, behavior_type: 'favorite', event_at: '2026-11-19T00:00:00Z' }],
+        candidates: [candidate],
+        now,
+    });
+    assert.equal(viewed[0].recommendation_score * 3, favorited[0].recommendation_score);
+    const olderView = rankForYouProducts({
+        signals: [{ ...reference, signal_strength: 1, behavior_type: 'view', event_at: '2026-10-05T00:00:00Z' }],
+        candidates: [candidate],
+        now,
+    });
+    assert.ok(olderView[0].recommendation_score < viewed[0].recommendation_score);
 });
 
 test('need-based search matches real product text and returns no fabricated matches', () => {

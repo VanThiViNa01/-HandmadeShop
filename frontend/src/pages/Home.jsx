@@ -6,6 +6,7 @@ import { startBuyNow } from '../utils/buyNow'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
 import './HomeCategories.css'
 import './HomeVouchers.css'
+import './HomeRecommendations.css'
 
 const heroImages = [
   '/images/home-hero-main-new.png',
@@ -115,6 +116,17 @@ const customerReviews = [
 ]
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
+const getRecommendationIdentity = () => {
+  const token = localStorage.getItem('token')
+  if (!token) return 'guest'
+  try {
+    const user = JSON.parse(localStorage.getItem('user') || 'null')
+    return `${user?.id || 'authenticated'}:${token}`
+  } catch {
+    return `authenticated:${token}`
+  }
+}
+
 const getVoucherOfferText = (voucher) => voucher.discount_type === 'percent'
   ? `Giảm ${Number(voucher.discount_value)}%`
   : `Giảm ${formatCurrency(voucher.discount_value)}`
@@ -123,6 +135,8 @@ function Home() {
   const navigate = useNavigate()
   const [featuredProducts, setFeaturedProducts] = useState([])
   const [bestSellingProducts, setBestSellingProducts] = useState([])
+  const [recommendationProducts, setRecommendationProducts] = useState([])
+  const [recommendationMode, setRecommendationMode] = useState(null)
   const [publicVouchers, setPublicVouchers] = useState([])
   const [copiedVoucherCode, setCopiedVoucherCode] = useState('')
   const [homeCategories, setHomeCategories] = useState(fallbackCategories)
@@ -162,6 +176,45 @@ function Home() {
     api.get('/vouchers/public', { params: { limit: 3 } })
       .then((response) => setPublicVouchers(Array.isArray(response.data?.data) ? response.data.data.slice(0, 3) : []))
       .catch(() => setPublicVouchers([]))
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    let requestId = 0
+
+    const loadRecommendations = () => {
+      const currentRequestId = ++requestId
+      const identity = getRecommendationIdentity()
+      setRecommendationProducts([])
+      setRecommendationMode(null)
+
+      api.get('/recommendations/for-you')
+        .then((response) => {
+          if (!active || currentRequestId !== requestId || identity !== getRecommendationIdentity()) return
+          const data = Array.isArray(response.data?.data) ? response.data.data : []
+          const source = response.data?.meta?.source || response.data?.mode
+          setRecommendationProducts(data.slice(0, 6))
+          setRecommendationMode(source === 'personalized' ? 'personalized' : 'popular')
+        })
+        .catch(() => {
+          if (!active || currentRequestId !== requestId || identity !== getRecommendationIdentity()) return
+          setRecommendationProducts([])
+          setRecommendationMode(null)
+        })
+    }
+
+    loadRecommendations()
+    window.addEventListener('authChanged', loadRecommendations)
+    window.addEventListener('storage', loadRecommendations)
+    window.addEventListener('recommendationsChanged', loadRecommendations)
+
+    return () => {
+      active = false
+      requestId += 1
+      window.removeEventListener('authChanged', loadRecommendations)
+      window.removeEventListener('storage', loadRecommendations)
+      window.removeEventListener('recommendationsChanged', loadRecommendations)
+    }
   }, [])
 
   const handleAddToCart = async (product) => {
@@ -284,6 +337,32 @@ function Home() {
           </div>
         </div>
       </section>
+
+      {recommendationProducts.length > 0 && recommendationMode && <section className="home-recommendations" aria-labelledby="home-recommendations-title">
+        <div className="home-shell">
+          <div className="home-section-head split home-recommendations__head">
+            <div>
+              <span>{recommendationMode === 'personalized' ? 'Dựa trên sở thích của bạn' : 'Được nhiều khách yêu thích'}</span>
+              <h2 id="home-recommendations-title">{recommendationMode === 'personalized' ? 'Gợi ý dành riêng cho bạn' : 'Có thể bạn sẽ thích'}</h2>
+            </div>
+            <Link to="/products">Khám phá thêm <span aria-hidden="true">→</span></Link>
+          </div>
+          <div className="home-recommendations__grid">
+            {recommendationProducts.map((product) => (
+              <article className="home-recommendations__card" key={product.id}>
+                <Link className="home-recommendations__image" to={`/products/${product.id}`} aria-label={`Xem ${product.name}`}>
+                  {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} loading="lazy" /> : <span>Len Handmade</span>}
+                </Link>
+                <div className="home-recommendations__details">
+                  <small>{product.category_name || 'Len Handmade'}</small>
+                  <Link className="home-recommendations__name" to={`/products/${product.id}`}>{product.name}</Link>
+                  <strong>{formatCurrency(product.price)}</strong>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>}
 
       <section className="home-categories home-category-strip">
         <div className="home-shell">

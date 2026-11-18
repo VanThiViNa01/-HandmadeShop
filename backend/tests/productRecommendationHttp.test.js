@@ -14,7 +14,8 @@ const startApp = async (userId = null) => {
     const calls = [];
     const database = { async execute(sql, params = []) {
         calls.push({ sql, params });
-        if (sql.includes('MAX(signal_strength)')) return [userId ? [{ ...products[0], signal_strength: 3 }] : []];
+        if (sql.includes('activity.signal_strength')) return [userId ? [{ ...products[0], signal_strength: 3, behavior_type: 'favorite', event_at: new Date() }] : []];
+        if (sql.includes('product_view_history')) return [[]];
         if (sql.includes('WHERE p.id = ?')) return [Number(params[0]) === 999 ? [] : [{ ...products[0] }]];
         return [products];
     } };
@@ -32,10 +33,11 @@ test('public for-you endpoint works for guests and only returns public product f
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.mode, 'popular');
+    assert.deepEqual(body.meta, { source: 'popular', personalized: false });
     assert.ok(body.data.length > 0);
     assert.equal('email' in body.data[0], false);
     assert.equal('user_id' in body.data[0], false);
-    assert.equal(app.calls.some((call) => call.sql.includes('MAX(signal_strength)')), false);
+    assert.equal(app.calls.some((call) => call.sql.includes('activity.signal_strength')), false);
 });
 
 test('similar endpoint returns 404 for a missing product without leaking query details', async (t) => {
@@ -51,7 +53,7 @@ test('authenticated behavior is used only through the current user context', asy
     t.after(() => app.server.close());
     const response = await fetch(`${app.baseUrl}/for-you`);
     const body = await response.json();
-    const activityCall = app.calls.find((call) => call.sql.includes('MAX(signal_strength)'));
+    const activityCall = app.calls.find((call) => call.sql.includes('activity.signal_strength'));
     assert.equal(body.mode, 'personalized');
     assert.deepEqual(activityCall.params, [17, 17, 17]);
     assert.ok(body.data.every((row) => !('user_id' in row) && !('email' in row)));

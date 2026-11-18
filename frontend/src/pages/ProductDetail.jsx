@@ -17,6 +17,40 @@ const renderStars = (rating) => {
   return '★'.repeat(filled) + '☆'.repeat(5 - filled)
 }
 
+const recentProductViewRequests = new Map()
+const VIEW_REQUEST_COOLDOWN_MS = 30 * 60 * 1000
+
+const recordProductView = (productId) => {
+  const token = localStorage.getItem('token')
+  if (!token) return
+
+  let user = null
+  try {
+    user = JSON.parse(localStorage.getItem('user') || 'null')
+  } catch {
+    user = null
+  }
+  if (user?.role && user.role !== 'customer') return
+
+  const userId = Number(user?.id)
+  const key = Number.isSafeInteger(userId) && userId > 0 ? `${userId}:${productId}` : null
+  const now = Date.now()
+  if (key) {
+    const previousRequestAt = recentProductViewRequests.get(key)
+    if (previousRequestAt && now - previousRequestAt < VIEW_REQUEST_COOLDOWN_MS) return
+    recentProductViewRequests.set(key, now)
+  }
+
+  api.post(`/recommendations/views/${productId}`)
+    .then(() => window.dispatchEvent(new Event('recommendationsChanged')))
+    .catch((requestError) => {
+      if (key && recentProductViewRequests.get(key) === now) recentProductViewRequests.delete(key)
+      const status = Number(requestError?.response?.status)
+      const code = requestError?.response?.data?.code || requestError?.code || 'REQUEST_FAILED'
+      console.warn('Product view tracking failed:', { status: status || undefined, code })
+    })
+}
+
 function ProductDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -43,10 +77,16 @@ function ProductDetail() {
         setIsLoading(true)
         setError('')
 
-        const [detailResponse, reviewsResponse] = await Promise.all([
-          api.get(`/products/${id}`),
-          api.get(`/products/${id}/reviews`),
-        ])
+        const detailRequest = api.get(`/products/${id}`)
+        const reviewsRequest = api.get(`/products/${id}/reviews`)
+        detailRequest
+          .then((response) => {
+            if (!isCurrent) return
+            const productId = Number(response.data?.data?.id)
+            if (Number.isSafeInteger(productId) && productId > 0) recordProductView(productId)
+          })
+          .catch(() => {})
+        const [detailResponse, reviewsResponse] = await Promise.all([detailRequest, reviewsRequest])
 
         if (!isCurrent) return
         const productData = detailResponse.data.data
