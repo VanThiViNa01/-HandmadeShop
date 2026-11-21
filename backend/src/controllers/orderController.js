@@ -720,7 +720,9 @@ const confirmOrderPayment = async (req, res) => {
         const result = await confirmPayment(db, { orderId: req.params.id, adminId: req.user.id, body: req.body });
         const order = await getOrderDetailById(req.params.id);
         if (!result.replayed && order) void createForUser({ userId: order.user_id, type: 'payment_confirmed', title: 'Shop đã xác nhận thanh toán',
-            message: order.custom_request_id ? 'Shop đã xác nhận một khoản thanh toán cho đơn handmade.' : 'Shop đã xác nhận đã nhận đủ tiền chuyển khoản.',
+            message: order.custom_request_id ? 'Shop đã xác nhận một khoản thanh toán cho đơn handmade.'
+                : order.payment_method === 'cod' ? 'Shop đã xác nhận đã thu đủ tiền COD.'
+                    : 'Shop đã xác nhận đã nhận đủ tiền chuyển khoản.',
             targetUrl: `/orders/${order.id}`, dedupeKey: `payment:${order.id}:${req.body.payment_scope}:confirmed` });
         if (!result.replayed && order?.order_status === 'completed') void createForUser({ userId: order.user_id, type: 'order_completed',
             title: 'Đơn hàng đã hoàn tất', message: 'Shop đã xác nhận đã thu đủ tiền cho đơn hàng.', targetUrl: `/orders/${order.id}`,

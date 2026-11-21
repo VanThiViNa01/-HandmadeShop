@@ -31,6 +31,9 @@ function schema(mode = 'legacy') {
 function metadata(connectionSchema, sql) {
     const s = connectionSchema;
     if (sql.includes('COLLATION_NAME')) return [[{ COLLATION_NAME:s.collation }]];
+    if (sql.includes("COLUMN_NAME IN ('voucher_id','voucher_code','discount_amount')")) {
+        return [s.columns.filter(row => row.TABLE_NAME === 'orders' && ['voucher_id','voucher_code','discount_amount'].includes(row.COLUMN_NAME))];
+    }
     if (sql.includes('information_schema.COLUMNS')) return [s.columns];
     if (sql.includes('information_schema.STATISTICS')) return [sql.includes("TABLE_NAME = 'payments'") ? s.indexes.filter(row=>row.TABLE_NAME==='payments') : s.indexes];
     if (sql.includes('information_schema.TABLES')) return [sql.includes("TABLE_NAME IN ('orders','payments')") ? s.engines.filter(row=>['orders','payments'].includes(row.TABLE_NAME)) : s.engines];
@@ -114,9 +117,11 @@ function harness({ mode = 'legacy', schemaOverride, state = {}, failAt } = {}) {
         if(name==='../services/paymentService')return paymentService;
         if(name==='../services/ordinaryCheckoutService')return checkoutService;
         if(name==='../services/ordinaryTransferService')return require('../../src/services/ordinaryTransferService');
+        if(name==='../services/voucherService')return require('../../src/services/voucherService');
         if(name==='../services/notificationService')return {createForUser:async()=>false,notifyAdmins:async()=>false};
         if(name==='../services/bankTransferQrConfig')return {getPublicBankTransferQrConfig:()=>({mode:'demo'})};
         if(name==='../utils/handmadeOrderMoney')return require('../../src/utils/handmadeOrderMoney');
+        if(name==='../utils/deliveryCoordinates')return require('../../src/utils/deliveryCoordinates');
         if(name==='node:crypto')return require('node:crypto');
         throw Error('Unexpected controller dependency: '+name);
     }};

@@ -125,7 +125,7 @@ function AdminOrderDetail() {
   }
 
   const openPaymentConfirm = () => {
-    if (order.payment_method === 'cod' && order.order_status !== 'delivered') return
+    if (order.payment_method === 'cod' && order.order_status !== 'shipping') return
     if (order.ordinary_transfer?.can_confirm) {
       setPaymentConfirm({ legacy: true, paymentId: order.ordinary_transfer.payment_id, amount: order.ordinary_transfer.amount,
         title: 'Xác nhận thực nhận tiền chuyển khoản?',
@@ -299,13 +299,20 @@ function AdminOrderDetail() {
                   {(order.ordinary_transfer ? order.ordinary_transfer.blocked_reason : order.payment_blocked_reason) && <p className="alert alert-warning">{order.ordinary_transfer ? order.ordinary_transfer.blocked_reason : order.payment_blocked_reason}</p>}
                   {order.ordinary_transfer?.can_confirm && <p className="admin-order-reconcile-hint">Chỉ xác nhận khi đã kiểm tra tiền thực nhận.</p>}
                   {(order.ordinary_transfer?.can_confirm || (order.next_payment_stage && !order.payment_blocked_reason
-                    && (order.payment_method !== 'cod' || order.order_status === 'delivered'))) && (
+                    && (order.payment_method !== 'cod' || order.order_status === 'shipping'))) && (
                     <button className="btn btn-primary-custom admin-order-confirm-payment" type="button" onClick={openPaymentConfirm} disabled={isConfirmingPayment}>
                       {isConfirmingPayment ? 'Đang xác nhận...' : getConfirmPaymentText()}
                     </button>
                   )}
-                  {order.payment_method === 'cod' && order.payment_status !== 'paid' && order.order_status !== 'delivered' && (
-                    <p className="admin-order-reconcile-hint">Chỉ xác nhận đã thu tiền COD sau khi đơn được đánh dấu đã giao thành công.</p>
+                  {order.payment_method === 'cod' && order.payment_status !== 'paid' && order.order_status === 'shipping' && (
+                    <p className="admin-order-reconcile-hint">Chỉ xác nhận khi cửa hàng đã thực nhận tiền từ khách.</p>
+                  )}
+                  {order.payment_method === 'cod' && order.payment_status !== 'paid' && order.order_status === 'delivered' && (
+                    <p className="admin-order-reconcile-hint">Đơn đã giao nhưng chưa ghi nhận tiền COD. Cần đối soát riêng; không thể xác nhận thu tiền tại trạng thái này.</p>
+                  )}
+                  {order.payment_method === 'cod' && order.payment_status !== 'paid'
+                    && !['shipping', 'delivered', 'cancelled'].includes(order.order_status) && (
+                    <p className="admin-order-reconcile-hint">Chỉ xác nhận đã thu tiền COD khi đơn đang ở trạng thái đang giao.</p>
                   )}
                   {!order.payment_method && <p className="payment-muted">Khách hàng chưa chọn phương thức thanh toán.</p>}
                 </section>

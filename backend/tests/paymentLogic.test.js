@@ -47,6 +47,15 @@ test('lost response replay returns success without any additional receipt', asyn
     assert.deepEqual(h.store.state, before);
 });
 
+test('cancelled order cannot be confirmed through an idempotent replay', async () => {
+    const h = harness();
+    await confirm(h);
+    h.store.state.orders[0].order_status = 'cancelled';
+    const before = structuredClone(h.store.state);
+    await rejects409(confirm(h));
+    assert.deepEqual(h.store.state, before);
+});
+
 test('second deposit with different key never becomes balance, even if balance amount is sent', async () => {
     const h = harness(); await confirm(h);
     const before = structuredClone(h.store.state);
@@ -105,25 +114,33 @@ test('empty status, missing paid_at, failed attempts, mismatched sums and overpa
     }
 });
 
-test('ordinary bank transfer and COD collect full amount only with confirmation', async () => {
+test('ordinary bank transfer confirms while pending and COD confirms only while shipping', async () => {
     for (const method of ['cod', 'bank_transfer']) {
         const h = harness({ initialOrder: order({ custom_request_id: null, payment_method: method,
-            order_status: method === 'cod' ? 'delivered' : 'pending' }),
+            order_status: 'pending' }),
             payments: [pending({ payment_method: method, payment_stage: 'full', amount: '430000.00', status: method === 'cod' ? 'unpaid' : 'pending' })] });
         assert.equal(paymentState(h.store.state.orders[0], h.store.state.payments).paid, 0n);
+        if (method === 'cod') {
+            const before = structuredClone(h.store.state);
+            await rejects409(confirm(h, payload({ payment_scope: 'full', amount: '430000.00' })));
+            assert.deepEqual(h.store.state, before);
+            h.store.state.orders[0].order_status = 'shipping';
+        }
         await confirm(h, payload({ payment_scope: 'full', amount: '430000.00' }));
         assert.equal(h.store.state.orders[0].payment_status, 'paid');
-        assert.equal(h.store.state.orders[0].order_status, method === 'cod' ? 'completed' : 'confirmed');
+        assert.equal(h.store.state.orders[0].order_status, method === 'cod' ? 'shipping' : 'confirmed');
         await rejects409(confirm(h, payload({ payment_scope: 'full', amount: '430000.00', confirmation_key: 'new-full-key-0001' })));
     }
 });
 
-test('COD collection cannot be confirmed before delivery and changes neither payment nor order', async () => {
-    const h = harness({ initialOrder: order({ custom_request_id: null, payment_method: 'cod', order_status: 'pending' }),
-        payments: [pending({ payment_method: 'cod', payment_stage: 'full', amount: '430000.00', status: 'unpaid' })] });
-    const before = structuredClone(h.store.state);
-    await rejects409(confirm(h, payload({ payment_scope: 'full', amount: '430000.00' })));
-    assert.deepEqual(h.store.state, before);
+test('COD is blocked before shipping and after delivery, without changing payment or order', async () => {
+    for (const status of ['pending', 'confirmed', 'processing', 'ready', 'delivered', 'cancelled']) {
+        const h = harness({ initialOrder: order({ custom_request_id: null, payment_method: 'cod', order_status: status }),
+            payments: [pending({ payment_method: 'cod', payment_stage: 'full', amount: '430000.00', status: 'unpaid' })] });
+        const before = structuredClone(h.store.state);
+        await rejects409(confirm(h, payload({ payment_scope: 'full', amount: '430000.00' })));
+        assert.deepEqual(h.store.state, before, status);
+    }
 });
 
 test('old full receipt is preserved and no new charge is offered', () => {

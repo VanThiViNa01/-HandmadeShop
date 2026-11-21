@@ -126,6 +126,7 @@ async function confirmPayment(db, { orderId, adminId, body }) {
         const [orders] = await connection.execute('SELECT * FROM orders WHERE id = ? LIMIT 1 FOR UPDATE', [orderId]);
         const order = orders[0];
         if (!order) throw paymentError(404, 'Không tìm thấy đơn hàng.');
+        if (order.order_status === 'cancelled') throw paymentError(409, 'Không xác nhận thanh toán cho đơn đã hủy.');
         const [replays] = await connection.execute('SELECT * FROM payments WHERE confirmation_key = ?', [body.confirmation_key]);
         if (replays.length) {
             const p = replays[0];
@@ -134,10 +135,9 @@ async function confirmPayment(db, { orderId, adminId, body }) {
             await connection.commit(); committed = true;
             return { replayed: true };
         }
-        if (order.order_status === 'cancelled') throw paymentError(409, 'Không xác nhận thanh toán cho đơn đã hủy.');
         if (order.custom_request_id == null && order.payment_method === 'cod'
-            && (order.order_status !== 'delivered' || body.payment_scope !== 'full')) {
-            throw paymentError(409, 'Chỉ xác nhận đã thu đủ tiền COD sau khi admin xác nhận giao hàng thành công.');
+            && (order.order_status !== 'shipping' || body.payment_scope !== 'full')) {
+            throw paymentError(409, 'Chỉ xác nhận đã thu đủ tiền COD khi đơn đang ở trạng thái đang giao. Đơn đã giao cần được đối soát riêng.');
         }
         const [payments] = await connection.execute('SELECT * FROM payments WHERE order_id = ? ORDER BY id FOR UPDATE', [order.id]);
         const state = paymentState(order, payments);
@@ -158,14 +158,9 @@ async function confirmPayment(db, { orderId, adminId, body }) {
         const nextPaymentStatus = state.paid + amount === state.total ? 'paid' : 'deposit_paid';
         await connection.execute('UPDATE orders SET payment_status = ? WHERE id = ?', [nextPaymentStatus, order.id]);
         // Ordinary transfers become ready for fulfillment only after the admin-confirmed receipt.
-        // COD completion requires a separately confirmed delivery first, then the admin's receipt confirmation.
         if (order.custom_request_id == null && order.payment_method === 'bank_transfer'
             && order.order_status === 'pending' && nextPaymentStatus === 'paid') {
             await connection.execute("UPDATE orders SET order_status = 'confirmed' WHERE id = ? AND order_status = 'pending'", [order.id]);
-        }
-        if (order.custom_request_id == null && order.payment_method === 'cod'
-            && order.order_status === 'delivered' && nextPaymentStatus === 'paid') {
-            await connection.execute("UPDATE orders SET order_status = 'completed' WHERE id = ? AND order_status = 'delivered'", [order.id]);
         }
         await connection.commit(); committed = true;
         return { replayed: false };
