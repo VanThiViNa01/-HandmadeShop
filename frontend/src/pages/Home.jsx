@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
@@ -137,6 +137,8 @@ function Home() {
   const [bestSellingProducts, setBestSellingProducts] = useState([])
   const [recommendationProducts, setRecommendationProducts] = useState([])
   const [recommendationMode, setRecommendationMode] = useState(null)
+  const recommendationTrackRef = useRef(null)
+  const [recommendationScroll, setRecommendationScroll] = useState({ canGoBack: false, canGoForward: false })
   const [publicVouchers, setPublicVouchers] = useState([])
   const [copiedVoucherCode, setCopiedVoucherCode] = useState('')
   const [homeCategories, setHomeCategories] = useState(fallbackCategories)
@@ -216,6 +218,35 @@ function Home() {
       window.removeEventListener('recommendationsChanged', loadRecommendations)
     }
   }, [])
+
+  useEffect(() => {
+    const track = recommendationTrackRef.current
+    if (!track) return undefined
+
+    const updateScrollControls = () => {
+      const maxScrollLeft = Math.max(0, track.scrollWidth - track.clientWidth)
+      setRecommendationScroll({
+        canGoBack: track.scrollLeft > 2,
+        canGoForward: maxScrollLeft - track.scrollLeft > 2,
+      })
+    }
+
+    updateScrollControls()
+    track.addEventListener('scroll', updateScrollControls, { passive: true })
+    window.addEventListener('resize', updateScrollControls)
+    return () => {
+      track.removeEventListener('scroll', updateScrollControls)
+      window.removeEventListener('resize', updateScrollControls)
+    }
+  }, [recommendationProducts.length, recommendationMode])
+
+  const scrollRecommendations = (direction) => {
+    const track = recommendationTrackRef.current
+    const firstCard = track?.querySelector('.home-recommendations__card')
+    if (!track || !firstCard) return
+    const gap = Number.parseFloat(window.getComputedStyle(track).columnGap) || 0
+    track.scrollBy({ left: direction * (firstCard.getBoundingClientRect().width + gap), behavior: 'smooth' })
+  }
 
   const handleAddToCart = async (product) => {
     setMessage('')
@@ -337,32 +368,6 @@ function Home() {
           </div>
         </div>
       </section>
-
-      {recommendationProducts.length > 0 && recommendationMode && <section className="home-recommendations" aria-labelledby="home-recommendations-title">
-        <div className="home-shell">
-          <div className="home-section-head split home-recommendations__head">
-            <div>
-              <span>{recommendationMode === 'personalized' ? 'Dựa trên sở thích của bạn' : 'Được nhiều khách yêu thích'}</span>
-              <h2 id="home-recommendations-title">{recommendationMode === 'personalized' ? 'Gợi ý dành riêng cho bạn' : 'Có thể bạn sẽ thích'}</h2>
-            </div>
-            <Link to="/products">Khám phá thêm <span aria-hidden="true">→</span></Link>
-          </div>
-          <div className="home-recommendations__grid">
-            {recommendationProducts.map((product) => (
-              <article className="home-recommendations__card" key={product.id}>
-                <Link className="home-recommendations__image" to={`/products/${product.id}`} aria-label={`Xem ${product.name}`}>
-                  {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} loading="lazy" /> : <span>Len Handmade</span>}
-                </Link>
-                <div className="home-recommendations__details">
-                  <small>{product.category_name || 'Len Handmade'}</small>
-                  <Link className="home-recommendations__name" to={`/products/${product.id}`}>{product.name}</Link>
-                  <strong>{formatCurrency(product.price)}</strong>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>}
 
       <section className="home-categories home-category-strip">
         <div className="home-shell">
@@ -640,6 +645,58 @@ function Home() {
           </div>
         </div>
       </section>
+
+      {recommendationProducts.length > 0 && recommendationMode && <section className="home-recommendations" aria-labelledby="home-recommendations-title">
+        <div className="home-shell">
+          <div className="home-recommendations__head">
+            <div className="home-recommendations__intro">
+              <span className="home-recommendations__eyebrow">
+                <i aria-hidden="true">✳</i>
+                {recommendationMode === 'personalized' ? 'ĐƯỢC CHỌN THEO SỞ THÍCH' : 'ĐƯỢC KHÁCH HÀNG YÊU THÍCH'}
+              </span>
+              <h2 id="home-recommendations-title">{recommendationMode === 'personalized' ? 'Gợi ý dành riêng cho bạn' : 'Có thể bạn sẽ thích'}</h2>
+              <p>{recommendationMode === 'personalized'
+                ? 'Những món len gần với điều bạn đã quan tâm.'
+                : 'Một vài món len được nhiều khách hàng yêu thích.'}</p>
+            </div>
+            <div className="home-recommendations__actions">
+              <div className="home-recommendations__arrows" role="group" aria-label="Điều hướng sản phẩm gợi ý">
+                {recommendationScroll.canGoBack && <button type="button" aria-label="Xem sản phẩm trước" onClick={() => scrollRecommendations(-1)}>‹</button>}
+                {recommendationScroll.canGoForward && <button type="button" aria-label="Xem sản phẩm tiếp theo" onClick={() => scrollRecommendations(1)}>›</button>}
+              </div>
+              <Link className="home-recommendations__explore" to="/products">
+                <span>Khám phá thêm</span>
+                <i aria-hidden="true">↗</i>
+              </Link>
+            </div>
+          </div>
+          <div ref={recommendationTrackRef} className="home-recommendations__grid" role="region" aria-label="Danh sách sản phẩm gợi ý" tabIndex={0}>
+            {recommendationProducts.map((product, index) => (
+              <article className={`home-recommendations__card home-product-card home-product-card-new${index === 0 ? ' is-featured' : ''}`} key={product.id}>
+                <Link className="home-recommendations__image home-product-image home-product-image-new" to={`/products/${product.id}`} aria-label={`Xem ${product.name}`}>
+                  {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} loading="lazy" /> : <span>Len Handmade</span>}
+                  {index === 0 && <span className="home-recommendations__featured-tag">Gợi ý nổi bật</span>}
+                </Link>
+                <div className="home-recommendations__details home-product-info home-product-info-new">
+                  <small>{product.category_name || 'Len Handmade'}</small>
+                  <h3><Link className="home-recommendations__name" to={`/products/${product.id}`}>{product.name}</Link></h3>
+                  <div className="home-product-price-row home-recommendations__price-row">
+                    <strong>{formatCurrency(product.price)}</strong>
+                  </div>
+                  <div className="home-product-action-row home-recommendations__action-row">
+                    <button className="home-cart-button" type="button" disabled={addingProductId === product.id || Number(product.stock_quantity || 0) < 1} onClick={() => handleAddToCart(product)}>
+                      {addingProductId === product.id ? 'Đang thêm…' : 'Thêm giỏ'}
+                    </button>
+                    <button className="home-buy-button" type="button" disabled={addingProductId === product.id || buyingProductId === product.id || Number(product.stock_quantity || 0) < 1} onClick={() => handleBuyNow(product)}>
+                      {buyingProductId === product.id ? 'Đang chuyển…' : 'Mua ngay'}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>}
     </main>
   )
 }

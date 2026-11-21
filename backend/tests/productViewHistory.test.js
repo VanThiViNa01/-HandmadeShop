@@ -119,3 +119,35 @@ test('for-you keeps V1 signals when the optional view-history table is missing',
     assert.equal(res.body.mode, 'personalized');
     assert.deepEqual(res.body.data.map((product) => product.id), [2]);
 });
+
+test('returning to for-you uses only this customer’s recent view and keeps the viewed item rankable', async () => {
+    const now = new Date('2026-11-19T00:00:00Z');
+    const viewedProduct = {
+        id: 25, category_id: 4, category_name: 'Hoa len', name: 'Hoa Bé Ngủ Ngoan',
+        description: 'Hoa len móc thủ công quà tặng', price: 200000,
+        stock_quantity: 3, status: 'active', favorite_count: 0, total_sold: 0,
+    };
+    const similarProduct = {
+        ...viewedProduct, id: 26, name: 'Hoa Bé Ngủ Ngoan màu hồng',
+    };
+    const calls = [];
+    const database = { async execute(sql, params = []) {
+        calls.push({ sql, params });
+        if (sql.includes('activity.signal_strength')) return [[]];
+        if (sql.includes('FROM product_view_history history')) {
+            return [[{ ...viewedProduct, signal_strength: 1, behavior_type: 'view', event_at: now }]];
+        }
+        return [[viewedProduct, similarProduct]];
+    } };
+    const controller = createRecommendationController({ database, readUserId: () => 73 });
+    const res = responseRecorder();
+
+    await controller.getForYou({ headers: {} }, res);
+
+    const viewQuery = calls.find((call) => call.sql.includes('FROM product_view_history history'));
+    assert.deepEqual(viewQuery.params, [73]);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.mode, 'personalized');
+    assert.equal(res.body.data[0].id, 26);
+    assert.ok(res.body.data.some((product) => product.id === 25));
+});

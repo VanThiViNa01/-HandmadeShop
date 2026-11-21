@@ -97,6 +97,33 @@ test('a product view starts at one point and decays from last_counted_at', () =>
     assert.ok(olderView[0].recommendation_score < viewed[0].recommendation_score);
 });
 
+test('a recently viewed product remains eligible while a close alternative can rank ahead', () => {
+    const now = Date.parse('2026-11-19T00:00:00Z');
+    const viewedProduct = item(25, {
+        name: 'Hoa Bé Ngủ Ngoan',
+        description: 'Hoa len móc thủ công quà tặng',
+        price: 200000,
+    });
+    const similarAlternative = item(26, {
+        name: 'Hoa Bé Ngủ Ngoan màu hồng',
+        description: 'Hoa len móc thủ công quà tặng',
+        price: 200000,
+    });
+    const ranked = rankForYouProducts({
+        signals: [{
+            ...viewedProduct,
+            signal_strength: 1,
+            behavior_type: 'view',
+            event_at: '2026-11-19T00:00:00Z',
+        }],
+        candidates: [viewedProduct, similarAlternative],
+        now,
+    });
+
+    assert.deepEqual(ranked.map((product) => product.id), [26, 25]);
+    assert.ok(ranked.find((product) => product.id === 25).recommendation_score > 0);
+});
+
 test('need-based search matches real product text and returns no fabricated matches', () => {
     const products = [item(1, { name: 'Móc khóa len hoa', category_name: 'Móc khóa len' }), item(2, { name: 'Bó hoa len' })];
     assert.equal(rankNeedProducts({ query: 'móc khóa len tặng bạn', candidates: products })[0].id, 1);

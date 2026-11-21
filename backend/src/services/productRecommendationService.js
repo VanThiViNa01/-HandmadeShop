@@ -73,6 +73,8 @@ const getSignalAgeDays = (eventAt, now) => {
     return Math.max(0, (now - timestamp) / 86400000);
 };
 
+const VIEWED_PRODUCT_NOVELTY_FACTOR = 0.8;
+
 const rankForYouProducts = ({ signals = [], candidates, limit = 6, now = Date.now() }) => {
     const references = signals.filter((item) => item && Number(item.id) > 0);
     if (!references.length) return rankPopularProducts({ candidates, limit });
@@ -88,14 +90,23 @@ const rankForYouProducts = ({ signals = [], candidates, limit = 6, now = Date.no
     return pool
         .map((product) => {
             const id = Number(product.id);
-            const hasInteraction = references.some((reference) => Number(reference.id) === id);
+            const hasNonViewInteraction = references.some((reference) =>
+                Number(reference.id) === id && reference.behavior_type !== 'view');
+            const hasViewInteraction = references.some((reference) =>
+                Number(reference.id) === id && reference.behavior_type === 'view');
             const score = references.reduce((total, reference) => {
                 const strength = Math.max(1, Number(reference.signal_strength) || 1);
                 const ageDays = getSignalAgeDays(reference.event_at, now);
                 const recency = ageDays === null ? 1 : Math.pow(0.5, ageDays / 45);
                 return total + baseSimilarityScore(reference, product) * strength * recency;
             }, 0);
-            const repetitionPenalty = recentlyPurchased.has(id) ? 0.1 : hasInteraction ? 0.45 : 1;
+            const repetitionPenalty = recentlyPurchased.has(id)
+                ? 0.1
+                : hasNonViewInteraction
+                    ? 0.45
+                    : hasViewInteraction
+                        ? VIEWED_PRODUCT_NOVELTY_FACTOR
+                        : 1;
             return { product, score: score * repetitionPenalty };
         })
         .sort(compareRanked)

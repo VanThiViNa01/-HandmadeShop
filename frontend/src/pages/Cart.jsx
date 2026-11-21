@@ -255,15 +255,17 @@ function Cart() {
 
         <div className="cart-polished-heading">
           <div className="cart-polished-title">
-            <span className="cart-polished-icon">GH</span>
+            <span className="cart-polished-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <path d="M5 8h14l1 12H4L5 8Z" />
+                <path d="M9 9V6a3 3 0 0 1 6 0v3" />
+              </svg>
+            </span>
             <div>
-              <h1>GIỎ HÀNG CỦA BẠN</h1>
-              <p>Chọn những sản phẩm bạn muốn thanh toán</p>
+              <span className="cart-polished-eyebrow">LEN NHÀ MÌNH · GIỎ HÀNG</span>
+              <h1>Giỏ hàng của bạn</h1>
+              <p>Những món len xinh đang chờ về nhà cùng bạn</p>
             </div>
-          </div>
-          <div className="cart-polished-note">
-            <span>Giỏ hàng</span>
-            <strong>chọn món bạn muốn đặt</strong>
           </div>
         </div>
 
@@ -275,11 +277,18 @@ function Cart() {
 
         {!isLoading && cart.items.length === 0 && (
           <div className="cart-empty cart-empty-modern">
-            <span>Giỏ hàng</span>
+            <span className="cart-empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" focusable="false">
+                <path d="M10 17h28l2 24H8l2-24Z" />
+                <path d="M17 19v-6a7 7 0 0 1 14 0v6" />
+                <path d="M19 28c2 2 8 2 10 0" />
+              </svg>
+            </span>
+            <span className="cart-empty-eyebrow">MÓN LEN ĐANG CHỜ BẠN</span>
             <h2>Giỏ hàng đang trống</h2>
-            <p>Bạn có thể tiếp tục xem các sản phẩm len có sẵn trong shop.</p>
+            <p>Hãy khám phá những món len thủ công xinh xắn và chọn món bạn yêu thích.</p>
             <Link className="cart-checkout-button" to="/products">
-              ← Tiếp tục mua sắm
+              Khám phá sản phẩm <span aria-hidden="true">→</span>
             </Link>
           </div>
         )}
@@ -334,7 +343,7 @@ function Cart() {
 
                       <div className="cart-polished-info">
                         <Link to={productLink}>{item.name}</Link>
-                        <small>Phân loại: {item.category_name || 'Sản phẩm len'}</small>
+                        <small>{item.category_name || 'Sản phẩm len'}</small>
                         <em>{Number(item.stock_quantity || 0) > 0 ? 'Còn hàng' : 'Hết hàng'}</em>
                       </div>
 
