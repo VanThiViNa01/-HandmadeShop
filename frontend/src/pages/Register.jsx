@@ -62,7 +62,7 @@ function Register() {
   }
 
   return (
-    <section className="auth-page auth-redesign-page">
+    <section className="auth-page auth-redesign-page auth-register-page">
       <div className="container auth-redesign-container">
         <div className="auth-redesign-shell auth-register-shell">
           <aside className="auth-redesign-aside">
