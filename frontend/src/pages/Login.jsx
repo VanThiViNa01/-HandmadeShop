@@ -102,7 +102,7 @@ function Login() {
 
   if (isCheckingSession) {
     return (
-      <section className="auth-page auth-redesign-page">
+      <section className="auth-page auth-redesign-page auth-login-page">
         <div className="container auth-redesign-container">
           <div className="auth-redesign-shell">
             <AuthBrandPanel />
@@ -116,7 +116,7 @@ function Login() {
   }
 
   return (
-    <section className="auth-page auth-redesign-page">
+    <section className="auth-page auth-redesign-page auth-login-page">
       <div className="container auth-redesign-container">
         <div className="auth-redesign-shell">
           <AuthBrandPanel />
