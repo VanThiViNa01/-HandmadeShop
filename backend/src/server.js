@@ -1,7 +1,8 @@
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
-require("dotenv").config();
+const sepayTestMode = process.env.SEPAY_TEST_MODE === '1';
+if (!sepayTestMode) require("dotenv").config();
 
 const db = require("./config/database");
 const authRoutes = require("./routes/authRoutes");
@@ -26,6 +27,17 @@ const { createCombinedSampleResolver } = require("./services/handmadeCombinedSam
 const { handleCombinedDesignSamplesUpload, handleCombinedRequestImagesUpload } = require("./middleware/uploadMiddleware");
 
 const app = express();
+let sepayTestGuardVerified = false;
+const sepayTestWebhookRoutes = sepayTestMode
+    ? require('./routes/sepayWebhookRoutes').createSepayTestWebhookRoutes({
+        db, isTestMode: true, isGuardVerified: () => sepayTestGuardVerified
+    })
+    : null;
+const sepayLiveWebhookEnabled = !sepayTestMode
+    && require('./services/sepayWebhookService').isSepayLiveWebhookEnabled(process.env);
+const sepayLiveWebhookRoutes = sepayLiveWebhookEnabled
+    ? require('./routes/sepayWebhookRoutes').createSepayLiveWebhookRoutes({ db })
+    : null;
 
 // Uses the original shared pool; every lease verifies configured DB identity and uses UTC.
 // The combined repository is mounted locked unless its explicit schema and production gates are approved.
@@ -42,6 +54,10 @@ const combinedRouter = createCombinedProductionRouter({
 });
 
 app.use(cors());
+// The Test-only SePay webhook must capture signed bytes before the global JSON parser.
+if (sepayTestWebhookRoutes) app.use('/api/webhooks/sepay', sepayTestWebhookRoutes);
+// Live is mounted only when explicitly enabled and both Live credentials are valid.
+if (sepayLiveWebhookRoutes) app.use('/api/webhooks/sepay', sepayLiveWebhookRoutes);
 app.use(express.json());
 app.use("/uploads", express.static(require("./config/uploadRoot")));
 
@@ -93,6 +109,33 @@ app.get("/api/test-db", async (req, res) => {
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, process.env.HANDMADE_TEST_BIND_HOST || undefined, () => {
-    console.log(`Server đang chạy tại http://localhost:${PORT}`);
-});
+async function startServer() {
+    if (sepayTestMode) {
+        await require('./config/sepayTestGuard').verifySepayTestPool(db);
+        sepayTestGuardVerified = true;
+    }
+    return new Promise((resolve, reject) => {
+        const server = app.listen(PORT, process.env.HANDMADE_TEST_BIND_HOST || undefined, () => {
+            console.log(`Server đang chạy tại http://${process.env.HANDMADE_TEST_BIND_HOST || 'localhost'}:${PORT}`);
+            resolve(server);
+        });
+        server.once('error', reject);
+    });
+}
+
+if (sepayTestMode) {
+    if (require.main === module) {
+        startServer().catch(async (error) => {
+            console.error(`SEPAY_TEST_STARTUP_BLOCKED: ${error?.code || 'PREFLIGHT_FAILED'}`);
+            try { await db.end(); } catch { /* keep startup failure output sanitized */ }
+            process.exitCode = 1;
+        });
+    }
+} else {
+    // Preserve the historical behavior for scripts that require server.js.
+    app.listen(PORT, process.env.HANDMADE_TEST_BIND_HOST || undefined, () => {
+        console.log(`Server đang chạy tại http://localhost:${PORT}`);
+    });
+}
+
+module.exports = { app, startServer };

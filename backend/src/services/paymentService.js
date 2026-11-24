@@ -110,7 +110,7 @@ function paymentView(order, payments, ready) {
     } catch (error) { return { ...base, payment_blocked_reason: error.message }; }
 }
 
-async function confirmPayment(db, { orderId, adminId, body }) {
+function validateConfirmationBody(body) {
     if (!body || !['deposit', 'balance', 'full'].includes(body.payment_scope)
         || typeof body.confirmation_key !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(body.confirmation_key)) {
         throw paymentError(400, 'Cần đợt thanh toán cụ thể và mã xác nhận hợp lệ.');
@@ -118,52 +118,80 @@ async function confirmPayment(db, { orderId, adminId, body }) {
     let amount, expectedPaid;
     try { amount = cents(body.amount); expectedPaid = cents(body.expected_paid_amount); } catch { throw paymentError(400, 'Số tiền xác nhận không hợp lệ.'); }
     if (amount <= 0n) throw paymentError(400, 'Số tiền xác nhận phải lớn hơn 0.');
+    return { amount, expectedPaid };
+}
+
+// Shared transaction core for Admin confirmation and the explicitly allowlisted demo flow.
+// The caller owns begin/commit/rollback; this function never creates a second transaction.
+async function confirmPaymentInTransaction(connection, { orderId, adminId, actorId = adminId, body,
+    reportReviewNote = null, schemaReady = false }) {
+    const { amount, expectedPaid } = validateConfirmationBody(body);
+    if (!Number.isSafeInteger(Number(actorId)) || Number(actorId) <= 0) throw paymentError(400, 'Tài khoản xác nhận không hợp lệ.');
+    if (!schemaReady) await requirePaymentSchema(connection);
+    const confirmationKey = body.confirmation_key;
+    const paymentScope = body.payment_scope;
+    const [orders] = await connection.execute('SELECT * FROM orders WHERE id = ? LIMIT 1 FOR UPDATE', [orderId]);
+    const order = orders[0];
+    if (!order) throw paymentError(404, 'Không tìm thấy đơn hàng.');
+    if (order.order_status === 'cancelled') throw paymentError(409, 'Không xác nhận thanh toán cho đơn đã hủy.');
+    const [replays] = await connection.execute('SELECT * FROM payments WHERE confirmation_key = ?', [confirmationKey]);
+    if (replays.length) {
+        const p = replays[0];
+        if (String(p.order_id) !== String(order.id) || p.status !== 'paid' || p.payment_stage !== paymentScope
+            || cents(p.amount) !== amount || cents(p.confirmation_paid_before) !== expectedPaid) throw conflict();
+        if (order.custom_request_id == null && order.payment_method === 'bank_transfer') {
+            await require('./ordinaryTransferReportService').markLatestReportConfirmed(connection,
+                { orderId: order.id, paymentId: p.id, actorId, reviewNote: reportReviewNote });
+        }
+        return { replayed: true };
+    }
+    if (order.custom_request_id == null && order.payment_method === 'cod'
+        && (order.order_status !== 'shipping' || paymentScope !== 'full')) {
+        throw paymentError(409, 'Chỉ xác nhận đã thu đủ tiền COD khi đơn đang ở trạng thái đang giao. Đơn đã giao cần được đối soát riêng.');
+    }
+    const [payments] = await connection.execute('SELECT * FROM payments WHERE order_id = ? ORDER BY id FOR UPDATE', [order.id]);
+    const state = paymentState(order, payments);
+    // Never reinterpret a repeated deposit as a balance confirmation.
+    if (state.stage !== paymentScope || state.amount !== amount || state.paid !== expectedPaid || state.paid + amount > state.total) throw conflict();
+    let confirmedPaymentId = state.pending?.id || null;
+    if (state.pending) {
+        const [updated] = await connection.execute(`UPDATE payments SET payment_stage = ?, status = 'paid', paid_at = NOW(),
+            confirmed_by = ?, confirmation_key = ?, confirmation_paid_before = ?
+            WHERE id = ? AND status IN ('unpaid','pending')`,
+        [state.stage, actorId, confirmationKey, decimal(state.paid), state.pending.id]);
+        if (updated.affectedRows !== 1) throw conflict();
+    } else {
+        const [inserted] = await connection.execute(`INSERT INTO payments
+            (order_id, payment_method, amount, status, payment_stage, paid_at, confirmed_by, confirmation_key, confirmation_paid_before)
+            VALUES (?, ?, ?, 'paid', ?, NOW(), ?, ?, ?)`,
+        [order.id, order.payment_method, decimal(amount), state.stage, actorId, confirmationKey, decimal(state.paid)]);
+        confirmedPaymentId = inserted.insertId;
+    }
+    const nextPaymentStatus = state.paid + amount === state.total ? 'paid' : 'deposit_paid';
+    await connection.execute('UPDATE orders SET payment_status = ? WHERE id = ?', [nextPaymentStatus, order.id]);
+    // Ordinary transfers become ready for fulfillment only after receipt confirmation.
+    if (order.custom_request_id == null && order.payment_method === 'bank_transfer'
+        && order.order_status === 'pending' && nextPaymentStatus === 'paid') {
+        await connection.execute("UPDATE orders SET order_status = 'confirmed' WHERE id = ? AND order_status = 'pending'", [order.id]);
+    }
+    if (order.custom_request_id == null && order.payment_method === 'bank_transfer'
+        && nextPaymentStatus === 'paid' && confirmedPaymentId != null) {
+        await require('./ordinaryTransferReportService').markLatestReportConfirmed(connection,
+            { orderId: order.id, paymentId: confirmedPaymentId, actorId, reviewNote: reportReviewNote });
+    }
+    return { replayed: false };
+}
+
+async function confirmPayment(db, { orderId, adminId, body }) {
+    validateConfirmationBody(body);
     const connection = await db.getConnection();
     let committed = false;
     try {
         await requirePaymentSchema(connection);
         await connection.beginTransaction();
-        const [orders] = await connection.execute('SELECT * FROM orders WHERE id = ? LIMIT 1 FOR UPDATE', [orderId]);
-        const order = orders[0];
-        if (!order) throw paymentError(404, 'Không tìm thấy đơn hàng.');
-        if (order.order_status === 'cancelled') throw paymentError(409, 'Không xác nhận thanh toán cho đơn đã hủy.');
-        const [replays] = await connection.execute('SELECT * FROM payments WHERE confirmation_key = ?', [body.confirmation_key]);
-        if (replays.length) {
-            const p = replays[0];
-            if (String(p.order_id) !== String(order.id) || p.status !== 'paid' || p.payment_stage !== body.payment_scope
-                || cents(p.amount) !== amount || cents(p.confirmation_paid_before) !== expectedPaid) throw conflict();
-            await connection.commit(); committed = true;
-            return { replayed: true };
-        }
-        if (order.custom_request_id == null && order.payment_method === 'cod'
-            && (order.order_status !== 'shipping' || body.payment_scope !== 'full')) {
-            throw paymentError(409, 'Chỉ xác nhận đã thu đủ tiền COD khi đơn đang ở trạng thái đang giao. Đơn đã giao cần được đối soát riêng.');
-        }
-        const [payments] = await connection.execute('SELECT * FROM payments WHERE order_id = ? ORDER BY id FOR UPDATE', [order.id]);
-        const state = paymentState(order, payments);
-        // Never reinterpret a repeated deposit as a balance confirmation.
-        if (state.stage !== body.payment_scope || state.amount !== amount || state.paid !== expectedPaid || state.paid + amount > state.total) throw conflict();
-        if (state.pending) {
-            const [updated] = await connection.execute(`UPDATE payments SET payment_stage = ?, status = 'paid', paid_at = NOW(),
-                confirmed_by = ?, confirmation_key = ?, confirmation_paid_before = ?
-                WHERE id = ? AND status IN ('unpaid','pending')`,
-            [state.stage, adminId, body.confirmation_key, decimal(state.paid), state.pending.id]);
-            if (updated.affectedRows !== 1) throw conflict();
-        } else {
-            await connection.execute(`INSERT INTO payments
-                (order_id, payment_method, amount, status, payment_stage, paid_at, confirmed_by, confirmation_key, confirmation_paid_before)
-                VALUES (?, ?, ?, 'paid', ?, NOW(), ?, ?, ?)`,
-            [order.id, order.payment_method, decimal(amount), state.stage, adminId, body.confirmation_key, decimal(state.paid)]);
-        }
-        const nextPaymentStatus = state.paid + amount === state.total ? 'paid' : 'deposit_paid';
-        await connection.execute('UPDATE orders SET payment_status = ? WHERE id = ?', [nextPaymentStatus, order.id]);
-        // Ordinary transfers become ready for fulfillment only after the admin-confirmed receipt.
-        if (order.custom_request_id == null && order.payment_method === 'bank_transfer'
-            && order.order_status === 'pending' && nextPaymentStatus === 'paid') {
-            await connection.execute("UPDATE orders SET order_status = 'confirmed' WHERE id = ? AND order_status = 'pending'", [order.id]);
-        }
+        const result = await confirmPaymentInTransaction(connection, { orderId, actorId: adminId, body, schemaReady: true });
         await connection.commit(); committed = true;
-        return { replayed: false };
+        return result;
     } catch (error) {
         if (!committed) await connection.rollback();
         if (error.code === 'ER_DUP_ENTRY') throw conflict();
@@ -171,4 +199,5 @@ async function confirmPayment(db, { orderId, adminId, body }) {
     } finally { connection.release(); }
 }
 
-module.exports = { cents, decimal, depositCents, requirePaymentSchema, paymentState, paymentView, confirmPayment };
+module.exports = { cents, decimal, depositCents, requirePaymentSchema, paymentState, paymentView,
+    validateConfirmationBody, confirmPaymentInTransaction, confirmPayment };

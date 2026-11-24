@@ -1,6 +1,11 @@
 // Cấu hình kết nối MySQL/MariaDB sẽ được bổ sung tại đây.
 const mysql = require("mysql2/promise");
-require("dotenv").config();
+const sepayTestMode = process.env.SEPAY_TEST_MODE === '1';
+if (!sepayTestMode) require("dotenv").config();
+
+if (sepayTestMode) {
+    require('./sepayTestGuard').assertSepayTestProcessEnvironment();
+}
 
 // Default remains 3306; fail closed on an invalid explicit port.
 const rawPort = process.env.DB_PORT;

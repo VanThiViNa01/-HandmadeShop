@@ -60,11 +60,13 @@ function OrderProgressIcon({ stepKey }) {
   )
 }
 
-function BankTransferGuide({ order }) {
+function BankTransferGuide({ order, onReportTransfer, isReportingTransfer }) {
   if (order.payment_method !== 'bank_transfer' || ['cancelled', 'canceled'].includes(order.order_status)) return null
   const legacy = order.ordinary_transfer
   if (legacy ? !legacy.can_pay : (!order.next_payment_stage || order.payment_blocked_reason)) return null
   const paymentAmount = legacy ? legacy.amount : order.next_payment_amount
+  const report = order.transfer_report
+  const isAwaitingShop = report?.report?.status === 'reported'
 
   return (
     <section className="order-detail-transfer-process" aria-labelledby="order-transfer-title">
@@ -72,13 +74,34 @@ function BankTransferGuide({ order }) {
         <div>
           <span className="section-eyebrow">THANH TOÁN</span>
           <h2 id="order-transfer-title">Chuyển khoản đơn hàng</h2>
-          <p>Quét mã QR bên dưới. Shop sẽ xác nhận sau khi đối soát.</p>
+          <p>{isAwaitingShop
+            ? 'Thông báo chuyển khoản của bạn đã được gửi. Cửa hàng đang kiểm tra và sẽ cập nhật trạng thái đơn tại đây.'
+            : 'Quét mã QR bên dưới. Shop sẽ xác nhận sau khi đối soát.'}</p>
         </div>
         <strong className="order-detail-transfer-process__amount">{formatCurrency(paymentAmount)}</strong>
       </header>
-      <div className="payment-guide order-detail-bank-guide">
-        <BankTransferQr amount={paymentAmount} content={order.order_code} config={order.bank_transfer_config} />
-      </div>
+      {isAwaitingShop ? (
+        <div className="order-transfer-report-status" role="status">
+          <strong>Đang chờ cửa hàng xác nhận</strong>
+          <span>Đã gửi thông báo chuyển khoản. Vui lòng chờ cửa hàng xác nhận.</span>
+          <small>Thời gian gửi: {formatDate(report.report.reported_at)} · {formatTime(report.report.reported_at)}</small>
+        </div>
+      ) : (
+        <>
+          {report?.report?.status === 'not_received' && <p className="alert alert-warning order-transfer-report-warning" role="status">Cửa hàng chưa xác nhận nhận được tiền. Bạn có thể kiểm tra lại giao dịch rồi gửi thông báo lần nữa.</p>}
+          <div className="payment-guide order-detail-bank-guide">
+            <BankTransferQr amount={paymentAmount} content={order.order_code} config={order.bank_transfer_config} />
+          </div>
+          {report?.available ? (
+            <button className="btn btn-primary-custom order-transfer-report-button" type="button"
+              onClick={onReportTransfer} disabled={!report.can_report || isReportingTransfer}>
+              {isReportingTransfer ? 'Đang gửi thông báo…' : 'Tôi đã chuyển khoản'}
+            </button>
+          ) : (
+            <p className="order-transfer-report-unavailable" role="status">Tính năng thông báo chuyển khoản đang chờ cửa hàng kích hoạt.</p>
+          )}
+        </>
+      )}
     </section>
   )
 }
@@ -91,6 +114,7 @@ function OrderDetail() {
   const [paymentMethod, setPaymentMethod] = useState('cod')
   const [isLoading, setIsLoading] = useState(true)
   const [isSavingPayment, setIsSavingPayment] = useState(false)
+  const [isReportingTransfer, setIsReportingTransfer] = useState(false)
   const [reviewTarget, setReviewTarget] = useState(null)
   const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '' })
   const [isSubmittingReview, setIsSubmittingReview] = useState(false)
@@ -108,6 +132,22 @@ function OrderDetail() {
     setOrder(response.data.data)
     return response.data.data
   }, [id])
+
+  const reportTransfer = async () => {
+    if (isReportingTransfer) return
+    setError('')
+    setMessage('')
+    setIsReportingTransfer(true)
+    try {
+      const response = await api.post(`/orders/${id}/transfer-report`)
+      await loadOrder()
+      setMessage(response.data.message || 'Đã gửi thông báo chuyển khoản cho cửa hàng.')
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Không thể gửi thông báo chuyển khoản. Vui lòng thử lại.')
+    } finally {
+      setIsReportingTransfer(false)
+    }
+  }
 
   useEffect(() => {
     if (!localStorage.getItem('token')) {
@@ -287,6 +327,8 @@ function OrderDetail() {
   const ordinaryProgress = getOrdinaryOrderProgress(order)
   const selectedPaymentMethod = paymentMethods.includes(paymentMethod) ? paymentMethod : paymentMethods[0]
   const customerOrderNote = getCustomerOrderNote(order?.note)
+  const simulatedTransferConfirmed = order?.transfer_report?.report?.status === 'confirmed'
+    && order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:')
 
   return (
     <section className="orders-page order-detail-polished-page order-detail-readable-page order-detail-customer-modern">
@@ -294,6 +336,10 @@ function OrderDetail() {
         {isLoading && <div className="alert alert-light">Đang tải đơn hàng...</div>}
         {error && <div className="alert alert-danger">{error}</div>}
         {message && <div className="alert alert-success">{message}</div>}
+        {simulatedTransferConfirmed && <div className="order-transfer-simulation-notice" role="status">
+          <strong>Thanh toán mô phỏng đã được xác nhận</strong>
+          <span>Đơn hàng đã chuyển sang chờ lấy hàng. Đây không phải giao dịch ngân hàng đã đối soát.</span>
+        </div>}
 
         {order && (
           <>
@@ -368,7 +414,7 @@ function OrderDetail() {
               )}
                 </section>
 
-            <BankTransferGuide order={order} />
+            <BankTransferGuide order={order} onReportTransfer={reportTransfer} isReportingTransfer={isReportingTransfer} />
 
             <div className="order-detail-polished-grid order-detail-ticket-grid order-detail-main-grid">
               <div className="order-detail-main-column order-detail-main-column--details">

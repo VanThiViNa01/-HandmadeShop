@@ -16,8 +16,8 @@ const pending = (patch = {}) => ({ id: 1, order_id: 1, payment_method: 'bank_tra
     payment_stage: 'deposit', paid_at: null, confirmation_key: null, confirmation_paid_before: null, ...patch });
 const payload = (patch = {}) => ({ payment_scope: 'deposit', amount: '200000.00', expected_paid_amount: '0.00', confirmation_key: 'confirmation-test-0001', ...patch });
 
-function harness({ initialOrder = order(), payments = [pending()], incompatible = false, failOrderUpdate = false } = {}) {
-    const store = { state: { orders: [initialOrder], payments }, calls: [], tail: Promise.resolve() };
+function harness({ initialOrder = order(), payments = [pending()], reports = [], incompatible = false, failOrderUpdate = false, failReportUpdate = false } = {}) {
+    const store = { state: { orders: [initialOrder], payments, reports }, calls: [], tail: Promise.resolve() };
     const db = { async getConnection() {
         let local, unlock;
         return {
@@ -42,6 +42,15 @@ function harness({ initialOrder = order(), payments = [pending()], incompatible 
                 if (!local) throw new Error('Transaction missing');
                 if (sql.startsWith('SELECT * FROM orders')) return [local.orders.filter((o) => String(o.id) === String(params[0]))];
                 if (sql.includes('WHERE confirmation_key =')) return [local.payments.filter((p) => p.confirmation_key === params[0])];
+                if (sql.includes('FROM ordinary_transfer_reports')) return [local.reports.filter(r => String(r.order_id) === String(params[0])
+                    && String(r.payment_id) === String(params[1]) && r.status === 'reported').slice(-1).map(r => ({ id: r.id }))];
+                if (sql.startsWith('UPDATE ordinary_transfer_reports') && sql.includes("SET status = 'confirmed'")) {
+                    if (failReportUpdate) throw new Error('Simulated report update failure');
+                    const report = local.reports.find(r => String(r.id) === String(params[2]) && r.status === 'reported');
+                    if (!report) return [{ affectedRows: 0 }];
+                    Object.assign(report, { status: 'confirmed', reviewed_by: params[0], reviewed_at: '2026-11-23 00:00:00', review_note: params[1] });
+                    return [{ affectedRows: 1 }];
+                }
                 if (sql.startsWith('SELECT * FROM payments')) return [local.payments.filter((p) => String(p.order_id) === String(params[0]))];
                 if (sql.startsWith('UPDATE payments')) {
                     const p = local.payments.find((p) => p.id === params[4]);

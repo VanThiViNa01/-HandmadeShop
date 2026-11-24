@@ -133,6 +133,25 @@ test('ordinary bank transfer confirms while pending and COD confirms only while 
     }
 });
 
+test('ordinary transfer admin confirmation marks its report confirmed in the same transaction', async () => {
+    const report = { id: 31, order_id: 1, payment_id: 1, status: 'reported', reviewed_by: null, reviewed_at: null };
+    const h = harness({ initialOrder: order({ custom_request_id: null, payment_method: 'bank_transfer',
+        order_status: 'pending' }), payments: [pending({ payment_stage: 'full', amount: '430000.00' })], reports: [report] });
+    await confirm(h, payload({ payment_scope: 'full', amount: '430000.00' }));
+    assert.equal(h.store.state.payments[0].status, 'paid');
+    assert.equal(h.store.state.orders[0].payment_status, 'paid');
+    assert.equal(h.store.state.reports[0].status, 'confirmed');
+    assert.equal(h.store.state.reports[0].reviewed_by, 9);
+
+    const failed = harness({ initialOrder: order({ custom_request_id: null, payment_method: 'bank_transfer',
+        order_status: 'pending' }), payments: [pending({ payment_stage: 'full', amount: '430000.00' })],
+        reports: [report], failReportUpdate: true });
+    await assert.rejects(confirm(failed, payload({ payment_scope: 'full', amount: '430000.00' })));
+    assert.equal(failed.store.state.payments[0].status, 'pending');
+    assert.equal(failed.store.state.orders[0].payment_status, 'pending');
+    assert.equal(failed.store.state.reports[0].status, 'reported');
+});
+
 test('COD is blocked before shipping and after delivery, without changing payment or order', async () => {
     for (const status of ['pending', 'confirmed', 'processing', 'ready', 'delivered', 'cancelled']) {
         const h = harness({ initialOrder: order({ custom_request_id: null, payment_method: 'cod', order_status: status }),

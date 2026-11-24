@@ -7,6 +7,8 @@ const { requireOrdinaryCheckoutSchema, requireBuyNowCheckoutSchema } = require('
 const { createForUser, notifyAdmins } = require('../services/notificationService');
 const { coordinateColumnsState, coordinateRequestPresent, deliveryCoordinateCapability, readCoordinatePair } = require('../utils/deliveryCoordinates');
 const { lockVoucherForOrder, voucherOrderColumnsState } = require('../services/voucherService');
+const { listSePayEventsForOrder } = require('../services/sepayProviderEventService');
+const { readLatestReport, submitTransferReport, listPendingTransferReports, markReportNotReceived } = require('../services/ordinaryTransferReportService');
 
 const SHIPPING_FEE = 30000;
 
@@ -212,6 +214,10 @@ const getOrderDetailById = async (orderId, userId = null) => {
     const transferQrEligible = orders[0].payment_method === 'bank_transfer'
         && !['cancelled', 'canceled'].includes(orders[0].order_status)
         && (ordinaryTransfer ? ordinaryTransfer.can_pay : Boolean(orderPaymentView.next_payment_stage && !orderPaymentView.payment_blocked_reason));
+    const reportPayment = payments.find(payment => payment.status !== 'paid') || payments[0];
+    const transferReport = orders[0].custom_request_id == null && orders[0].payment_method === 'bank_transfer' && reportPayment
+        ? await readLatestReport(db, { orderId: orders[0].id, paymentId: reportPayment.id })
+        : { available: true, report: null };
 
     return {
         ...orders[0],
@@ -220,6 +226,9 @@ const getOrderDetailById = async (orderId, userId = null) => {
         ...orderPaymentView,
         payment_fully_paid: paymentFullyPaid,
         ordinary_transfer: ordinaryTransfer,
+        transfer_report: { ...transferReport,
+            can_report: Boolean(transferQrEligible && transferReport.available
+                && !['reported', 'confirmed'].includes(transferReport.report?.status)) },
         deposit_required: isCustomOrder,
         deposit_amount: depositAmount,
         deposit_paid: isCustomOrder && paidCents >= depositCents(orders[0].subtotal),
@@ -805,6 +814,21 @@ const getMyOrderDetail = async (req, res) => {
     }
 };
 
+const reportOrdinaryTransfer = async (req, res) => {
+    if (req.user?.role !== 'customer') return res.status(403).json({ success: false, message: 'Chỉ khách hàng sở hữu đơn mới được báo chuyển khoản.' });
+    try {
+        const result = await submitTransferReport(db, { orderId: req.params.id, userId: req.user.id });
+        return res.json({ success: true, ...result,
+            message: result.simulated
+                ? 'Thanh toán mô phỏng đã được xác nhận. Đây không phải giao dịch ngân hàng đã đối soát.'
+                : result.replayed ? 'Shop đã nhận thông báo chuyển khoản của bạn.' : 'Đã gửi thông báo chuyển khoản cho cửa hàng.' });
+    } catch (error) {
+        if (!error.status) console.error('Ordinary transfer report failed:', /^[A-Z0-9_]{1,64}$/.test(error.code || '') ? error.code : 'UNCLASSIFIED');
+        return res.status(error.status || 500).json({ success: false,
+            message: error.status ? error.message : 'Không thể gửi thông báo chuyển khoản. Vui lòng thử lại.' });
+    }
+};
+
 // Always lock the order first, then receipts (same order as payment confirmation).
 // Uses only legacy columns: cancellation protection works BEFORE payment migration.
 const cancellationError = (message) => Object.assign(new Error(message), { status: 409 });
@@ -1183,6 +1207,44 @@ const getAdminOrderDetail = async (req, res) => {
     }
 };
 
+const getAdminSePayEvents = async (req, res) => {
+    if (req.user?.role !== 'admin') return res.status(403).json({ success: false, message: 'Chỉ admin được xem giao dịch SePay.' });
+    try {
+        const [orders] = await db.execute('SELECT id, order_code, custom_request_id, payment_method FROM orders WHERE id = ? LIMIT 1', [req.params.id]);
+        if (!orders.length) return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng' });
+        if (orders[0].custom_request_id != null || orders[0].payment_method !== 'bank_transfer') {
+            return res.json({ success: true, data: { available: true, events: [] } });
+        }
+        const data = await listSePayEventsForOrder(db, { orderId: orders[0].id, orderCode: orders[0].order_code });
+        return res.json({ success: true, data });
+    } catch (error) {
+        console.error('Get Admin SePay events error:', /^[A-Z0-9_]{1,64}$/.test(error?.code || '') ? error.code : 'UNCLASSIFIED');
+        return res.status(500).json({ success: false, message: 'Không thể tải lịch sử giao dịch SePay.' });
+    }
+};
+
+const getPendingOrdinaryTransferReports = async (req, res) => {
+    if (req.user?.role !== 'admin') return res.status(403).json({ success: false, message: 'Chỉ admin được xem báo chuyển khoản.' });
+    try {
+        const data = await listPendingTransferReports(db);
+        return res.json({ success: true, data });
+    } catch (error) {
+        if (!error.status) console.error('Ordinary transfer report list failed:', /^[A-Z0-9_]{1,64}$/.test(error.code || '') ? error.code : 'UNCLASSIFIED');
+        return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : 'Không thể tải danh sách báo chuyển khoản.' });
+    }
+};
+
+const markOrdinaryTransferNotReceived = async (req, res) => {
+    if (req.user?.role !== 'admin') return res.status(403).json({ success: false, message: 'Chỉ admin được xử lý báo chuyển khoản.' });
+    try {
+        const result = await markReportNotReceived(db, { reportId: req.params.reportId, adminId: req.user.id });
+        return res.json({ success: true, data: result, message: 'Đã ghi nhận chưa nhận được tiền; đơn vẫn chưa thanh toán.' });
+    } catch (error) {
+        if (!error.status) console.error('Ordinary transfer report review failed:', /^[A-Z0-9_]{1,64}$/.test(error.code || '') ? error.code : 'UNCLASSIFIED');
+        return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : 'Không thể xử lý báo chuyển khoản.' });
+    }
+};
+
 const updateOrderStatus = async (req, res) => {
     if (req.user?.role !== 'admin') return res.status(403).json({ success: false, message: 'Chỉ admin được cập nhật trạng thái đơn.' });
     const { order_status } = req.body;
@@ -1291,6 +1353,7 @@ const updateOrderStatus = async (req, res) => {
 
 module.exports = {
     confirmOrdinaryTransferPayment,
+    reportOrdinaryTransfer,
     createOrder,
     createBuyNowOrder,
     createOrderFromCustomRequest,
@@ -1302,6 +1365,9 @@ module.exports = {
     requestCancelMyOrder,
     getAdminOrders,
     getAdminOrderDetail,
+    getAdminSePayEvents,
+    getPendingOrdinaryTransferReports,
+    markOrdinaryTransferNotReceived,
     resolveOrderCancelRequest,
     updateOrderStatus,
     statusLabels

@@ -17,6 +17,8 @@ function loadController(filename, { incompatible = false } = {}) {
         if (name === '../services/ordinaryCheckoutService') return require('../src/services/ordinaryCheckoutService');
         if (name === '../config/database') return { getConnection: async () => connection };
         if (name === '../services/paymentService') return service;
+        if (name === '../services/ordinaryTransferReportService') return require('../src/services/ordinaryTransferReportService');
+        if (name === '../services/sepayProviderEventService') return { listSePayEventsForOrder: async () => ({ available: true, events: [] }) };
         if (name === '../services/voucherService') return require('../src/services/voucherService');
         if (name === '../services/notificationService') return { createForUser: async () => false, notifyAdmins: async () => false };
         if (name === '../services/bankTransferQrConfig') return { getPublicBankTransferQrConfig: () => ({ mode: 'demo' }) };

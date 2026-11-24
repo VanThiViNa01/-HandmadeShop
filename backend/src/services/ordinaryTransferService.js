@@ -55,6 +55,8 @@ async function confirmOrdinaryTransfer(db, { orderId, user, body }) {
             order_status = CASE WHEN order_status = 'pending' THEN 'confirmed' ELSE order_status END
             WHERE id = ? AND payment_status IN ('pending','unpaid')`, [orders[0].id]);
         if (orderUpdated.affectedRows !== 1) throw inconsistent();
+        await require('../services/ordinaryTransferReportService').markLatestReportConfirmed(connection,
+            { orderId: orders[0].id, paymentId: state.payment.id, adminId: Number(user.id) });
         await connection.commit(); committed = true;
         return { replayed: false, order_id: orders[0].id, payment_id: state.payment.id };
     } catch (failure) {

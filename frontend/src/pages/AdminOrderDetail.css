@@ -633,6 +633,10 @@
 .admin-order-reconcile-hint { margin: 8px 0; color: #8c682b; font-size: .7rem; }
 .admin-order-confirm-payment { width: 100%; margin-top: 9px; }
 
+.admin-transfer-confirmation-heading { margin-top: 14px; padding-top: 12px; border-top: 1px solid #e8eee6; }
+.admin-transfer-confirmation-heading .section-eyebrow { color: #829087; font-size: .64rem; font-weight: 850; letter-spacing: .1em; }
+.admin-transfer-confirmation-heading h3 { margin: 3px 0 0; color: #2a4634; font-size: .88rem; font-weight: 850; }
+
 .admin-order-person { display: grid; grid-template-columns: 37px minmax(0, 1fr); align-items: center; gap: 10px; margin-bottom: 9px; }
 .admin-order-person > span { display: grid; width: 37px; height: 37px; place-items: center; border-radius: 12px; background: linear-gradient(145deg, #e6efdf, #d5e7d4); color: #41674a; font-size: .9rem; font-weight: 900; }
 .admin-order-person > strong { color: #304637; font-size: .84rem; }
@@ -678,4 +682,58 @@
   .admin-order-actions-card { grid-column: auto; }
   .admin-order-payment-summary { grid-template-columns: minmax(0, 1fr); }
   .admin-order-due-card { min-height: 85px; }
+}
+.admin-transfer-report-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1px solid #c9d9cb;
+  border-radius: 14px;
+  background: #f0f5ef;
+}
+
+.admin-transfer-report-status > div {
+  display: grid;
+  gap: 5px;
+}
+
+.admin-transfer-report-status small {
+  color: #68786d;
+}
+
+.admin-transfer-report-status.is-not_received {
+  background: #fbf6e9;
+  border-color: #e8d8b3;
+}
+
+.admin-transfer-report-queue {
+  margin-bottom: 22px;
+  padding: 22px;
+}
+
+.admin-transfer-report-queue__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.admin-transfer-report-queue__heading h2 {
+  margin: 4px 0 0;
+}
+
+@media (max-width: 640px) {
+  .admin-transfer-report-status,
+  .admin-transfer-report-queue__heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .admin-transfer-report-queue {
+    padding: 16px;
+  }
 }

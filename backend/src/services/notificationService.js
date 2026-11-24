@@ -14,7 +14,7 @@ function safeInternalPath(value) {
 }
 
 function createNotificationService({ pool = db } = {}) {
-    async function createForUser({ userId, type, title, message, targetUrl, dedupeKey }) {
+    async function insertForExecutor(executor, { userId, type, title, message, targetUrl, dedupeKey }) {
         if (!Number.isSafeInteger(Number(userId)) || Number(userId) <= 0) return false;
         const safeType = cleanText(type, 50);
         const safeTitle = cleanText(title, 160);
@@ -22,14 +22,18 @@ function createNotificationService({ pool = db } = {}) {
         const safeUrl = safeInternalPath(targetUrl);
         const safeDedupeKey = cleanText(dedupeKey, 160);
         if (!safeType || !safeTitle || !safeMessage || !safeUrl || !safeDedupeKey) return false;
+        await executor.execute(`INSERT INTO notifications
+            (recipient_user_id, type, title, message, target_url, dedupe_key)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE id = id`, [Number(userId), safeType, safeTitle, safeMessage, safeUrl, safeDedupeKey]);
+        return true;
+    }
+
+    async function createForUser(event) {
         try {
-            await pool.execute(`INSERT INTO notifications
-                (recipient_user_id, type, title, message, target_url, dedupe_key)
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE id = id`, [Number(userId), safeType, safeTitle, safeMessage, safeUrl, safeDedupeKey]);
-            return true;
+            return await insertForExecutor(pool, event);
         } catch (error) {
-            // Notifications are best-effort until the separately reviewed migration is installed.
+            // Notifications are best-effort for ordinary events.
             if (error.code !== 'ER_NO_SUCH_TABLE') console.warn('Notification write skipped:', error.code || 'DB_ERROR');
             return false;
         }
@@ -39,7 +43,7 @@ function createNotificationService({ pool = db } = {}) {
         try {
             const [admins] = await pool.execute("SELECT id FROM users WHERE role = 'admin' AND status = 'active'");
             if (!admins.length) return false;
-            const results = await Promise.all(admins.map((admin) => createForUser({ ...event, userId: admin.id,
+            const results = await Promise.all(admins.map((admin) => insertForExecutor(pool, { ...event, userId: admin.id,
                 dedupeKey: `${event.dedupeKey}:admin:${admin.id}` })));
             return results.every(Boolean);
         } catch (error) {
@@ -48,8 +52,21 @@ function createNotificationService({ pool = db } = {}) {
         }
     }
 
-    return { createForUser, notifyAdmins };
+    // Transactional variant used when a demo confirmation must commit with its audit + notification.
+    async function notifyAdminsInTransaction(executor, event) {
+        const [admins] = await executor.execute("SELECT id FROM users WHERE role = 'admin' AND status = 'active'");
+        if (!admins.length) throw Object.assign(new Error('No active admin notification recipient.'), { code: 'NO_ACTIVE_ADMIN_RECIPIENT' });
+        for (const admin of admins) {
+            const saved = await insertForExecutor(executor, { ...event, userId: admin.id,
+                dedupeKey: `${event.dedupeKey}:admin:${admin.id}` });
+            if (!saved) throw Object.assign(new Error('Admin notification data is invalid.'), { code: 'INVALID_ADMIN_NOTIFICATION' });
+        }
+        return true;
+    }
+
+    return { createForUser, notifyAdmins, notifyAdminsInTransaction };
 }
 
 const service = createNotificationService();
-module.exports = { safeInternalPath, createNotificationService, createForUser: service.createForUser, notifyAdmins: service.notifyAdmins };
+module.exports = { safeInternalPath, createNotificationService, createForUser: service.createForUser,
+    notifyAdmins: service.notifyAdmins, notifyAdminsInTransaction: service.notifyAdminsInTransaction };

@@ -92,6 +92,7 @@ function harness({ mode = 'legacy', schemaOverride, state = {}, failAt } = {}) {
                     return [{insertId:id}];
                 }
                 if(sql.startsWith('UPDATE orders SET order_code')) {local.orders.find(order=>order.id===params[1]).order_code=params[0];return [{affectedRows:1}];}
+                if(sql.includes('FROM ordinary_transfer_reports')) return [[]];
                 if(sql.startsWith('INSERT INTO order_items')) {if(failAt==='item')throw Error('item failure');local.orderItems.push(Array.from(params));return [{affectedRows:1}];}
                 if(sql.startsWith('UPDATE products')) {
                     const p=local.products.find(p=>p.id===params[2]);
@@ -117,6 +118,8 @@ function harness({ mode = 'legacy', schemaOverride, state = {}, failAt } = {}) {
         if(name==='../services/paymentService')return paymentService;
         if(name==='../services/ordinaryCheckoutService')return checkoutService;
         if(name==='../services/ordinaryTransferService')return require('../../src/services/ordinaryTransferService');
+        if(name==='../services/ordinaryTransferReportService')return {readLatestReport:async()=>({available:false,report:null}),submitTransferReport:async()=>{throw Error('Unexpected report submit')},listPendingTransferReports:async()=>[],markReportNotReceived:async()=>{throw Error('Unexpected report review')}};
+        if(name==='../services/sepayProviderEventService')return {listSePayEventsForOrder:async()=>({available:true,events:[]})};
         if(name==='../services/voucherService')return require('../../src/services/voucherService');
         if(name==='../services/notificationService')return {createForUser:async()=>false,notifyAdmins:async()=>false};
         if(name==='../services/bankTransferQrConfig')return {getPublicBankTransferQrConfig:()=>({mode:'demo'})};

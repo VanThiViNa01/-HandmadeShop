@@ -1,0 +1,27 @@
+.admin-transfer-report-queue {
+  margin-bottom: 22px;
+  padding: 22px;
+}
+
+.admin-transfer-report-queue__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.admin-transfer-report-queue__heading h2 {
+  margin: 4px 0 0;
+}
+
+@media (max-width: 640px) {
+  .admin-transfer-report-queue__heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .admin-transfer-report-queue {
+    padding: 16px;
+  }
+}

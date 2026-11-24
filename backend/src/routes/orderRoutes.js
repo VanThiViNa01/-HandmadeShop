@@ -11,6 +11,10 @@ const {
     requestCancelMyOrder,
     getAdminOrders,
     getAdminOrderDetail,
+    getAdminSePayEvents,
+    getPendingOrdinaryTransferReports,
+    markOrdinaryTransferNotReceived,
+    reportOrdinaryTransfer,
     resolveOrderCancelRequest,
     updateOrderStatus
 } = require("../controllers/orderController");
@@ -20,6 +24,9 @@ const { requireAdmin } = require("../middleware/adminMiddleware");
 const router = express.Router();
 
 router.get("/admin/all", verifyToken, requireAdmin, getAdminOrders);
+router.get('/admin/transfer-reports', verifyToken, requireAdmin, getPendingOrdinaryTransferReports);
+router.patch('/admin/transfer-reports/:reportId/not-received', verifyToken, requireAdmin, markOrdinaryTransferNotReceived);
+router.get("/admin/:id/sepay-events", verifyToken, requireAdmin, getAdminSePayEvents);
 router.get("/admin/:id", verifyToken, requireAdmin, getAdminOrderDetail);
 router.patch("/admin/:id/status", verifyToken, requireAdmin, updateOrderStatus);
 router.patch('/admin/:id/ordinary-transfer/confirm', verifyToken, requireAdmin, confirmOrdinaryTransferPayment);
@@ -30,6 +37,7 @@ router.post("/buy-now", verifyToken, createBuyNowOrder);
 router.post("/", verifyToken, createOrder);
 router.get("/", verifyToken, getMyOrders);
 router.get("/:id", verifyToken, getMyOrderDetail);
+router.post('/:id/transfer-report', verifyToken, reportOrdinaryTransfer);
 router.patch("/:id/payment-method", verifyToken, selectPaymentMethodForMyOrder);
 router.post("/:id/cancel-request", verifyToken, requestCancelMyOrder);
 router.patch("/:id/cancel", verifyToken, cancelMyOrder);

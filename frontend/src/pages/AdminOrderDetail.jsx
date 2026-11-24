@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import ConfirmDialog from '../components/ConfirmDialog'
 import api from '../services/api'
@@ -47,6 +47,7 @@ function AdminOrderDetail() {
   const [isResolvingCancel, setIsResolvingCancel] = useState(false)
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false)
   const [showDeliveryLocation, setShowDeliveryLocation] = useState(false)
+  const refreshingRef = useRef(false)
 
   const loadOrder = useCallback(async () => {
     const response = await api.get(`/orders/admin/${id}`)
@@ -54,11 +55,40 @@ function AdminOrderDetail() {
     setOrderStatus(response.data.data.order_status)
   }, [id])
 
+  const refreshDetails = useCallback(async () => {
+    if (refreshingRef.current) return
+    refreshingRef.current = true
+    try {
+      await loadOrder()
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Không thể cập nhật đơn hàng.')
+    } finally {
+      refreshingRef.current = false
+    }
+  }, [loadOrder])
+
   useEffect(() => {
-    loadOrder().catch((requestError) => {
+    refreshDetails().catch((requestError) => {
       setError(requestError.response?.data?.message || 'Không thể tải đơn hàng.')
     })
-  }, [loadOrder])
+  }, [refreshDetails])
+
+  useEffect(() => {
+    let active = true
+    const refresh = async () => {
+      if (!active || document.visibilityState !== 'visible') return
+      await refreshDetails()
+    }
+    const timer = window.setInterval(refresh, 20000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [refreshDetails])
 
   const updateStatus = async (nextStatus = orderStatus) => {
     if (isUpdatingStatus) return
@@ -118,10 +148,29 @@ function AdminOrderDetail() {
   }
 
   const getConfirmPaymentText = () => {
+    if (order?.transfer_report?.report?.status === 'reported') return 'Xác nhận đã nhận tiền'
     if (order?.ordinary_transfer?.can_confirm) return 'Xác nhận đã thực nhận tiền chuyển khoản'
     if (order?.next_payment_stage === 'deposit') return 'Xác nhận đã nhận cọc 50%'
     if (order?.next_payment_stage === 'balance') return 'Xác nhận đã nhận phần còn lại'
     return 'Xác nhận đã nhận thanh toán'
+  }
+
+  const markTransferNotReceived = async () => {
+    const report = order?.transfer_report?.report
+    if (!report || report.status !== 'reported' || isConfirmingPayment) return
+    setError('')
+    setMessage('')
+    setIsConfirmingPayment(true)
+    try {
+      const response = await api.patch(`/orders/admin/transfer-reports/${report.id}/not-received`)
+      await loadOrder()
+      setMessage(response.data.message || 'Đã ghi nhận chưa nhận được tiền.')
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Không thể xử lý báo chuyển khoản.')
+      await loadOrder().catch(() => {})
+    } finally {
+      setIsConfirmingPayment(false)
+    }
   }
 
   const openPaymentConfirm = () => {
@@ -295,6 +344,25 @@ function AdminOrderDetail() {
                       ))}
                     </div>
                   ) : <p className="admin-order-empty-state">Chưa có khoản thanh toán nào được ghi nhận.</p>}
+
+                  {!order.custom_request_id && order.payment_method === 'bank_transfer' && (
+                    <div className="admin-transfer-confirmation-heading">
+                      <span className="section-eyebrow">ĐỐI SOÁT THỦ CÔNG</span>
+                      <h3>Xác nhận chuyển khoản</h3>
+                    </div>
+                  )}
+                  {!order.custom_request_id && order.payment_method === 'bank_transfer' && order.transfer_report?.report && (
+                    <div className={`admin-transfer-report-status is-${order.transfer_report.report.status}`} role="status">
+                      <div><strong>{order.transfer_report.report.status === 'reported' ? 'Khách đã báo chuyển khoản' : order.transfer_report.report.status === 'not_received' ? 'Chưa nhận được tiền' : order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:') ? 'Đã xác nhận thanh toán mô phỏng' : 'Đã xác nhận nhận tiền'}</strong>
+                        <small>Báo lúc {formatDate(order.transfer_report.report.reported_at)} · {formatCurrency(order.transfer_report.report.amount_snapshot)}</small>
+                        {order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:') && <small>Không phải giao dịch ngân hàng đã đối soát.</small>}</div>
+                      {order.transfer_report.report.status === 'reported' && (
+                        <button className="btn btn-outline-custom" type="button" onClick={markTransferNotReceived} disabled={isConfirmingPayment}>
+                          Chưa nhận được tiền
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {(order.ordinary_transfer ? order.ordinary_transfer.blocked_reason : order.payment_blocked_reason) && <p className="alert alert-warning">{order.ordinary_transfer ? order.ordinary_transfer.blocked_reason : order.payment_blocked_reason}</p>}
                   {order.ordinary_transfer?.can_confirm && <p className="admin-order-reconcile-hint">Chỉ xác nhận khi đã kiểm tra tiền thực nhận.</p>}

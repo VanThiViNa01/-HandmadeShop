@@ -131,6 +131,7 @@ function selectionHarness(patch = {}, payments = [], owner = 7) {
         if (name === '../services/ordinaryCheckoutService') return require('../src/services/ordinaryCheckoutService');
         if (name === '../config/database') return { getConnection: async () => connection };
         if (name === '../services/paymentService') return { ...service, requirePaymentSchema: async () => {} };
+        if (name === '../services/ordinaryTransferReportService') return { readLatestReport: async () => ({ available: false, report: null }), submitTransferReport: async () => {}, listPendingTransferReports: async () => [], markReportNotReceived: async () => {} };
         if (name === '../services/notificationService') return { createForUser: async () => false, notifyAdmins: async () => false };
         if (name === '../services/bankTransferQrConfig') return { getPublicBankTransferQrConfig: () => ({ mode: 'demo' }) };
         if (name === '../utils/handmadeOrderMoney') return require('../src/utils/handmadeOrderMoney');
