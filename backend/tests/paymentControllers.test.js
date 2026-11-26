@@ -21,6 +21,7 @@ function loadController(filename, { incompatible = false } = {}) {
         if (name === '../services/sepayProviderEventService') return { listSePayEventsForOrder: async () => ({ available: true, events: [] }) };
         if (name === '../services/voucherService') return require('../src/services/voucherService');
         if (name === '../services/notificationService') return { createForUser: async () => false, notifyAdmins: async () => false };
+        if (name === '../services/loyaltyService') return { createLoyaltyService: () => ({ awardForCompletedOrder: async () => ({ awarded:false, points:0 }) }), calculateEarnedPoints: () => 0 };
         if (name === '../services/bankTransferQrConfig') return { getPublicBankTransferQrConfig: () => ({ mode: 'demo' }) };
         if (name === '../utils/handmadeOrderMoney') return require('../src/utils/handmadeOrderMoney');
         if (name === '../utils/deliveryCoordinates') return require('../src/utils/deliveryCoordinates');

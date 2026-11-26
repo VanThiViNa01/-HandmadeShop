@@ -354,9 +354,12 @@ function CustomRequestDetail() {
 
   useEffect(() => {
     let active = true
-    setDepositFlow({ enabled: false, available: null, checking: false, qrConfig: null, intent: null, error: '' })
-    if (!request?.id || request.status !== 'quotation_confirmed' || request.order) return () => { active = false }
-    setDepositFlow({ enabled: false, available: null, checking: true, qrConfig: null, intent: null, error: '' })
+    const hasDepositIntent = request?.status === 'quotation_confirmed'
+      || (request?.status === 'converted_to_order' && request.order)
+    if (!request?.id || !hasDepositIntent) return () => { active = false }
+    setDepositFlow((current) => current.intent && String(current.intent.custom_request_id) === String(request.id)
+      ? { ...current, checking: true, error: '' }
+      : { enabled: false, available: null, checking: true, qrConfig: null, intent: null, simulationMode: false, error: '' })
     api.get(`/custom-requests/${request.id}/deposit-intent-capability`)
       .then(async (capability) => {
         if (!active) return
@@ -495,15 +498,28 @@ function CustomRequestDetail() {
             <section className="request-process-section request-process-step-four">
               <RequestStepHeading number="04" title="Đơn hàng, thanh toán và giao hàng" description="Thanh toán và trạng thái xử lý đơn là hai thông tin riêng biệt." />
               {request.order ? (
+                <>
                 <section className="quotation-card custom-order-card customer-request-order-card">
                   <div><span className="section-eyebrow">Đơn hàng handmade</span><h3>Đơn hàng đã được tạo</h3><p>Mã đơn <strong>{request.order.order_code}</strong></p></div>
                   <div className="customer-request-order-total"><span>Trạng thái đơn hàng</span><strong>{orderStatusText[request.order.order_status] || request.order.order_status || 'Đang cập nhật'}</strong></div>
-                  <div className="customer-request-payment-hint"><span>Trạng thái thanh toán</span><p>Mở chi tiết đơn để xem khoản thanh toán được shop xác nhận.</p></div>
+                  <div className="customer-request-payment-hint"><span>Tiền cọc đã thanh toán</span><p>{formatCurrency(request.order.deposit_amount || depositFlow.intent?.deposit_amount)}</p></div>
+                  {depositFlow.intent && <div className="customer-request-payment-hint"><span>Số tiền còn lại</span><p>{formatCurrency(request.order.remaining_amount || (Number(depositFlow.intent.total_snapshot) - Number(depositFlow.intent.deposit_amount)))}</p></div>}
                   <Link className="btn btn-primary-custom" to={`/orders/${request.order.id}`}>Xem chi tiết đơn <span aria-hidden="true">→</span></Link>
                 </section>
+                {depositFlow.enabled && depositFlow.intent && <CustomerHandmadeDepositPanel key={request.id} request={request} qrConfig={depositFlow.qrConfig}
+                  initialIntent={depositFlow.intent} simulationMode={depositFlow.simulationMode} onSimulated={(result) => {
+                    setDepositFlow((current) => ({ ...current, intent: result.intent, available: true, enabled: true }))
+                    setRequest((current) => ({ ...current, status: 'converted_to_order', status_label: 'Đã chuyển thành đơn hàng', order: result.order }))
+                  }} />}
+                </>
               ) : request.status === 'quotation_confirmed' && depositFlow.enabled ? (
                 <CustomerHandmadeDepositPanel key={request.id} request={request} qrConfig={depositFlow.qrConfig} initialIntent={depositFlow.intent}
-                  onCreated={({ intent, qrConfig }) => setDepositFlow((current) => ({ ...current, intent, qrConfig }))} />
+                  simulationMode={depositFlow.simulationMode}
+                  onCreated={({ intent, qrConfig, simulationMode }) => setDepositFlow((current) => ({ ...current, intent, qrConfig, simulationMode }))}
+                  onSimulated={(result) => {
+                    setDepositFlow((current) => ({ ...current, intent: result.intent, available: true, enabled: true }))
+                    setRequest((current) => ({ ...current, status: 'converted_to_order', status_label: 'Đã chuyển thành đơn hàng', order: result.order }))
+                  }} />
               ) : request.status === 'quotation_confirmed' && depositFlow.checking ? (
                 <p className="customer-request-order-pending" role="status">Đang kiểm tra thông tin thanh toán cọc…</p>
               ) : request.status === 'quotation_confirmed' && depositFlow.available === false ? (

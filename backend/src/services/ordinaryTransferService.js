@@ -11,8 +11,10 @@ function transferState(order, payments) {
     const total = cents(order.total_amount);
     const subtotal = cents(order.subtotal);
     const discount = order.discount_amount == null ? 0n : cents(order.discount_amount);
+    const shippingDiscount = order.shipping_discount_amount == null ? 0n : cents(order.shipping_discount_amount);
     if (total <= 0n || discount < 0n || discount > subtotal
-        || total !== subtotal - discount + cents(order.shipping_fee)
+        || shippingDiscount < 0n || shippingDiscount > cents(order.shipping_fee)
+        || total !== subtotal - discount + cents(order.shipping_fee) - shippingDiscount
         || String(payment.order_id) !== String(order.id) || payment.payment_method !== 'bank_transfer'
         || cents(payment.amount) !== total) throw inconsistent();
     if (payment.status === 'paid' && payment.paid_at && order.payment_status === 'paid') return { payment, total, paid: true };

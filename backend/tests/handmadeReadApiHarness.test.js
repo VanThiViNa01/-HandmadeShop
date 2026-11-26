@@ -110,6 +110,9 @@ function fixture({ jsonObjects = false, detailPhase, feedback = true, corrupt, c
     const unexpected = new Proxy({}, { get: (_target, name) => Object.defineProperty(() => { counters.legacyCalls++; throw Error('Unexpected legacy handler: ' + String(name)); }, 'name', { value: String(name) }) });
     const workflow = loadSource('controllers/handmadeWorkflowController.js', {
         'fs/promises': require('node:fs/promises'), path: require('node:path'), crypto: require('node:crypto'),
+        '../config/uploadRoot': 'test-upload-root',
+        '../utils/imageValidation': require('../src/utils/imageValidation'),
+        '../services/handmadeCloudflareImageService': { createHandmadeCloudflareImageService: () => ({ generate: async () => ({ items: [] }) }), MAX_PROMPT_LENGTH: 2048 },
         '../config/database': executor, '../services/paymentService': { requirePaymentSchema() { throw Error('No payment operation allowed'); } },
         '../utils/handmadeWorkflow': require('../src/utils/handmadeWorkflow'), '../services/handmadeActivation': require('../src/services/handmadeActivation'),
     });
@@ -118,6 +121,15 @@ function fixture({ jsonObjects = false, detailPhase, feedback = true, corrupt, c
         '../middleware/adminMiddleware': { requireAdmin }, '../middleware/uploadMiddleware': unexpected,
         '../controllers/orderController': unexpected, '../controllers/handmadeWorkflowController': workflow,
         '../controllers/handmadeReadController': readController,
+        './legacyCombinedOfferRoutes': { mountLegacyCombinedOfferRoutes() {} },
+        '../controllers/handmadeIdeaController': { customerOnly: unexpected.customerOnly, ideaRateLimit: unexpected.ideaRateLimit, analyzeHandmadeIdea: unexpected.analyzeHandmadeIdea },
+        '../controllers/handmadeAiPreviewController': {
+            createImageGenerationGate: () => unexpected.imageGenerationGate,
+            createHandmadeAiPreviewController: () => unexpected.handmadeAiPreview,
+            createHandmadeAiQuotaStatusController: () => unexpected.handmadeAiQuotaStatus,
+        },
+        '../services/handmadeAiGenerationQuota': { createHandmadeAiGenerationQuota: () => ({}) },
+        '../controllers/handmadeDepositIntentController': unexpected,
     });
     const app = express(); app.disable('x-powered-by'); app.use(express.json({ limit: '8kb' })); app.use('/api/custom-requests', router);
     app.use((_req, res) => res.status(404).json({ success: false, code: 'ROUTE_NOT_FOUND' }));
@@ -213,10 +225,19 @@ test('new GET routes precede generic detail routes and retain exact authenticati
 test('all existing POST/PATCH routes retain original legacy or inactive-write gates', () => {
     const h = fixture(), routes = h.router.stack.filter(layer => layer.route).map(layer => layer.route);
     for (const route of routes.filter(r => !r.methods.get && r.path !== '/')) {
-        const handlers = route.stack.map(layer => layer.handle); const guard = /ai-options|proposals/.test(route.path) ? h.workflow.inactiveWriteGuard : h.workflow.legacyGuard; assert.ok(handlers.includes(guard), route.path);
+        const handlers = route.stack.map(layer => layer.handle);
+        if (route.path === '/ai/analyze-idea') { assert.equal(handlers[0], verifyToken); assert.ok(handlers.length >= 3); continue; }
+        if (route.path.includes('/deposit-intents')) { assert.equal(handlers[0], verifyToken); assert.ok(handlers.length >= 2); continue; }
+        const guard = route.path === '/ai-design-previews' ? h.router : (/ai-options|proposals/.test(route.path) ? h.workflow.inactiveWriteGuard : h.workflow.legacyGuard);
+        assert.ok(route.path === '/ai-design-previews' ? handlers.length >= 4 : handlers.includes(guard), route.path);
     }
-    const current = fs.readFileSync(path.resolve(__dirname, '../src/routes/customRequestRoutes.js'), 'utf8').split(/\r?\n/).filter(line => !line.includes("require('../controllers/handmadeReadController')") && !/router\.get\('(?:\/admin)?\/:id\/workflow-(?:status|detail)'/.test(line)).join('\n').trim();
-    const previous = fs.readFileSync(path.resolve(__dirname, '../../.code-safety/phase5d1-13d4889c/backend/src/routes/customRequestRoutes.js'), 'utf8').replace(/\r\n/g, '\n').trim(); assert.equal(current, previous);
+    const current = fs.readFileSync(path.resolve(__dirname, '../src/routes/customRequestRoutes.js'), 'utf8');
+    const previous = fs.readFileSync(path.resolve(__dirname, '../../.code-safety/phase5d1-13d4889c/backend/src/routes/customRequestRoutes.js'), 'utf8');
+    const routeBlocks = source => source.match(/router\.(?:get|post|patch)\s*\([\s\S]*?\);/g) || [];
+    const normalize = block => block.replace(/\s+/g, '').replace('depositIntent.guardLegacyOrderCreation,', '');
+    const baselineRoutes = routeBlocks(previous).filter(block => !/workflow(?:-status|-detail)?'/.test(block));
+    const currentRoutes = new Set(routeBlocks(current).map(normalize));
+    for (const block of baselineRoutes) assert.ok(currentRoutes.has(normalize(block)), `Legacy route changed: ${block.split(/[\r\n]/)[0]}`);
 });
 test('both GET endpoints stay SELECT-only, preserve fixture state and keep activation off', async () => {
     for (const [url, actor] of [[customerUrl, owner], [adminUrl, admin]]) { const h = fixture(), before = structuredClone(h.rows), r = await h.get(url, { actor }); assert.equal(r.status, 200); assert.ok(h.calls.every(c => /^SELECT\s/i.test(c.sql))); assert.equal(h.counters.writes, 0); assert.equal(h.counters.poolAttempts, 0); assert.deepEqual(h.rows, before); assert.equal(r.body.data.featureEnabled, false); assert.equal(r.body.data.writesEnabled, false); assert.ok(r.body.data.workflowActionHints.every(hint => hint.enabled === false)); }

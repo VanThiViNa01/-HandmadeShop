@@ -49,13 +49,16 @@ function fixture({ tables = false, registered = false, env = {} } = {}) {
     return { env, columns, request, registration, data, calls, executor, run: (actor = owner) => activation.resolveHandmadeAccess(executor, request, actor, { env }) };
 }
 function response() { return { statusCode: 200, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } }; }
-function controller(f) {
+function controller(f, env = {}) {
     const connection = { rollback: async () => {}, release() {}, execute: f.executor.execute };
-    const sandbox = { module: { exports: {} }, process: { env: {} }, console: { error() {} }, __dirname: path.resolve(__dirname, '../src/controllers'), require(name) {
+    const sandbox = { module: { exports: {} }, process: { env }, console: { error() {} }, __dirname: path.resolve(__dirname, '../src/controllers'), require(name) {
+        if (name === '../config/uploadRoot') return 'test-upload-root';
         if (name === '../config/database') return { execute: async (sql, params) => sql.startsWith('SELECT * FROM custom_requests') ? [[f.request]] : f.executor.execute(sql, params), getConnection: async () => connection };
         if (name === '../services/handmadeActivation') return { ...activation, resolveHandmadeAccess: (executor, request, actor) => activation.resolveHandmadeAccess(executor, request, actor, { env: f.env }) };
         if (name === '../services/paymentService') return { requirePaymentSchema: async () => {} };
         if (name === '../utils/handmadeWorkflow') return require('../src/utils/handmadeWorkflow');
+        if (name === '../utils/imageValidation') return require('../src/utils/imageValidation');
+        if (name === '../services/handmadeCloudflareImageService') return { createHandmadeCloudflareImageService: () => ({ generate: async () => ({ items: [] }) }), MAX_PROMPT_LENGTH: 2048 };
         return require(name);
     } };
     vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../src/controllers/handmadeWorkflowController.js'), 'utf8'), sandbox);
@@ -129,8 +132,11 @@ test('legacy middleware preserves old controls but never calls next for V2 (ON o
     }
 });
 test('all old combined write controllers and pre-upload gate reject even with complete registration', async () => {
-    const f = fixture({ registered: true }), c = controller(f);
-    for (const method of ['sendProposal', 'confirmAndOrder', 'reviseProposal', 'generateAiOptions', 'selectAiOption', 'inactiveWriteGuard']) {
+    const f = fixture({ registered: true });
+        for (const method of ['sendProposal', 'confirmAndOrder', 'reviseProposal', 'generateAiOptions', 'selectAiOption', 'inactiveWriteGuard']) {
+        // AI generation is independently disabled in this fixture; give it safe fake local settings to exercise its guard path.
+        const sandboxEnv = method === 'generateAiOptions' ? { HANDMADE_AI_ENABLED: 'true', HANDMADE_AI_PROVIDER: 'cloudflare-workers-ai', HANDMADE_AI_QUOTA_APPROVED: 'true', CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), CLOUDFLARE_API_TOKEN: 'MOCK_ONLY_NOT_A_REAL_TOKEN' } : {};
+        const c = controller(f, sandboxEnv);
         const res = response(); await c[method]({ params: { id: 1 }, user: owner, body: { workflow_version: 2, enabled: true } }, res);
         assert.equal(res.statusCode, 503, method);
     }
@@ -143,17 +149,22 @@ test('workflow API exposes backend classification only, never enables AI from ta
 function routes(filename) {
     const recorded = [], router = Object.fromEntries(['get','post','patch'].map(method => [method, (route, ...handlers) => recorded.push({ method, route, handlers })]));
     const named = name => Object.defineProperty(() => {}, 'name', { value: name });
-    const modules = new Proxy({}, { get: (_, key) => named(key) });
+    const modules = new Proxy({}, { get: (_, key) => {
+        if (key === 'createHandmadeAiGenerationQuota') return () => ({});
+        if (key === 'createHandmadeAiQuotaStatusController' || key === 'createImageGenerationGate' || key === 'createHandmadeAiPreviewController') return () => named(String(key));
+        return named(key);
+    } });
     const sandbox = { module: { exports: {} }, require(name) { if (name === 'express') return { Router: () => router }; return modules; } };
     vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../src/routes', filename), 'utf8'), sandbox); return recorded;
 }
 test('every existing request mutation has a guard; creation remains legacy and new writes are gated before upload', () => {
     for (const file of ['customRequestRoutes.js','designSampleRoutes.js']) {
         for (const { method, route, handlers } of routes(file)) {
-            if (method === 'get' || route === '/') continue;
+            // Text analysis is authenticated/rate-limited and does not mutate request state.
+            if (method === 'get' || route === '/' || route === '/ai/analyze-idea' || route.includes('/deposit-intents')) continue;
             const names = handlers.map(h => h.name);
             const newWrite = /ai-options|proposals/.test(route);
-            const guard = newWrite ? 'inactiveWriteGuard' : 'legacyGuard';
+            const guard = route === '/ai-design-previews' ? 'createImageGenerationGate' : (route === '/admin/:id/create-order' ? 'legacyGuard' : (newWrite ? 'inactiveWriteGuard' : 'legacyGuard'));
             assert.ok(names.includes(guard), file + ' ' + route);
             assert.ok(names.indexOf('verifyToken') < names.indexOf(guard));
             if (names.includes('handleDesignSampleUpload')) assert.ok(names.indexOf(guard) < names.indexOf('handleDesignSampleUpload'));

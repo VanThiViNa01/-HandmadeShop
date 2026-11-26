@@ -526,6 +526,24 @@ section.admin-page.admin-custom-request-detail-page > header.admin-heading.admin
   .admin-request-contact-links { grid-template-columns: minmax(0, 1fr); }
 }
 .handmade-deposit-panel { margin-top: 14px; }
+.handmade-deposit-panel__heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; margin-bottom: 16px; }
+.handmade-deposit-panel__heading h2 { margin: 5px 0 0; color: #294638; font-size: 1.05rem; }
+.handmade-deposit-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.handmade-deposit-status { display: inline-flex; align-items: center; border-radius: 999px; padding: 6px 10px; background: #fff4dc; color: #805b21; font-size: .76rem; font-weight: 700; white-space: nowrap; }
+.handmade-deposit-status--confirmed { background: #e7f4eb; color: #315e47; }
+.handmade-deposit-status--cancelled { background: #fae8e8; color: #934747; }
+.handmade-deposit-demo-badge { display: inline-flex; align-items: center; width: fit-content; padding: 3px 8px; border: 1px solid #d7e5ce; border-radius: 999px; background: #edf5e8; color: #4e704d; font-size: .68rem; font-weight: 800; }
+.handmade-deposit-admin-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 0 0 16px; }
+.handmade-deposit-admin-summary > div { min-width: 0; padding: 10px 12px; border: 1px solid #e4ebe2; border-radius: 11px; background: #f6f9f5; }
+.handmade-deposit-admin-summary dt { color: #718076; font-size: .75rem; }
+.handmade-deposit-admin-summary dd { margin: 4px 0 0; color: #29483a; font-weight: 700; overflow-wrap: anywhere; }
+.handmade-deposit-success { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 11px 12px; border: 1px solid #d5e8d7; border-radius: 12px; background: #f0f8f0; color: #315e47; }
+.handmade-deposit-success__icon { display: grid; width: 25px; height: 25px; flex: 0 0 25px; place-items: center; border-radius: 50%; background: #dcefe0; color: #3b754e; font-weight: 900; }
+.handmade-deposit-success > div { display: grid; gap: 4px; min-width: 0; }
+.handmade-deposit-success p { margin: 0; color: #607563; font-size: .78rem; }
+.handmade-deposit-success a { color: #416c4d; font-size: .77rem; font-weight: 700; }
 @media (max-width: 700px) {
   .admin-custom-request-detail-page .handmade-deposit-panel { padding: 16px; }
+  .admin-custom-request-detail-page .handmade-deposit-panel__heading { flex-direction: column; }
+  .admin-custom-request-detail-page .handmade-deposit-admin-summary { grid-template-columns: 1fr; }
 }

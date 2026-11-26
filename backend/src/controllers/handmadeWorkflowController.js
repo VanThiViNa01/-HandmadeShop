@@ -253,5 +253,6 @@ function createLegacyGuard({ db: guardDb = db } = {}) {
 const legacyGuard = createLegacyGuard();
 async function inactiveWriteGuard(req, res) {
     try { await requireSchema(); } catch (error) { return sendError(res, error); }
+    return res.status(503).json({ success: false, code: 'HANDMADE_V2_WRITES_DISABLED', message: 'Chức năng này hiện chưa sẵn sàng.' });
 }
 module.exports = { getWorkflow, sendProposal, confirmAndOrder, reviseProposal, generateAiOptions, selectAiOption, legacyGuard, createLegacyGuard, inactiveWriteGuard };

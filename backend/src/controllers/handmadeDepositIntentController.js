@@ -6,6 +6,9 @@ const { createHandmadeDepositIntentService } = require('../services/handmadeDepo
 const service = createHandmadeDepositIntentService({ pool: db });
 const safeMessage = (error) => error?.status ? error.message : 'Chưa thể xử lý khoản cọc lúc này.';
 const isOperational = async () => service.enabledBy() && getPublicBankTransferQrConfig().mode === 'live' && await service.schemaReady();
+const isSimulationSelected = () => {
+    try { return service.simulationMode().selected; } catch { return false; }
+};
 
 const capability = async (_req, res) => {
     let enabled = false;
@@ -14,6 +17,7 @@ const capability = async (_req, res) => {
     try { deliveryCoordinatesAvailable = await service.coordinatesReady(); } catch { deliveryCoordinatesAvailable = false; }
     return res.set('Cache-Control', 'no-store').json({ success: true, data: {
         enabled, delivery_coordinates_available: deliveryCoordinatesAvailable,
+        simulation_mode: enabled && isSimulationSelected(),
         qrConfig: enabled ? getPublicBankTransferQrConfig() : undefined,
     } });
 };
@@ -22,8 +26,11 @@ const customerIntent = async (req, res) => {
     try {
         if (!(await isOperational())) return res.status(404).json({ success: false, code: 'DEPOSIT_FLOW_DISABLED' });
         if (req.user?.role !== 'customer') return res.status(403).json({ success: false, code: 'CUSTOMER_REQUIRED' });
+        const simulationMode = service.simulationMode();
         const intent = await service.getCustomerIntent({ requestId: req.params.id, customerId: req.user.id });
-        return res.set('Cache-Control', 'no-store').json({ success: true, data: { intent, qrConfig: getPublicBankTransferQrConfig() } });
+        return res.set('Cache-Control', 'no-store').json({ success: true, data: {
+            intent, qrConfig: getPublicBankTransferQrConfig(), simulation_mode: simulationMode.selected,
+        } });
     } catch (error) {
         return res.status(error.status || 503).json({ success: false, code: error.code || 'DEPOSIT_FLOW_UNAVAILABLE', message: safeMessage(error) });
     }
@@ -33,13 +40,15 @@ const createCustomerIntent = async (req, res) => {
     try {
         if (!(await isOperational())) return res.status(404).json({ success: false, code: 'DEPOSIT_FLOW_DISABLED' });
         if (req.user?.role !== 'customer') return res.status(403).json({ success: false, code: 'CUSTOMER_REQUIRED' });
+        const simulationMode = service.simulationMode();
         const result = await service.createOrGet({ requestId: req.params.id, customerId: req.user.id,
             quotationId: req.body?.quotation_id, body: req.body });
-        if (!result.replayed) void notifyAdmins({ type: 'handmade_deposit_pending', title: 'Khoản cọc handmade cần đối soát',
+        if (!result.replayed && !simulationMode.selected) void notifyAdmins({ type: 'handmade_deposit_pending', title: 'Khoản cọc handmade cần đối soát',
             message: 'Khách đã tạo thông tin thanh toán cọc; chỉ xác nhận sau khi kiểm tra giao dịch ngân hàng.',
             targetUrl: `/admin/custom-requests/${req.params.id}`, dedupeKey: `deposit-intent:${result.intent.id}:created` });
         return res.status(result.replayed ? 200 : 201).set('Cache-Control', 'no-store').json({ success: true,
-            data: { intent: result.intent, amounts: result.amounts, qrConfig: getPublicBankTransferQrConfig(), replayed: result.replayed } });
+            data: { intent: result.intent, amounts: result.amounts, qrConfig: getPublicBankTransferQrConfig(),
+                simulation_mode: simulationMode.selected, replayed: result.replayed } });
     } catch (error) {
         return res.status(error.status || 503).json({ success: false, code: error.code || 'DEPOSIT_FLOW_UNAVAILABLE', message: safeMessage(error) });
     }
@@ -49,6 +58,12 @@ const reportTransfer = async (req, res) => {
     try {
         if (!(await isOperational())) return res.status(404).json({ success: false, code: 'DEPOSIT_FLOW_DISABLED' });
         if (req.user?.role !== 'customer') return res.status(403).json({ success: false, code: 'CUSTOMER_REQUIRED' });
+        const simulationMode = service.simulationMode();
+        if (simulationMode.selected) {
+            const result = await service.simulateAndCreateOrder({ requestId: req.params.id, customerId: req.user.id });
+            return res.status(result.replayed ? 200 : 201).set('Cache-Control', 'no-store').json({ success: true,
+                data: { reported: true, simulated: true, ...result } });
+        }
         const intent = await service.getCustomerIntent({ requestId: req.params.id, customerId: req.user.id });
         if (intent?.status !== 'pending') return res.status(409).json({ success: false, code: 'DEPOSIT_NOT_PENDING', message: 'Chỉ có thể báo chuyển khoản cho khoản cọc đang chờ xác nhận.' });
         const notified = await notifyAdmins({ type: 'handmade_deposit_transfer_reported', title: 'Khách báo đã chuyển khoản cọc',
@@ -65,7 +80,8 @@ const adminIntent = async (req, res) => {
     try {
         if (!(await isOperational())) return res.status(404).json({ success: false, code: 'DEPOSIT_FLOW_DISABLED' });
         const intent = await service.getAdminIntent({ requestId: req.params.id });
-        return res.set('Cache-Control', 'no-store').json({ success: true, data: { intent } });
+        return res.set('Cache-Control', 'no-store').json({ success: true,
+            data: { intent, simulation_mode: isSimulationSelected() } });
     } catch (error) {
         return res.status(error.status || 503).json({ success: false, code: error.code || 'DEPOSIT_FLOW_UNAVAILABLE', message: safeMessage(error) });
     }

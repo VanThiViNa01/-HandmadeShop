@@ -4,12 +4,16 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
-function harness({ role = 'customer', intent = { id: 9, status: 'pending' }, notificationResult = true } = {}) {
+function harness({ role = 'customer', intent = { id: 9, status: 'pending' }, notificationResult = true, simulation = false } = {}) {
   const calls = { lookups: [], adminEvents: [], paymentsTouched: false }
   const service = {
     enabledBy: () => true,
     schemaReady: async () => true,
+    simulationMode: () => ({ selected: simulation }),
     getCustomerIntent: async (args) => { calls.lookups.push(args); return intent },
+    simulateAndCreateOrder: async (args) => { calls.simulationArgs = args; return { simulated: true, replayed: false,
+      intent: { id: 9, custom_request_id: '12', status: 'confirmed', confirmation_source: 'simulation' },
+      order: { id: 45, payment_status: 'deposit_paid' } } },
   }
   const notifications = {
     createForUser: async () => false,
@@ -68,4 +72,15 @@ test('notification storage failure does not claim the transfer report was delive
   await h.controller.reportTransfer(h.req, h.res)
   assert.equal(h.res.statusCode, 503)
   assert.equal(h.res.body.code, 'NOTIFICATION_UNAVAILABLE')
+})
+
+test('demo report invokes the guarded simulation service and avoids manual-transfer notification', async () => {
+  const h = harness({ simulation: true })
+  await h.controller.reportTransfer(h.req, h.res)
+  assert.equal(h.res.statusCode, 201)
+  assert.equal(h.res.body.data.simulated, true)
+  assert.equal(h.calls.simulationArgs.requestId, '12')
+  assert.equal(h.calls.simulationArgs.customerId, 7)
+  assert.equal(h.calls.lookups.length, 0)
+  assert.equal(h.calls.adminEvents.length, 0)
 })

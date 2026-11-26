@@ -39,6 +39,12 @@ function createNotificationService({ pool = db } = {}) {
         }
     }
 
+    async function createForUserInTransaction(executor, event) {
+        const saved = await insertForExecutor(executor, event);
+        if (!saved) throw Object.assign(new Error('Notification data is invalid.'), { code: 'INVALID_USER_NOTIFICATION' });
+        return true;
+    }
+
     async function notifyAdmins(event) {
         try {
             const [admins] = await pool.execute("SELECT id FROM users WHERE role = 'admin' AND status = 'active'");
@@ -64,9 +70,10 @@ function createNotificationService({ pool = db } = {}) {
         return true;
     }
 
-    return { createForUser, notifyAdmins, notifyAdminsInTransaction };
+    return { createForUser, createForUserInTransaction, notifyAdmins, notifyAdminsInTransaction };
 }
 
 const service = createNotificationService();
 module.exports = { safeInternalPath, createNotificationService, createForUser: service.createForUser,
+    createForUserInTransaction: service.createForUserInTransaction,
     notifyAdmins: service.notifyAdmins, notifyAdminsInTransaction: service.notifyAdminsInTransaction };

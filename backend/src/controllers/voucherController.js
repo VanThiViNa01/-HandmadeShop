@@ -1,5 +1,5 @@
 const db = require('../config/database');
-const { cents, decimal, normalizeVoucherCode, requireVoucherSchema, voucherVisibilityColumnState, requirePublicVoucherSchema, quoteVoucher, fail } = require('../services/voucherService');
+const { cents, decimal, normalizeVoucherCode, requireVoucherSchema, voucherVisibilityColumnState, requirePublicVoucherSchema, voucherFeatureState, voucherLoyaltyColumnsState, quoteVoucher, fail } = require('../services/voucherService');
 
 const cleanMoney = (value, field, allowZero = true) => {
     try {
@@ -12,10 +12,11 @@ const cleanMoney = (value, field, allowZero = true) => {
 function normalizePayload(body = {}) {
     const code = normalizeVoucherCode(body.code);
     const discountType = body.discount_type;
-    if (!['percent', 'fixed'].includes(discountType)) throw fail(400, 'Loại giảm giá không hợp lệ.');
-    const value = cleanMoney(body.discount_value, 'Mức giảm', false);
+    if (!['percent', 'fixed', 'free_shipping'].includes(discountType)) throw fail(400, 'Loại giảm giá không hợp lệ.');
+    const value = cleanMoney(body.discount_value ?? (discountType === 'free_shipping' ? '0' : ''), 'Mức giảm', discountType === 'free_shipping');
     const valueCents = cents(value);
     if (discountType === 'percent' && valueCents > 10000n) throw fail(400, 'Mức giảm theo phần trăm không được vượt quá 100%.');
+    if (discountType === 'free_shipping' && valueCents !== 0n) throw fail(400, 'Mã giảm phí vận chuyển không cần nhập giá trị giảm.');
     const maxDiscountAmount = body.max_discount_amount === '' || body.max_discount_amount == null
         ? null : cleanMoney(body.max_discount_amount, 'Mức giảm tối đa', false);
     const minOrderAmount = cleanMoney(body.min_order_amount ?? '0', 'Giá trị đơn tối thiểu');
@@ -27,27 +28,33 @@ function normalizePayload(body = {}) {
     }
     const usageLimit = body.usage_limit === '' || body.usage_limit == null ? null : Number(body.usage_limit);
     if (usageLimit != null && (!Number.isSafeInteger(usageLimit) || usageLimit < 1 || usageLimit > 2147483647)) throw fail(400, 'Giới hạn lượt dùng phải là số nguyên dương.');
+    const customerUsageLimit = body.customer_usage_limit === '' || body.customer_usage_limit == null ? null : Number(body.customer_usage_limit);
+    if (customerUsageLimit != null && (!Number.isSafeInteger(customerUsageLimit) || customerUsageLimit < 1 || customerUsageLimit > 2147483647)) throw fail(400, 'Giới hạn lượt dùng mỗi khách phải là số nguyên dương.');
     const isActive = body.is_active === true || body.is_active === 1 || body.is_active === '1' ? 1
         : body.is_active === false || body.is_active === 0 || body.is_active === '0' ? 0 : null;
     if (isActive == null) throw fail(400, 'Trạng thái voucher không hợp lệ.');
     const isPublic = body.is_public === true || body.is_public === 1 || body.is_public === '1' ? 1
         : body.is_public === false || body.is_public === 0 || body.is_public === '0' || body.is_public == null ? 0 : null;
     if (isPublic == null) throw fail(400, 'Phạm vi hiển thị voucher không hợp lệ.');
-    return { code, discountType, value, maxDiscountAmount, minOrderAmount, startsAt, expiresAt, usageLimit, isActive, isPublic };
+    return { code, discountType, value, maxDiscountAmount, minOrderAmount, startsAt, expiresAt, usageLimit, customerUsageLimit, isActive, isPublic };
 }
 
 const adminList = async (req, res) => {
     try {
         await requireVoucherSchema(db);
         const hasPublicFlag = await voucherVisibilityColumnState(db);
+        const features = await voucherFeatureState(db);
+        const hasLoyaltyOrigin = await voucherLoyaltyColumnsState(db);
         const [rows] = await db.execute(`SELECT v.id,v.code,v.discount_type,v.discount_value,v.max_discount_amount,
-            v.min_order_amount,v.starts_at,v.expires_at,v.usage_limit,v.is_active,v.created_at,v.updated_at,
+            v.min_order_amount,v.starts_at,v.expires_at,v.usage_limit,${features.customer_usage_limit ? 'v.customer_usage_limit' : 'NULL AS customer_usage_limit'},v.is_active,v.created_at,v.updated_at,
             ${hasPublicFlag ? 'v.is_public' : '0 AS is_public'},
+            ${hasLoyaltyOrigin ? 'v.owner_user_id,v.issued_source,v.issued_environment' : "NULL AS owner_user_id,'admin' AS issued_source,NULL AS issued_environment"},
             (SELECT COUNT(*) FROM orders o WHERE o.voucher_id=v.id AND o.custom_request_id IS NULL
                 AND (o.order_status <> 'cancelled' OR o.payment_status IN ('paid','deposit_paid')
                     OR EXISTS (SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.status='paid'))) AS used_count
             FROM vouchers v ORDER BY v.created_at DESC, v.id DESC`);
-        return res.json({ success: true, data: rows, capabilities: { public_visibility: hasPublicFlag } });
+        return res.json({ success: true, data: rows, capabilities: { public_visibility: hasPublicFlag, loyalty_origin: hasLoyaltyOrigin,
+            customer_usage_limit: features.customer_usage_limit, shipping_discount: features.shipping_discount } });
     } catch (error) {
         if (!error.status) console.error('Voucher list error:', error.code || error.message);
         return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : 'Không thể tải danh sách mã giảm giá.' });
@@ -63,6 +70,7 @@ const publicList = async (req, res) => {
         }
         const requestedLimit = Number(req.query.limit || 50);
         const limit = Number.isSafeInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+        const hasLoyaltyOrigin = await voucherLoyaltyColumnsState(db);
         const [rows] = await db.execute(`SELECT v.code,v.discount_type,v.discount_value,v.max_discount_amount,
                 v.min_order_amount,v.starts_at,v.expires_at,
                 (v.usage_limit IS NULL OR (SELECT COUNT(*) FROM orders o WHERE o.voucher_id=v.id
@@ -71,6 +79,7 @@ const publicList = async (req, res) => {
                         OR EXISTS (SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.status='paid'))) < v.usage_limit) AS has_uses
             FROM vouchers v
             WHERE v.is_public=1 AND v.is_active=1 AND v.starts_at<=NOW() AND v.expires_at>NOW()
+              ${hasLoyaltyOrigin ? "AND v.issued_source='admin'" : ''}
             HAVING has_uses=1
             ORDER BY v.expires_at ASC,v.id DESC LIMIT ?`, [limit]);
         const data = rows.map(({ has_uses, ...voucher }) => {
@@ -99,16 +108,16 @@ const adminCreate = async (req, res) => {
         connection = await db.getConnection();
         await requireVoucherSchema(connection);
         const hasPublicFlag = await voucherVisibilityColumnState(connection);
+        const features = await voucherFeatureState(connection);
+        const hasLoyaltyOrigin = await voucherLoyaltyColumnsState(connection);
+        if ((data.discountType === 'free_shipping' && !features.shipping_discount)
+            || (data.customerUsageLimit != null && !features.customer_usage_limit)) throw fail(503, 'Tùy chọn voucher này cần migration voucher đã được phê duyệt.');
         if (data.isPublic && !hasPublicFlag) throw fail(503, 'Chưa thể công khai voucher trước khi cập nhật schema hiển thị ưu đãi.');
-        const [result] = hasPublicFlag
-            ? await connection.execute(`INSERT INTO vouchers
-                (code,discount_type,discount_value,max_discount_amount,min_order_amount,starts_at,expires_at,usage_limit,is_active,is_public)
-                VALUES (?,?,?,?,?,?,?,?,?,?)`, [data.code,data.discountType,data.value,data.maxDiscountAmount,data.minOrderAmount,
-                data.startsAt,data.expiresAt,data.usageLimit,data.isActive,data.isPublic])
-            : await connection.execute(`INSERT INTO vouchers
-                (code,discount_type,discount_value,max_discount_amount,min_order_amount,starts_at,expires_at,usage_limit,is_active)
-                VALUES (?,?,?,?,?,?,?,?,?)`, [data.code,data.discountType,data.value,data.maxDiscountAmount,data.minOrderAmount,
-                data.startsAt,data.expiresAt,data.usageLimit,data.isActive]);
+        const columns = ['code','discount_type','discount_value','max_discount_amount','min_order_amount','starts_at','expires_at','usage_limit','is_active'];
+        const values = [data.code,data.discountType,data.value,data.maxDiscountAmount,data.minOrderAmount,data.startsAt,data.expiresAt,data.usageLimit,data.isActive];
+        if (features.customer_usage_limit) { columns.push('customer_usage_limit'); values.push(data.customerUsageLimit); }
+        if (hasPublicFlag) { columns.push('is_public'); values.push(data.isPublic); }
+        const [result] = await connection.execute(`INSERT INTO vouchers (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`, values);
         const [rows] = await connection.execute('SELECT * FROM vouchers WHERE id=? LIMIT 1', [result.insertId]);
         return res.status(201).json({ success: true, data: rows[0], message: 'Đã tạo mã giảm giá.' });
     } catch (error) {
@@ -127,19 +136,21 @@ const adminUpdate = async (req, res) => {
         connection = await db.getConnection();
         await requireVoucherSchema(connection);
         const hasPublicFlag = await voucherVisibilityColumnState(connection);
+        const features = await voucherFeatureState(connection);
+        const hasLoyaltyOrigin = await voucherLoyaltyColumnsState(connection);
+        if ((data.discountType === 'free_shipping' && !features.shipping_discount)
+            || (data.customerUsageLimit != null && !features.customer_usage_limit)) throw fail(503, 'Tùy chọn voucher này cần migration voucher đã được phê duyệt.');
         if (data.isPublic && !hasPublicFlag) throw fail(503, 'Chưa thể công khai voucher trước khi cập nhật schema hiển thị ưu đãi.');
         await connection.beginTransaction();
-        const [current] = await connection.execute('SELECT id FROM vouchers WHERE id=? LIMIT 1 FOR UPDATE', [id]);
+        const [current] = await connection.execute(`SELECT id,${hasLoyaltyOrigin ? 'issued_source' : "'admin' AS issued_source"} FROM vouchers WHERE id=? LIMIT 1 FOR UPDATE`, [id]);
         if (!current.length) throw fail(404, 'Không tìm thấy mã giảm giá.');
-        if (hasPublicFlag) {
-            await connection.execute(`UPDATE vouchers SET code=?,discount_type=?,discount_value=?,max_discount_amount=?,
-                min_order_amount=?,starts_at=?,expires_at=?,usage_limit=?,is_active=?,is_public=? WHERE id=?`,
-            [data.code,data.discountType,data.value,data.maxDiscountAmount,data.minOrderAmount,data.startsAt,data.expiresAt,data.usageLimit,data.isActive,data.isPublic,id]);
-        } else {
-            await connection.execute(`UPDATE vouchers SET code=?,discount_type=?,discount_value=?,max_discount_amount=?,
-                min_order_amount=?,starts_at=?,expires_at=?,usage_limit=?,is_active=? WHERE id=?`,
-            [data.code,data.discountType,data.value,data.maxDiscountAmount,data.minOrderAmount,data.startsAt,data.expiresAt,data.usageLimit,data.isActive,id]);
-        }
+        if (current[0].issued_source === 'loyalty') throw fail(409, 'Voucher đổi từ điểm thưởng không thể chỉnh sửa.');
+        const assignments = ['code=?','discount_type=?','discount_value=?','max_discount_amount=?','min_order_amount=?','starts_at=?','expires_at=?','usage_limit=?','is_active=?'];
+        const values = [data.code,data.discountType,data.value,data.maxDiscountAmount,data.minOrderAmount,data.startsAt,data.expiresAt,data.usageLimit,data.isActive];
+        if (features.customer_usage_limit) { assignments.push('customer_usage_limit=?'); values.push(data.customerUsageLimit); }
+        if (hasPublicFlag) { assignments.push('is_public=?'); values.push(data.isPublic); }
+        values.push(id);
+        await connection.execute(`UPDATE vouchers SET ${assignments.join(',')} WHERE id=?`, values);
         await connection.commit();
         const [rows] = await connection.execute('SELECT * FROM vouchers WHERE id=? LIMIT 1', [id]);
         return res.json({ success: true, data: rows[0], message: 'Đã cập nhật mã giảm giá.' });
@@ -160,8 +171,15 @@ const adminSetStatus = async (req, res) => {
         if (!Number.isSafeInteger(id) || id < 1 || active == null) throw fail(400, 'Thông tin trạng thái không hợp lệ.');
         connection = await db.getConnection();
         await requireVoucherSchema(connection);
-        const [result] = await connection.execute('UPDATE vouchers SET is_active=? WHERE id=?', [active,id]);
-        if (!result.affectedRows) return res.status(404).json({ success: false, message: 'Không tìm thấy mã giảm giá.' });
+        const hasLoyaltyOrigin = await voucherLoyaltyColumnsState(connection);
+        const [result] = await connection.execute(`UPDATE vouchers SET is_active=? WHERE id=?${hasLoyaltyOrigin ? " AND issued_source='admin'" : ''}`, [active,id]);
+        if (!result.affectedRows) {
+            if (hasLoyaltyOrigin) {
+                const [current] = await connection.execute('SELECT issued_source FROM vouchers WHERE id=? LIMIT 1', [id]);
+                if (current[0]?.issued_source === 'loyalty') throw fail(409, 'Voucher đổi từ điểm thưởng không thể chỉnh sửa.');
+            }
+            return res.status(404).json({ success: false, message: 'Không tìm thấy mã giảm giá.' });
+        }
         return res.json({ success: true, message: active ? 'Đã bật mã giảm giá.' : 'Đã tắt mã giảm giá.' });
     } catch (error) {
         if (!error.status) console.error('Voucher status error:', error.code || error.message);
@@ -197,7 +215,8 @@ const validateForCheckout = async (req, res) => {
         }
         let subtotalCents = 0n;
         for (const item of items) subtotalCents += cents(item.price) * BigInt(item.quantity);
-        const quote = await quoteVoucher(connection, { code, subtotal: decimal(subtotalCents) });
+        const shippingFee = '30000.00';
+        const quote = await quoteVoucher(connection, { code, subtotal: decimal(subtotalCents), shippingFee, userId: req.user.id });
         return res.json({ success: true, data: { ...quote, subtotal: decimal(subtotalCents) } });
     } catch (error) {
         if (!error.status) console.error('Voucher validation error:', error.code || error.message);
@@ -205,4 +224,23 @@ const validateForCheckout = async (req, res) => {
     } finally { connection?.release(); }
 };
 
-module.exports = { publicList, adminList, adminCreate, adminUpdate, adminSetStatus, validateForCheckout };
+const adminUsageHistory = async (req, res) => {
+    try {
+        await requireVoucherSchema(db);
+        const id = Number(req.params.id);
+        if (!Number.isSafeInteger(id) || id < 1) throw fail(400, 'Mã voucher không hợp lệ.');
+        const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+        const [rows] = await db.execute(`SELECT o.id AS order_id,o.order_code,o.user_id,u.full_name AS customer_name,
+                o.created_at,o.order_status,o.payment_status,o.subtotal,o.discount_amount,
+                o.shipping_fee,o.total_amount
+            FROM orders o JOIN users u ON u.id=o.user_id
+            WHERE o.voucher_id=? AND o.custom_request_id IS NULL
+            ORDER BY o.created_at DESC,o.id DESC LIMIT ?`, [id, limit]);
+        return res.json({ success: true, data: rows });
+    } catch (error) {
+        if (!error.status) console.error('Voucher history error:', error.code || error.message);
+        return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : 'Không thể tải lịch sử sử dụng mã.' });
+    }
+};
+
+module.exports = { publicList, adminList, adminUsageHistory, adminCreate, adminUpdate, adminSetStatus, validateForCheckout };

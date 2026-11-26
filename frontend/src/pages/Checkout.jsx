@@ -80,9 +80,11 @@ function Checkout() {
   const [voucherError, setVoucherError] = useState('')
   const [isCheckingVoucher, setIsCheckingVoucher] = useState(false)
   const [publicVouchers, setPublicVouchers] = useState([])
+  const [loyaltyVouchers, setLoyaltyVouchers] = useState([])
   const [isVoucherPickerOpen, setIsVoucherPickerOpen] = useState(false)
   const [isLoadingPublicVouchers, setIsLoadingPublicVouchers] = useState(false)
   const [publicVoucherError, setPublicVoucherError] = useState('')
+  const voucherRequestSequence = useRef(0)
   const submission = useRef('idle')
   const buyNowIntent = useMemo(() => readBuyNowIntent(location.state), [location.state])
   const isBuyNowMode = Boolean(buyNowIntent)
@@ -162,8 +164,12 @@ function Checkout() {
     0,
   )
   const totalQuantity = selectedItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0)
-  const voucherDiscount = Number(appliedVoucher?.discount_amount || 0)
-  const total = Math.max(0, selectedSubtotal - voucherDiscount) + (selectedItems.length > 0 ? SHIPPING_FEE : 0)
+  const shippingFee = selectedItems.length > 0 ? SHIPPING_FEE : 0
+  const voucherBasis = JSON.stringify([shippingFee, ...selectedItems.map((item) => [item.cart_item_id, item.product_id, item.quantity, item.subtotal])])
+  const effectiveVoucher = appliedVoucher?.basis === voucherBasis ? appliedVoucher : null
+  const voucherDiscount = Number(effectiveVoucher?.discount_amount || 0)
+  const shippingVoucherDiscount = Number(effectiveVoucher?.shipping_discount_amount || 0)
+  const total = Math.max(0, selectedSubtotal - voucherDiscount) + Math.max(0, shippingFee - shippingVoucherDiscount)
   const isShippingInfoComplete = [
     formData.receiver_name,
     formData.receiver_phone,
@@ -197,6 +203,8 @@ function Checkout() {
   )
 
   const handleVoucherCodeChange = (event) => {
+    voucherRequestSequence.current += 1
+    setIsCheckingVoucher(false)
     setVoucherCode(event.target.value)
     setAppliedVoucher(null)
     setVoucherError('')
@@ -208,19 +216,45 @@ function Checkout() {
     const normalizedCode = String(code || '').trim()
     if (!normalizedCode) { setVoucherError('Nhập mã giảm giá để kiểm tra.'); return }
     if (selectedItems.length === 0) { setVoucherError('Chưa có sản phẩm để áp dụng mã.'); return }
+    const requestVersion = ++voucherRequestSequence.current
     try {
       setIsCheckingVoucher(true)
       const payload = isBuyNowMode
         ? { code: normalizedCode, product_id: buyNowIntent.product_id, quantity: buyNowIntent.quantity }
         : { code: normalizedCode, cart_item_ids: selectedCartItemIds }
       const response = await api.post('/vouchers/validate', payload)
-      setAppliedVoucher(response.data.data)
+      if (requestVersion === voucherRequestSequence.current) {
+        setAppliedVoucher({ ...response.data.data, basis: voucherBasis })
+      }
     } catch (requestError) {
-      setVoucherError(requestError.response?.data?.message || 'Không thể áp dụng mã giảm giá.')
+      if (requestVersion === voucherRequestSequence.current) setVoucherError(requestError.response?.data?.message || 'Không thể áp dụng mã giảm giá.')
     } finally {
-      setIsCheckingVoucher(false)
+      if (requestVersion === voucherRequestSequence.current) setIsCheckingVoucher(false)
     }
   }
+
+  useEffect(() => {
+    if (!appliedVoucher?.code || appliedVoucher.basis === voucherBasis) return
+    const code = appliedVoucher.code
+    let active = true
+    const requestVersion = ++voucherRequestSequence.current
+    setIsCheckingVoucher(true)
+    const payload = isBuyNowMode
+      ? { code, product_id: buyNowIntent.product_id, quantity: buyNowIntent.quantity }
+      : { code, cart_item_ids: selectedCartItemIds }
+    api.post('/vouchers/validate', payload).then((response) => {
+      if (!active || requestVersion !== voucherRequestSequence.current) return
+      setAppliedVoucher({ ...response.data.data, basis: voucherBasis })
+      setVoucherError('')
+    }).catch((requestError) => {
+      if (!active || requestVersion !== voucherRequestSequence.current) return
+      setAppliedVoucher(null)
+      setVoucherError(requestError.response?.data?.message || 'Giỏ hàng đã thay đổi nên mã giảm giá không còn áp dụng được.')
+    }).finally(() => {
+      if (active && requestVersion === voucherRequestSequence.current) setIsCheckingVoucher(false)
+    })
+    return () => { active = false }
+  }, [voucherBasis, appliedVoucher?.code, appliedVoucher?.basis, isBuyNowMode, buyNowIntent, selectedCartItemIds])
 
   const handleApplyVoucher = (event) => {
     event.preventDefault()
@@ -240,8 +274,12 @@ function Checkout() {
     }
     try {
       setIsLoadingPublicVouchers(true)
-      const response = await api.get('/vouchers/public', { params: { subtotal: selectedSubtotal, limit: 50 } })
-      setPublicVouchers(Array.isArray(response.data?.data) ? response.data.data : [])
+      const [publicResponse, loyaltyResponse] = await Promise.all([
+        api.get('/vouchers/public', { params: { subtotal: selectedSubtotal, limit: 50 } }),
+        api.get('/loyalty'),
+      ])
+      setPublicVouchers(Array.isArray(publicResponse.data?.data) ? publicResponse.data.data : [])
+      setLoyaltyVouchers(Array.isArray(loyaltyResponse.data?.data?.vouchers) ? loyaltyResponse.data.data.vouchers : [])
     } catch (requestError) {
       setPublicVoucherError(requestError.response?.data?.message || 'Chưa thể tải mã ưu đãi. Bạn vẫn có thể nhập mã thủ công.')
     } finally {
@@ -408,6 +446,10 @@ function Checkout() {
                 <span>Mã giảm giá · {createdOrder.voucher_code}</span>
                 <strong>−{formatCurrency(createdOrder.discount_amount)}</strong>
               </div>}
+              {Number(createdOrder.shipping_discount_amount || 0) > 0 && <div>
+                <span>Giảm phí vận chuyển</span>
+                <strong>−{formatCurrency(createdOrder.shipping_discount_amount)}</strong>
+              </div>}
               <div>
                 <span>Tổng thanh toán</span>
                 <strong>{formatCurrency(createdOrder.total_amount)}</strong>
@@ -547,12 +589,24 @@ function Checkout() {
                 {isVoucherPickerOpen && <div className="checkout-voucher-picker" aria-live="polite">
                   {isLoadingPublicVouchers ? <p className="checkout-voucher-picker-state">Đang tải mã ưu đãi…</p>
                     : publicVoucherError ? <p className="checkout-voucher-picker-state is-error" role="alert">{publicVoucherError}</p>
-                      : publicVouchers.length === 0 ? <p className="checkout-voucher-picker-state">Hiện chưa có mã công khai phù hợp.</p>
-                        : publicVouchers.map((voucher) => (
+                      : publicVouchers.length === 0 && loyaltyVouchers.length === 0 ? <p className="checkout-voucher-picker-state">Hiện chưa có mã ưu đãi phù hợp.</p>
+                        : <>
+                        {loyaltyVouchers.length > 0 && <div className="checkout-loyalty-vouchers"><strong>Voucher của bạn</strong>{loyaltyVouchers.map(voucher => {
+                          const inPeriod = voucher.is_active && new Date(voucher.starts_at) <= new Date() && new Date(voucher.expires_at) > new Date()
+                          const eligible = inPeriod && selectedSubtotal >= Number(voucher.min_order_amount)
+                          const checkoutVoucher = { ...voucher, eligible }
+                          return <div className={`checkout-voucher-option ${eligible ? '' : 'is-ineligible'}`} key={`loyalty-${voucher.id}`}>
+                            <div className="checkout-voucher-option__details"><strong>{voucher.code}</strong><span>{voucher.discount_type === 'free_shipping' ? `Giảm phí giao hàng${Number(voucher.max_discount_amount) > 0 ? ` · tối đa ${formatCurrency(voucher.max_discount_amount)}` : ''}` : voucher.discount_type === 'percent' ? `Giảm ${Number(voucher.discount_value)}%` : `Giảm ${formatCurrency(voucher.discount_value)}`}</span><small>Đơn tối thiểu {formatCurrency(voucher.min_order_amount)}</small>{!inPeriod && <small className="checkout-voucher-option__reason">Voucher chưa đến hạn hoặc đã hết hạn.</small>}{inPeriod && !eligible && <small className="checkout-voucher-option__reason">Đơn hàng chưa đạt giá trị tối thiểu.</small>}</div>
+                            <button type="button" disabled={!eligible || isCheckingVoucher} onClick={() => handleSelectPublicVoucher(checkoutVoucher)}>{eligible ? 'Dùng mã' : 'Chưa đủ điều kiện'}</button>
+                          </div>
+                        })}</div>}
+                        {publicVouchers.length > 0 && <div className="checkout-loyalty-vouchers"><strong>Mã công khai</strong>{publicVouchers.map((voucher) => (
                           <div className={`checkout-voucher-option ${voucher.eligible ? '' : 'is-ineligible'}`} key={voucher.code}>
                             <div className="checkout-voucher-option__details">
                               <strong>{voucher.code}</strong>
-                              <span>{voucher.discount_type === 'percent'
+                              <span>{voucher.discount_type === 'free_shipping'
+                                ? `Miễn phí vận chuyển${Number(voucher.max_discount_amount) > 0 ? ` · tối đa ${formatCurrency(voucher.max_discount_amount)}` : ''}`
+                                : voucher.discount_type === 'percent'
                                 ? `Giảm ${Number(voucher.discount_value)}%${Number(voucher.max_discount_amount) > 0 ? ` · tối đa ${formatCurrency(voucher.max_discount_amount)}` : ''}`
                                 : `Giảm ${formatCurrency(voucher.discount_value)}`}</span>
                               <small>Đơn tối thiểu {formatCurrency(voucher.min_order_amount)}</small>
@@ -562,10 +616,11 @@ function Checkout() {
                               {voucher.eligible ? 'Dùng mã' : 'Chưa đủ điều kiện'}
                             </button>
                           </div>
-                        ))}
+                        ))}</div>}
+                        </>}
                 </div>}
                 {voucherError && <p className="checkout-voucher-error" role="alert">{voucherError}</p>}
-                {appliedVoucher && <p className="checkout-voucher-success" role="status">Đã áp dụng {appliedVoucher.code}: giảm {formatCurrency(appliedVoucher.discount_amount)}. Mã sẽ được kiểm tra lại khi đặt hàng.</p>}
+                {effectiveVoucher && <div className="checkout-voucher-success" role="status"><span>Đã áp dụng <strong>{effectiveVoucher.code}</strong></span><span>Tiết kiệm {formatCurrency(Number(effectiveVoucher.discount_amount || 0) + Number(effectiveVoucher.shipping_discount_amount || 0))}</span><button type="button" onClick={() => { setAppliedVoucher(null); setVoucherCode(''); setVoucherError(''); voucherRequestSequence.current += 1; setIsCheckingVoucher(false) }}>Gỡ mã</button></div>}
               </form>
 
               <div className="checkout-summary-lines">
@@ -574,13 +629,17 @@ function Checkout() {
                   <strong>{formatCurrency(selectedSubtotal)}</strong>
                 </div>
                 {voucherDiscount > 0 && <div className="checkout-voucher-discount-line">
-                  <span>Giảm giá{appliedVoucher?.code ? ` · ${appliedVoucher.code}` : ''}</span>
+                  <span>Giảm giá{effectiveVoucher?.code ? ` · ${effectiveVoucher.code}` : ''}</span>
                   <strong>−{formatCurrency(voucherDiscount)}</strong>
                 </div>}
                 <div>
                   <span>Phí vận chuyển</span>
-                  <strong>{formatCurrency(SHIPPING_FEE)}</strong>
+                  <strong>{formatCurrency(shippingFee)}</strong>
                 </div>
+                {shippingVoucherDiscount > 0 && <div className="checkout-voucher-discount-line">
+                  <span>Giảm phí vận chuyển</span>
+                  <strong>−{formatCurrency(shippingVoucherDiscount)}</strong>
+                </div>}
                 <div className="total">
                   <span>Tổng thanh toán</span>
                   <strong>{formatCurrency(total)}</strong>

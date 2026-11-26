@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import ConfirmDialog from '../components/ConfirmDialog'
 import api from '../services/api'
+import AdminLoyaltyPanel from '../components/AdminLoyaltyPanel'
 
 const formatDate = (value) => value ? new Date(value).toLocaleDateString('vi-VN') : ''
 
@@ -10,6 +11,7 @@ function AdminCustomers() {
   const [error, setError] = useState('')
   const [deletingCustomerId, setDeletingCustomerId] = useState(null)
   const [customerToDelete, setCustomerToDelete] = useState(null)
+  const [section, setSection] = useState(() => new URLSearchParams(window.location.search).has('tab') ? 'loyalty' : 'customers')
 
   const loadCustomers = async () => {
     const response = await api.get('/admin/customers')
@@ -50,6 +52,13 @@ function AdminCustomers() {
 
       {message && <div className="alert alert-success">{message}</div>}
       {error && <div className="alert alert-danger">{error}</div>}
+
+      <div className="admin-customer-section-tabs" role="tablist" aria-label="Quản lý khách hàng">
+        <button type="button" role="tab" aria-selected={section === 'customers'} className={section === 'customers' ? 'is-active' : ''} onClick={() => setSection('customers')}>Khách hàng</button>
+        <button type="button" role="tab" aria-selected={section === 'loyalty'} className={section === 'loyalty' ? 'is-active' : ''} onClick={() => setSection('loyalty')}>Tích điểm & đổi thưởng</button>
+      </div>
+
+      {section === 'loyalty' ? <AdminLoyaltyPanel /> : <>
 
       <div className="admin-table-card">
         <div className="table-responsive">
@@ -94,7 +103,7 @@ function AdminCustomers() {
           </table>
         </div>
         {customers.length === 0 && <p>Chưa có khách hàng nào.</p>}
-      </div>
+      </div></>}
       <ConfirmDialog
         open={Boolean(customerToDelete)}
         title="Xóa khách hàng khỏi danh sách?"

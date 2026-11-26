@@ -15,6 +15,7 @@ const {
     getPendingOrdinaryTransferReports,
     markOrdinaryTransferNotReceived,
     reportOrdinaryTransfer,
+    reportHandmadeBalanceTransfer,
     resolveOrderCancelRequest,
     updateOrderStatus
 } = require("../controllers/orderController");
@@ -38,6 +39,7 @@ router.post("/", verifyToken, createOrder);
 router.get("/", verifyToken, getMyOrders);
 router.get("/:id", verifyToken, getMyOrderDetail);
 router.post('/:id/transfer-report', verifyToken, reportOrdinaryTransfer);
+router.post('/:id/handmade-balance/transfer-report', verifyToken, reportHandmadeBalanceTransfer);
 router.patch("/:id/payment-method", verifyToken, selectPaymentMethodForMyOrder);
 router.post("/:id/cancel-request", verifyToken, requestCancelMyOrder);
 router.patch("/:id/cancel", verifyToken, cancelMyOrder);

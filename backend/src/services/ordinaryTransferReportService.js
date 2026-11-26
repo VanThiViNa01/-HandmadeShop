@@ -1,6 +1,6 @@
 const db = require('../config/database');
-const { paymentState, decimal, confirmPaymentInTransaction } = require('./paymentService');
-const { createForUser, notifyAdmins, notifyAdminsInTransaction } = require('./notificationService');
+const { cents, requirePaymentSchema, paymentState, decimal, confirmPaymentInTransaction } = require('./paymentService');
+const { createForUser, createForUserInTransaction, notifyAdmins, notifyAdminsInTransaction } = require('./notificationService');
 const { randomUUID } = require('node:crypto');
 
 const reportError = (status, message) => Object.assign(new Error(message), { status });
@@ -15,21 +15,29 @@ function parsePositiveId(value) {
     return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-function resolveManualTransferSimulation(env, orderId, ownerId) {
+function resolveManualTransferSimulation(env) {
     if (env?.MANUAL_TRANSFER_SIMULATION !== '1') return { selected: false };
-    const currentOrderId = parsePositiveId(orderId);
-    const allowlisted = String(env.MANUAL_TRANSFER_SIMULATION_ORDER_IDS || '')
-        .split(',').map(parsePositiveId).filter(Boolean);
-    if (!currentOrderId || !allowlisted.includes(currentOrderId)) return { selected: false };
-    const testUserId = parsePositiveId(env.MANUAL_TRANSFER_SIMULATION_TEST_USER_ID);
+    // Simulation is available only in an explicitly marked development demo.
+    // Production (or an unset NODE_ENV) always keeps the manual review flow.
+    if (env.NODE_ENV !== 'development' || env.MANUAL_TRANSFER_SIMULATION_ENV !== 'demo') return { selected: false };
     const systemUserId = parsePositiveId(env.MANUAL_TRANSFER_SIMULATION_SYSTEM_USER_ID);
-    if (!testUserId || !systemUserId) {
+    const databaseName = String(env.MANUAL_TRANSFER_SIMULATION_DATABASE_NAME || '').trim();
+    if (!systemUserId || !/^[A-Za-z0-9_]+$/.test(databaseName)) {
         throw reportError(503, 'Mô phỏng chuyển khoản chưa được cấu hình đầy đủ ở máy chủ.');
     }
-    if (Number(ownerId) !== testUserId) {
-        throw reportError(409, 'Đơn được đánh dấu kiểm thử không thuộc tài khoản kiểm thử đã cấu hình.');
+    const databaseHost = String(env.DB_HOST || 'localhost').trim().toLowerCase();
+    if (!['localhost', '127.0.0.1', '::1'].includes(databaseHost)) {
+        throw reportError(503, 'Mô phỏng chuyển khoản chỉ được phép khi database ở máy cục bộ.');
     }
-    return { selected: true, testUserId, systemUserId };
+    return { selected: true, systemUserId, databaseName };
+}
+
+async function requireSimulationDatabase(connection, expectedDatabaseName) {
+    const [rows] = await connection.execute('SELECT DATABASE() AS database_name');
+    const actualDatabaseName = String(rows[0]?.database_name || '');
+    if (!actualDatabaseName || actualDatabaseName.toLowerCase() !== expectedDatabaseName.toLowerCase()) {
+        throw reportError(503, 'Mô phỏng chuyển khoản chỉ được phép trên database demo đã cấu hình.');
+    }
 }
 
 async function requireSimulationSystemUser(connection, systemUserId) {
@@ -84,7 +92,8 @@ async function submitTransferReport(pool = db, { orderId, userId }, {
         const order = orders[0];
         if (!order) throw reportError(404, 'Không tìm thấy đơn hàng.');
         if (!isEligibleOrder(order)) throw reportError(409, 'Chỉ có thể báo chuyển khoản cho đơn bán sẵn đang chờ thanh toán.');
-        const simulation = resolveManualTransferSimulation(env, order.id, order.user_id);
+        const simulation = resolveManualTransferSimulation(env);
+        if (simulation.selected) await requireSimulationDatabase(connection, simulation.databaseName);
 
         const [payments] = await connection.execute('SELECT * FROM payments WHERE order_id = ? ORDER BY id FOR UPDATE', [order.id]);
         let state;
@@ -159,6 +168,89 @@ async function submitTransferReport(pool = db, { orderId, userId }, {
     }
     return { replayed: result.replayed, simulated: Boolean(result.simulated), report_id: result.report_id,
         reported_at: result.reported_at };
+}
+
+async function submitHandmadeBalanceTransfer(pool = db, { orderId, userId }, {
+    env = process.env, notifyAdmin = notifyAdmins,
+    notifySimulation = notifyAdminsInTransaction,
+    notifyCustomer = createForUserInTransaction,
+} = {}) {
+    if (!Number.isSafeInteger(Number(userId)) || Number(userId) <= 0) throw reportError(401, 'Vui lòng đăng nhập để báo chuyển khoản.');
+    const simulation = resolveManualTransferSimulation(env);
+    const connection = await pool.getConnection();
+    let transactionStarted = false;
+    let committed = false;
+    let result;
+    try {
+        await requirePaymentSchema(connection);
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const [orders] = await connection.execute('SELECT * FROM orders WHERE id = ? AND user_id = ? LIMIT 1 FOR UPDATE', [orderId, userId]);
+        const order = orders[0];
+        if (!order) throw reportError(404, 'Không tìm thấy đơn hàng.');
+        if (order.custom_request_id == null || order.payment_method !== 'bank_transfer'
+            || order.cancel_request_status === 'pending' || ['cancelled', 'canceled'].includes(order.order_status)) {
+            throw reportError(409, 'Chỉ có thể báo chuyển khoản cho đơn Handmade hợp lệ.');
+        }
+
+        let systemUser = null;
+        if (simulation.selected) {
+            await requireSimulationDatabase(connection, simulation.databaseName);
+            systemUser = await requireSimulationSystemUser(connection, simulation.systemUserId);
+        }
+        const [payments] = await connection.execute('SELECT * FROM payments WHERE order_id = ? ORDER BY id FOR UPDATE', [order.id]);
+        let state;
+        try { state = paymentState(order, payments); }
+        catch { throw reportError(409, 'Thông tin thanh toán cần được cửa hàng đối soát.'); }
+
+        if (simulation.selected && state.paid === state.total && state.stage == null) {
+            const simulatedBalance = payments.find(payment => payment.payment_stage === 'balance' && payment.status === 'paid'
+                && String(payment.confirmed_by) === String(systemUser.id) && String(payment.confirmation_key || '').startsWith('sim_')
+                && cents(payment.amount) === state.total - state.deposit);
+            if (!simulatedBalance || order.payment_status !== 'paid') throw reportError(409, 'Đơn hàng đã thanh toán đủ.');
+            await connection.commit(); committed = true;
+            result = { simulated: true, replayed: true, order_id: order.id, amount: decimal(cents(simulatedBalance.amount)),
+                deposit_amount: decimal(state.deposit), paid_amount: decimal(state.total), remaining_amount: '0.00', paid_at: simulatedBalance.paid_at };
+        } else {
+            if (state.stage !== 'balance' || state.amount <= 0n || state.paid !== state.deposit) {
+                throw reportError(409, 'Đơn hàng không còn khoản thanh toán Handmade cần xử lý.');
+            }
+            if (simulation.selected) {
+                const confirmationKey = `sim_${randomUUID()}`;
+                await confirmPaymentInTransaction(connection, { orderId: order.id, actorId: systemUser.id,
+                    body: { payment_scope: 'balance', amount: decimal(state.amount), expected_paid_amount: decimal(state.paid), confirmation_key: confirmationKey } });
+                const [confirmedPayments] = await connection.execute('SELECT id, amount, paid_at FROM payments WHERE confirmation_key = ? AND order_id = ? LIMIT 1', [confirmationKey, order.id]);
+                if (!confirmedPayments[0]) throw reportError(409, 'Không đọc lại được khoản thanh toán vừa xác nhận.');
+                const balance = decimal(state.total - state.paid - state.amount);
+                const adminEvent = { type: 'handmade_balance_payment_simulated', title: 'Đã xác nhận phần thanh toán còn lại (Demo)',
+                    message: `Đơn ${order.order_code} · ${Number(decimal(state.amount)).toLocaleString('vi-VN')}đ · mô phỏng thanh toán Handmade.`,
+                    targetUrl: `/admin/orders/${order.id}`, dedupeKey: `handmade-balance-payment:${order.id}:simulation` };
+                await notifySimulation(connection, adminEvent);
+                await notifyCustomer(connection, { userId: order.user_id, type: 'handmade_balance_payment_simulated',
+                    title: 'Thanh toán thành công', message: `Đã ghi nhận ${Number(decimal(state.amount)).toLocaleString('vi-VN')}đ cho phần còn lại của đơn ${order.order_code}.`,
+                    targetUrl: `/orders/${order.id}`, dedupeKey: `handmade-balance-payment:${order.id}:simulation:customer` });
+                await connection.commit(); committed = true;
+                result = { simulated: true, replayed: false, order_id: order.id, amount: decimal(state.amount),
+                    deposit_amount: decimal(state.deposit), paid_amount: decimal(state.paid + state.amount), remaining_amount: balance,
+                    paid_at: confirmedPayments[0].paid_at };
+            } else {
+                await connection.commit(); committed = true;
+                result = { simulated: false, replayed: false, order_id: order.id, amount: decimal(state.amount),
+                    deposit_amount: decimal(state.deposit), paid_amount: decimal(state.paid), remaining_amount: decimal(state.total - state.paid) };
+            }
+        }
+    } catch (error) {
+        if (transactionStarted && !committed) await connection.rollback();
+        throw error;
+    } finally { connection.release(); }
+
+    if (!result.simulated && !result.replayed) {
+        const notified = await notifyAdmin({ type: 'handmade_balance_transfer_reported', title: 'Khách báo đã chuyển khoản phần còn lại',
+            message: `Đơn ${orderId} · ${Number(result.amount).toLocaleString('vi-VN')}đ. Cần kiểm tra giao dịch trước khi xác nhận.`,
+            targetUrl: `/admin/orders/${orderId}`, dedupeKey: `handmade-balance-transfer:${orderId}:reported` });
+        if (!notified) throw reportError(503, 'Chưa gửi được thông báo cho cửa hàng. Vui lòng thử lại.');
+    }
+    return result;
 }
 
 async function listPendingTransferReports(pool = db, { limit = 100 } = {}) {
@@ -244,4 +336,4 @@ async function markReportNotReceived(pool = db, { reportId, adminId }, { notifyC
 
 module.exports = { isEligibleOrder, readLatestReport, submitTransferReport, listPendingTransferReports,
     markLatestReportConfirmed, markReportNotReceived, requireReportTable, resolveManualTransferSimulation,
-    requireSimulationSystemUser, SIMULATION_REVIEW_NOTE };
+    requireSimulationDatabase, requireSimulationSystemUser, submitHandmadeBalanceTransfer, SIMULATION_REVIEW_NOTE };

@@ -16,8 +16,13 @@ function loadCancellationController(db) {
         if (name === '../config/database') return db;
         if (name === '../services/paymentService') return require('../../src/services/paymentService');
         if (name === '../services/notificationService') return { createForUser: async () => false, notifyAdmins: async () => false };
+        if (name === '../services/loyaltyService') return { createLoyaltyService: () => ({ awardForCompletedOrder: async () => ({ awarded: false, points: 0 }), environment: () => 'demo' }), calculateEarnedPoints: () => 0 };
         if (name === '../services/bankTransferQrConfig') return { getPublicBankTransferQrConfig: () => ({ mode: 'demo' }) };
+        if (name === '../services/voucherService') return { lockVoucherForOrder: async () => null, voucherOrderColumnsState: async () => null, voucherFeatureState: async () => ({}) };
+        if (name === '../services/sepayProviderEventService') return { listSePayEventsForOrder: async () => [] };
+        if (name === '../services/ordinaryTransferReportService') return { readLatestReport: async () => null, submitTransferReport: async () => ({}), submitHandmadeBalanceTransfer: async () => ({}), listPendingTransferReports: async () => [], markReportNotReceived: async () => ({}) };
         if (name === '../utils/handmadeOrderMoney') return require('../../src/utils/handmadeOrderMoney');
+        if (name === '../utils/deliveryCoordinates') return require('../../src/utils/deliveryCoordinates');
         throw new Error(`Unexpected controller dependency: ${name}`);
     } };
     vm.runInNewContext(source, sandbox);

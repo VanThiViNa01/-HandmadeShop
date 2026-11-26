@@ -4,19 +4,22 @@ const { submitTransferReport } = require('../src/services/ordinaryTransferReport
 
 const simulationEnv = {
   MANUAL_TRANSFER_SIMULATION: '1',
-  MANUAL_TRANSFER_SIMULATION_ORDER_IDS: '10',
-  MANUAL_TRANSFER_SIMULATION_TEST_USER_ID: '7',
+  NODE_ENV: 'development',
+  MANUAL_TRANSFER_SIMULATION_ENV: 'demo',
+  MANUAL_TRANSFER_SIMULATION_DATABASE_NAME: 'handmade_shop_demo',
+  DB_HOST: '127.0.0.1',
   MANUAL_TRANSFER_SIMULATION_SYSTEM_USER_ID: '88',
 };
 
-function makePool({ orderPatch = {}, systemUser = { id: 88, role: 'customer', status: 'blocked' }, failNotification = false } = {}) {
+function makePool({ orderPatch = {}, systemUser = { id: 88, role: 'customer', status: 'blocked' },
+  runtimeDbName = 'handmade_shop_demo', failNotification = false } = {}) {
   const state = {
     order: { id: 10, user_id: 7, order_code: 'DH000010', custom_request_id: null, payment_method: 'bank_transfer',
       payment_status: 'pending', order_status: 'pending', cancel_request_status: 'none', subtotal: '200000.00',
       shipping_fee: '30000.00', total_amount: '230000.00', discount_amount: '0.00', ...orderPatch },
     payments: [{ id: 20, order_id: 10, payment_method: 'bank_transfer', amount: '230000.00', status: 'pending',
       paid_at: null, payment_stage: 'full', confirmation_key: null, confirmation_paid_before: null }],
-    reports: [], notifications: [], systemUser, nextReportId: 1,
+    reports: [], notifications: [], systemUser, runtimeDbName, nextReportId: 1,
   };
   let transactionTail = Promise.resolve();
   const pool = { state, async getConnection() {
@@ -36,6 +39,7 @@ function makePool({ orderPatch = {}, systemUser = { id: 88, role: 'customer', st
   } };
 
   async function execute(sql, params) {
+    if (sql === 'SELECT DATABASE() AS database_name') return [[{ database_name: state.runtimeDbName }]];
     if (sql.includes('information_schema.TABLES')) {
       if (sql.includes("TABLE_NAME = 'ordinary_transfer_reports'")) return [[{ TABLE_NAME: 'ordinary_transfer_reports' }]];
       return [[{ TABLE_NAME: 'orders', ENGINE: 'InnoDB' }, { TABLE_NAME: 'payments', ENGINE: 'InnoDB' }]];
@@ -118,7 +122,7 @@ function makePool({ orderPatch = {}, systemUser = { id: 88, role: 'customer', st
   return pool;
 }
 
-test('allowlisted bank transfer is atomically simulation-confirmed with a blocked system customer actor', async () => {
+test('any eligible customer bank transfer is atomically simulation-confirmed with a blocked system customer actor', async () => {
   const pool = makePool();
   const result = await submitTransferReport(pool, { orderId: 10, userId: 7 }, { env: simulationEnv });
   assert.equal(result.simulated, true);
@@ -145,8 +149,9 @@ test('simulation replay and concurrent duplicate reports do not confirm or notif
   assert.equal(results.every(result => result.simulated), true);
 });
 
-test('simulation is off by default and does not auto-confirm non-allowlisted orders', async () => {
-  for (const env of [{}, { ...simulationEnv, MANUAL_TRANSFER_SIMULATION_ORDER_IDS: '11' }]) {
+test('simulation is off by default and outside the explicit development demo environment', async () => {
+  for (const env of [{}, { ...simulationEnv, NODE_ENV: 'production' },
+    { ...simulationEnv, MANUAL_TRANSFER_SIMULATION_ENV: '' }]) {
     const pool = makePool();
     const result = await submitTransferReport(pool, { orderId: 10, userId: 7 }, { env, notifyAdmin: async () => true });
     assert.equal(result.simulated, false);
@@ -157,7 +162,7 @@ test('simulation is off by default and does not auto-confirm non-allowlisted ord
   }
 });
 
-test('simulation rejects wrong owner, COD, handmade, or a system user that could log in', async () => {
+test('simulation checks ownership, excludes COD/handmade/cancelled orders, and requires a blocked system actor', async () => {
   await assert.rejects(submitTransferReport(makePool(), { orderId: 10, userId: 8 }, { env: simulationEnv }), error => error.status === 404);
   for (const orderPatch of [{ payment_method: 'cod' }, { custom_request_id: 55 },
     { order_status: 'cancelled' }, { cancel_request_status: 'pending' }]) {
@@ -172,6 +177,36 @@ test('simulation rejects wrong owner, COD, handmade, or a system user that could
   assert.equal(unsafeActor.state.reports.length, 0);
 });
 
+test('simulation allows the explicitly selected local demo database and rejects a different runtime database', async () => {
+  const demoDb = makePool({ runtimeDbName: 'handmade_shop' });
+  const result = await submitTransferReport(demoDb, { orderId: 10, userId: 7 }, {
+    env: { ...simulationEnv, MANUAL_TRANSFER_SIMULATION_DATABASE_NAME: 'handmade_shop' },
+  });
+  assert.equal(result.simulated, true);
+
+  const mismatch = makePool({ runtimeDbName: 'another_database' });
+  await assert.rejects(submitTransferReport(mismatch, { orderId: 10, userId: 7 }, { env: simulationEnv }), error => error.status === 503);
+  assert.equal(mismatch.state.reports.length, 0);
+  assert.equal(mismatch.state.payments[0].status, 'pending');
+});
+
+test('simulation refuses a remote database host', async () => {
+  const pool = makePool();
+  await assert.rejects(submitTransferReport(pool, { orderId: 10, userId: 7 }, {
+    env: { ...simulationEnv, DB_HOST: 'db.example.invalid' },
+  }), error => error.status === 503);
+  assert.equal(pool.state.reports.length, 0);
+  assert.equal(pool.state.payments[0].status, 'pending');
+});
+
+test('global demo mode does not need customer or order allowlist settings', async () => {
+  const pool = makePool({ orderPatch: { user_id: 42, order_code: 'DH000042' } });
+  const result = await submitTransferReport(pool, { orderId: 10, userId: 42 }, { env: simulationEnv });
+  assert.equal(result.simulated, true);
+  assert.equal(pool.state.payments[0].status, 'paid');
+  assert.equal(pool.state.reports[0].customer_user_id, 42);
+});
+
 test('missing simulation actor config and notification failure roll back all payment/report writes', async () => {
   const missingActor = makePool();
   await assert.rejects(submitTransferReport(missingActor, { orderId: 10, userId: 7 }, {
@@ -179,6 +214,13 @@ test('missing simulation actor config and notification failure roll back all pay
   }), error => error.status === 503);
   assert.equal(missingActor.state.reports.length, 0);
   assert.equal(missingActor.state.payments[0].status, 'pending');
+
+  const missingDemoDatabase = makePool();
+  await assert.rejects(submitTransferReport(missingDemoDatabase, { orderId: 10, userId: 7 }, {
+    env: { ...simulationEnv, MANUAL_TRANSFER_SIMULATION_DATABASE_NAME: '' },
+  }), error => error.status === 503);
+  assert.equal(missingDemoDatabase.state.reports.length, 0);
+  assert.equal(missingDemoDatabase.state.payments[0].status, 'pending');
 
   const failedNotification = makePool({ failNotification: true });
   await assert.rejects(submitTransferReport(failedNotification, { orderId: 10, userId: 7 }, { env: simulationEnv }), /simulated notification SQL failure/);

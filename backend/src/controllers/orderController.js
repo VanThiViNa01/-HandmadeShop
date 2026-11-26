@@ -6,9 +6,11 @@ const { getPublicBankTransferQrConfig } = require('../services/bankTransferQrCon
 const { requireOrdinaryCheckoutSchema, requireBuyNowCheckoutSchema } = require('../services/ordinaryCheckoutService');
 const { createForUser, notifyAdmins } = require('../services/notificationService');
 const { coordinateColumnsState, coordinateRequestPresent, deliveryCoordinateCapability, readCoordinatePair } = require('../utils/deliveryCoordinates');
-const { lockVoucherForOrder, voucherOrderColumnsState } = require('../services/voucherService');
+const { lockVoucherForOrder, voucherOrderColumnsState, voucherFeatureState } = require('../services/voucherService');
 const { listSePayEventsForOrder } = require('../services/sepayProviderEventService');
-const { readLatestReport, submitTransferReport, listPendingTransferReports, markReportNotReceived } = require('../services/ordinaryTransferReportService');
+const { readLatestReport, submitTransferReport, submitHandmadeBalanceTransfer, listPendingTransferReports, markReportNotReceived } = require('../services/ordinaryTransferReportService');
+const { createLoyaltyService, calculateEarnedPoints } = require('../services/loyaltyService');
+const loyaltyService = createLoyaltyService();
 
 const SHIPPING_FEE = 30000;
 
@@ -129,9 +131,10 @@ const getOrderDetailById = async (orderId, userId = null) => {
         ? ', o.shipping_latitude, o.shipping_longitude'
         : ', NULL AS shipping_latitude, NULL AS shipping_longitude';
     const voucherState = await voucherOrderColumnsState(db);
+    const voucherFeatures = voucherState ? await voucherFeatureState(db) : { shipping_discount: false };
     const voucherSelect = voucherState
-        ? ', o.voucher_id, o.voucher_code, o.discount_amount'
-        : ', NULL AS voucher_id, NULL AS voucher_code, 0.00 AS discount_amount';
+        ? `, o.voucher_id, o.voucher_code, o.discount_amount${voucherFeatures.shipping_discount ? ', o.shipping_discount_amount' : ', 0.00 AS shipping_discount_amount'}`
+        : ', NULL AS voucher_id, NULL AS voucher_code, 0.00 AS discount_amount, 0.00 AS shipping_discount_amount';
     const [orders] = await db.execute(
         `SELECT
             o.id, o.user_id, o.custom_request_id, o.order_code, o.receiver_name, o.receiver_phone,
@@ -183,8 +186,10 @@ const getOrderDetailById = async (orderId, userId = null) => {
         paymentSchemaReady = false;
     }
     const paymentMetadata = paymentSchemaReady ? ', payment_stage, confirmed_by' : '';
+    const simulationSystemUserId = String(process.env.MANUAL_TRANSFER_SIMULATION_SYSTEM_USER_ID || '');
+    const confirmationKeySelect = paymentSchemaReady ? ', confirmation_key' : '';
     const [payments] = await db.execute(
-        `SELECT id, order_id, payment_method, amount, status, paid_at, transaction_code, created_at, updated_at${paymentMetadata}
+        `SELECT id, order_id, payment_method, amount, status, paid_at, transaction_code, created_at, updated_at${paymentMetadata}${confirmationKeySelect}
          FROM payments
          WHERE order_id = ?
          ORDER BY id DESC`,
@@ -218,6 +223,33 @@ const getOrderDetailById = async (orderId, userId = null) => {
     const transferReport = orders[0].custom_request_id == null && orders[0].payment_method === 'bank_transfer' && reportPayment
         ? await readLatestReport(db, { orderId: orders[0].id, paymentId: reportPayment.id })
         : { available: true, report: null };
+    let loyaltyPoints = null;
+    try {
+        const [pointRows] = await db.execute(`SELECT environment,points_delta FROM loyalty_point_transactions
+            WHERE order_id=? AND transaction_type='earn' LIMIT 1`, [orders[0].id]);
+        const environment = pointRows[0]?.environment || loyaltyService.environment();
+        const [settingRows] = await db.execute(`SELECT earning_step_amount,points_per_step FROM loyalty_settings
+            WHERE environment=? AND is_active=1 LIMIT 1`, [environment]);
+        const netItems = cents(orders[0].subtotal) - cents(orders[0].discount_amount || '0.00');
+        const estimated = settingRows[0] && netItems > 0n
+            ? calculateEarnedPoints(netItems, settingRows[0].earning_step_amount, settingRows[0].points_per_step) : 0;
+        loyaltyPoints = { environment, estimated, earned: pointRows[0] ? Number(pointRows[0].points_delta) : 0 };
+    } catch (error) {
+        // Loyalty is an optional read-model addition; never turn a successful order read
+        // or post-commit checkout response into a failure if its tables are unavailable.
+        loyaltyPoints = null;
+    }
+    const toPublicPayment = (payment) => {
+        const { confirmation_key: confirmationKey, ...publicPayment } = payment;
+        return {
+            ...publicPayment,
+            is_simulated_confirmation: Boolean(confirmationKey?.startsWith('sim_')
+                && simulationSystemUserId
+                && String(payment.confirmed_by) === simulationSystemUserId),
+            method_label: paymentMethodLabels[payment.payment_method] || payment.payment_method,
+            status_label: getOrderPaymentStatusLabel(orders[0], payment.status)
+        };
+    };
 
     return {
         ...orders[0],
@@ -225,6 +257,7 @@ const getOrderDetailById = async (orderId, userId = null) => {
         bank_transfer_config: transferQrEligible ? getPublicBankTransferQrConfig() : null,
         ...orderPaymentView,
         payment_fully_paid: paymentFullyPaid,
+        loyalty_points: loyaltyPoints,
         ordinary_transfer: ordinaryTransfer,
         transfer_report: { ...transferReport,
             can_report: Boolean(transferQrEligible && transferReport.available
@@ -244,16 +277,8 @@ const getOrderDetailById = async (orderId, userId = null) => {
                 created_at: item.review_created_at
             } : null
         })),
-        payment: payments[0] ? {
-            ...payments[0],
-            method_label: paymentMethodLabels[payments[0].payment_method] || payments[0].payment_method,
-            status_label: getOrderPaymentStatusLabel(orders[0], payments[0].status)
-        } : null,
-        payments: payments.map((payment) => ({
-            ...payment,
-            method_label: paymentMethodLabels[payment.payment_method] || payment.payment_method,
-            status_label: getOrderPaymentStatusLabel(orders[0], payment.status)
-        })),
+        payment: payments[0] ? toPublicPayment(payments[0]) : null,
+        payments: payments.map(toPublicPayment),
         payment_method_label: paymentMethodLabels[orders[0].payment_method] || "Chưa chọn",
         payment_status_label: getOrderPaymentStatusLabel(orders[0]),
         cancel_request_status_label: cancelRequestStatusLabels[orders[0].cancel_request_status] || orders[0].cancel_request_status
@@ -287,6 +312,7 @@ const createOrdinaryOrder = async (req, res, source) => {
         let coordinateState = { available: false };
         try { coordinateState = await coordinateColumnsState(connection, 'orders'); } catch { /* Text-only checkout remains available on older or uninspected schemas. */ }
         const voucherState = await voucherOrderColumnsState(connection);
+        const voucherFeatures = voucherState ? await voucherFeatureState(connection) : { shipping_discount: false, customer_usage_limit: false };
         const { receiver_name, receiver_phone, shipping_address, payment_method = 'cod', note, cart_item_ids, voucher_code,
             product_id, quantity, idempotency_key } = req.body || {};
         if (voucher_code != null && typeof voucher_code !== 'string') {
@@ -342,7 +368,9 @@ const createOrdinaryOrder = async (req, res, source) => {
             if (!users.length) throw Object.assign(new Error('Không tìm thấy tài khoản đặt hàng.'), { status: 401 });
             const marker = buyNowMarker(idempotency_key);
             const coordinateSelect = coordinateState.available ? ', shipping_latitude, shipping_longitude' : '';
-            const voucherSelect = voucherState ? ', voucher_id, voucher_code, discount_amount' : ', NULL AS voucher_id, NULL AS voucher_code, 0.00 AS discount_amount';
+            const voucherSelect = voucherState
+                ? `, voucher_id, voucher_code, discount_amount${voucherFeatures.shipping_discount ? ', shipping_discount_amount' : ', 0.00 AS shipping_discount_amount'}`
+                : ', NULL AS voucher_id, NULL AS voucher_code, 0.00 AS discount_amount, 0.00 AS shipping_discount_amount';
             const [priorOrders] = await connection.execute(`SELECT id, user_id, receiver_name, receiver_phone, shipping_address,
                 payment_method, note${coordinateSelect}${voucherSelect} FROM orders WHERE user_id = ?
                 AND BINARY RIGHT(note, CHAR_LENGTH(?)) = BINARY ? ORDER BY id DESC LIMIT 2 FOR UPDATE`,
@@ -401,25 +429,31 @@ const createOrdinaryOrder = async (req, res, source) => {
             itemTotals.push(price * BigInt(quantity)); subtotalCents += itemTotals[itemTotals.length - 1];
         }
         const appliedVoucher = requestedVoucherCode
-            ? await lockVoucherForOrder(connection, requestedVoucherCode, subtotalCents)
-            : { id: null, code: null, discountCents: 0n };
+            ? await lockVoucherForOrder(connection, requestedVoucherCode, subtotalCents,
+                { userId: req.user.id, shippingFeeCents: cents(SHIPPING_FEE) })
+            : { id: null, code: null, discountCents: 0n, shippingDiscountCents: 0n };
         const discountCents = appliedVoucher.discountCents;
+        const shippingDiscountCents = appliedVoucher.shippingDiscountCents || 0n;
         const subtotal = decimal(subtotalCents), shippingFee = decimal(cents(SHIPPING_FEE)),
-            discountAmount = decimal(discountCents), totalAmount = decimal(subtotalCents - discountCents + cents(SHIPPING_FEE));
+            discountAmount = decimal(discountCents), shippingDiscountAmount = decimal(shippingDiscountCents),
+            totalAmount = decimal(subtotalCents - discountCents + cents(SHIPPING_FEE) - shippingDiscountCents);
         try { cents(totalAmount); } catch { throw Object.assign(new Error('Tổng giá trị đơn vượt giới hạn được hỗ trợ.'), { status: 400 }); }
         const coordinateInsertColumns = coordinateState.available ? ', shipping_latitude, shipping_longitude' : '';
         const coordinateInsertValues = coordinateState.available ? ', ?, ?' : '';
         const voucherInsertColumns = appliedVoucher.id != null ? ', voucher_id, voucher_code, discount_amount' : '';
         const voucherInsertValues = appliedVoucher.id != null ? ', ?, ?, ?' : '';
+        const shippingDiscountInsertColumns = voucherFeatures.shipping_discount ? ', shipping_discount_amount' : '';
+        const shippingDiscountInsertValues = voucherFeatures.shipping_discount ? ', ?' : '';
         const insertValues = [req.user.id, 'TMP-' + require('node:crypto').randomUUID(), receiver_name.trim(), receiver_phone.trim(), shipping_address.trim(),
             subtotal, shippingFee, totalAmount, payment_method, initialStatus,
             source === 'buy-now' ? noteWithBuyNowMarker(normalizedNote, idempotency_key) : (normalizedNote || null)];
         if (coordinateState.available) insertValues.push(coordinates.latitude, coordinates.longitude);
         if (appliedVoucher.id != null) insertValues.push(appliedVoucher.id, appliedVoucher.code, discountAmount);
+        if (voucherFeatures.shipping_discount) insertValues.push(shippingDiscountAmount);
         const [created] = await connection.execute(`INSERT INTO orders
             (user_id, custom_request_id, order_code, receiver_name, receiver_phone, shipping_address,
-            subtotal, shipping_fee, total_amount, payment_method, payment_status, order_status, note${coordinateInsertColumns}${voucherInsertColumns})
-            VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?${coordinateInsertValues}${voucherInsertValues})`, insertValues);
+            subtotal, shipping_fee, total_amount, payment_method, payment_status, order_status, note${coordinateInsertColumns}${voucherInsertColumns}${shippingDiscountInsertColumns})
+            VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?${coordinateInsertValues}${voucherInsertValues}${shippingDiscountInsertValues})`, insertValues);
         const orderId = created.insertId, orderCode = formatOrderCode(orderId);
         await connection.execute('UPDATE orders SET order_code = ? WHERE id = ?', [orderCode, orderId]);
         if (source === 'buy-now') {
@@ -457,7 +491,8 @@ const createOrdinaryOrder = async (req, res, source) => {
         return res.status(201).json({ success: true, message: 'Đặt hàng thành công. Chưa ghi nhận thanh toán.',
             data: { id: orderId, order_code: orderCode, custom_request_id: null, subtotal, shipping_fee: shippingFee,
                 total_amount: totalAmount, voucher_id: appliedVoucher.id, voucher_code: appliedVoucher.code,
-                discount_amount: discountAmount, payment_method, payment_status: initialStatus, order_status: 'pending',
+                discount_amount: discountAmount, shipping_discount_amount: shippingDiscountAmount,
+                payment_method, payment_status: initialStatus, order_status: 'pending',
                 paid_amount: '0.00', remaining_amount: totalAmount, payment_schema_ready: schemaMode === 'multi',
                 shipping_latitude: coordinates.latitude, shipping_longitude: coordinates.longitude,
                 bank_transfer_config: payment_method === 'bank_transfer'
@@ -824,6 +859,19 @@ const reportOrdinaryTransfer = async (req, res) => {
                 : result.replayed ? 'Shop đã nhận thông báo chuyển khoản của bạn.' : 'Đã gửi thông báo chuyển khoản cho cửa hàng.' });
     } catch (error) {
         if (!error.status) console.error('Ordinary transfer report failed:', /^[A-Z0-9_]{1,64}$/.test(error.code || '') ? error.code : 'UNCLASSIFIED');
+        return res.status(error.status || 500).json({ success: false,
+            message: error.status ? error.message : 'Không thể gửi thông báo chuyển khoản. Vui lòng thử lại.' });
+    }
+};
+
+const reportHandmadeBalanceTransfer = async (req, res) => {
+    if (req.user?.role !== 'customer') return res.status(403).json({ success: false, message: 'Chỉ khách hàng sở hữu đơn mới được báo chuyển khoản.' });
+    try {
+        const result = await submitHandmadeBalanceTransfer(db, { orderId: req.params.id, userId: req.user.id });
+        return res.status(result.simulated ? 200 : 202).json({ success: true, ...result,
+            message: result.simulated ? 'Thanh toán phần còn lại đã thành công (Demo).' : 'Đã gửi thông báo chuyển khoản cho cửa hàng.' });
+    } catch (error) {
+        if (!error.status) console.error('Handmade balance transfer report failed:', /^[A-Z0-9_]{1,64}$/.test(error.code || '') ? error.code : 'UNCLASSIFIED');
         return res.status(error.status || 500).json({ success: false,
             message: error.status ? error.message : 'Không thể gửi thông báo chuyển khoản. Vui lòng thử lại.' });
     }
@@ -1250,10 +1298,14 @@ const updateOrderStatus = async (req, res) => {
     const { order_status } = req.body;
     if (!allowedOrderStatuses.includes(order_status)) return res.status(400).json({ success: false, message: 'Trạng thái đơn hàng không hợp lệ' });
     const connection = await db.getConnection();
+    let loyaltyAward = null;
     try {
         await connection.beginTransaction();
         const voucherState = await voucherOrderColumnsState(connection);
-        const voucherSelect = voucherState ? ', discount_amount' : ', 0.00 AS discount_amount';
+        const voucherFeatures = voucherState ? await voucherFeatureState(connection) : { shipping_discount: false };
+        const voucherSelect = voucherState
+            ? `, discount_amount${voucherFeatures.shipping_discount ? ', shipping_discount_amount' : ', 0.00 AS shipping_discount_amount'}`
+            : ', 0.00 AS discount_amount, 0.00 AS shipping_discount_amount';
         const [orders] = await connection.execute(
             `SELECT id, user_id, order_code, custom_request_id, subtotal, shipping_fee, total_amount${voucherSelect}, payment_method, payment_status, order_status, cancel_request_status FROM orders WHERE id = ? LIMIT 1 FOR UPDATE`, [req.params.id]
         );
@@ -1328,8 +1380,16 @@ const updateOrderStatus = async (req, res) => {
             } catch { /* Invalid historical amounts require reconciliation, not an automatic correction. */ }
             if (!fullyPaid) throw cancellationError('Chưa thể hoàn thành đơn Handmade: cần thu đủ tiền hàng và phí vận chuyển bằng các khoản đã xác nhận; dữ liệu bất thường cần đối soát.');
         }
+        if (order_status === 'completed' && order.order_status !== 'completed') {
+            loyaltyAward = await loyaltyService.awardForCompletedOrder(connection, order);
+        }
         await connection.execute('UPDATE orders SET order_status = ? WHERE id = ?', [order_status, order.id]);
         await connection.commit();
+        if (loyaltyAward?.awarded) {
+            void createForUser({ userId: order.user_id, type: 'loyalty_points_earned', title: 'Bạn vừa tích lũy điểm',
+                message: `Đơn ${order.order_code} vừa hoàn tất. Bạn nhận được ${loyaltyAward.points} điểm thưởng.`,
+                targetUrl: '/account?tab=loyalty', dedupeKey: `loyalty-order:${order.id}:earned` });
+        }
         const customerStatusEvents = {
             confirmed: ['order_confirmed', 'Đơn hàng đã được xác nhận', 'Shop đang chuẩn bị đơn hàng của bạn.'],
             processing: ['handmade_production_started', 'Shop đã bắt đầu làm sản phẩm', 'Đơn handmade đang được thực hiện.'],
@@ -1354,6 +1414,7 @@ const updateOrderStatus = async (req, res) => {
 module.exports = {
     confirmOrdinaryTransferPayment,
     reportOrdinaryTransfer,
+    reportHandmadeBalanceTransfer,
     createOrder,
     createBuyNowOrder,
     createOrderFromCustomRequest,

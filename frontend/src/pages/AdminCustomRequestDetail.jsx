@@ -88,9 +88,12 @@ function AdminCustomRequestDetail() {
 
   useEffect(() => {
     let active = true
-    setDepositFlow({ enabled: false, available: null, checking: false, intent: null, error: '' })
-    if (!request?.id || request.status !== 'quotation_confirmed' || request.order) return () => { active = false }
-    setDepositFlow({ enabled: false, available: null, checking: true, intent: null, error: '' })
+    const hasDepositIntent = request?.status === 'quotation_confirmed'
+      || (request?.status === 'converted_to_order' && request.order)
+    if (!request?.id || !hasDepositIntent) return () => { active = false }
+    setDepositFlow((current) => current.intent && String(current.intent.custom_request_id) === String(request.id)
+      ? { ...current, checking: true, error: '' }
+      : { enabled: false, available: null, checking: true, intent: null, error: '' })
     api.get(`/custom-requests/admin/${request.id}/deposit-intent-capability`)
       .then(async (capability) => {
         if (!active) return
@@ -407,14 +410,18 @@ function AdminCustomRequestDetail() {
             <HandmadeWorkflow request={request} adminView onChanged={loadRequest} onReady={setCombinedWorkflowActive} />
             {combinedWorkflowActive === false && <div className="admin-request-workflow-grid">
               {request.order ? (
+              <>
               <section className="quotation-card custom-order-card admin-request-order-card">
                 <span className="section-eyebrow">Đơn hàng Handmade</span>
                 <h2>Đã tạo đơn hàng thành công</h2>
                 <p>Mã đơn: <strong>{request.order.order_code}</strong></p>
                 <p>Tổng giá trị: <strong>{formatCurrency(request.order.total_amount)}</strong></p>
-                <p>Tiền cọc cần xác nhận: <strong>{formatCurrency(request.order.deposit_amount || Math.round(Number(request.order.subtotal || 0) * 0.5))}</strong></p>
+                <p>Tiền cọc đã thanh toán: <strong>{formatCurrency(request.order.deposit_amount || depositFlow.intent?.deposit_amount || Math.round(Number(request.order.subtotal || 0) * 0.5))}</strong></p>
+                {depositFlow.intent && <p>Số tiền còn lại: <strong>{formatCurrency(Number(depositFlow.intent.total_snapshot) - Number(depositFlow.intent.deposit_amount))}</strong></p>}
                 <Link className="btn btn-primary-custom" to={`/admin/orders/${request.order.id}`}>Xem đơn hàng</Link>
               </section>
+              {depositFlow.enabled && depositFlow.intent && <AdminHandmadeDepositPanel key={depositFlow.intent.id || request.id} intent={depositFlow.intent} />}
+              </>
             ) : canCreateOrder && depositFlow.checking ? (
               <p role="status">Đang kiểm tra khả năng thanh toán cọc…</p>
             ) : canCreateOrder && depositFlow.enabled ? (

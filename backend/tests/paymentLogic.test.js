@@ -23,6 +23,16 @@ test('legacy bank transfer reconciles a voucher-adjusted total', () => {
     assert.throws(() => transferState({ ...orderRow, total_amount: '1030.00' }, [payment]), { status: 409 });
 });
 
+test('shipping voucher discount is included in payment total and cannot exceed shipping fee', () => {
+    const orderRow = { id: 1, custom_request_id: null, payment_method: 'bank_transfer', order_status: 'pending',
+        cancel_request_status: null, subtotal: '1000.00', discount_amount: '100.00', shipping_fee: '30.00',
+        shipping_discount_amount: '20.00', total_amount: '910.00', payment_status: 'pending' };
+    const receipt = { id: 2, order_id: 1, payment_method: 'bank_transfer', amount: '910.00', status: 'pending', paid_at: null };
+    assert.equal(transferState(orderRow, [receipt]).total, 91000n);
+    assert.equal(paymentState(orderRow, [receipt]).amount, 91000n);
+    assert.throws(() => paymentState({ ...orderRow, shipping_discount_amount: '31.00' }, [receipt]), { status: 409 });
+});
+
 test('pending/unpaid never contribute to collected revenue or paid amount', () => {
     for (const status of ['pending', 'unpaid']) assert.equal(paymentState(order(), [pending({ status })]).paid, 0n);
 });

@@ -143,7 +143,9 @@
 }
 
 .checkout-voucher-error { color: #a33f3a; }
-.checkout-voucher-success { color: #426b55; }
+.checkout-voucher-success { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; color:#426b55; }
+.checkout-voucher-success strong { color:#315543; }
+.checkout-voucher-success button { padding:0; border:0; background:transparent; color:#8a5149; font:inherit; font-weight:700; cursor:pointer; }
 
 .checkout-summary-lines .checkout-voucher-discount-line strong {
   color: #426b55;

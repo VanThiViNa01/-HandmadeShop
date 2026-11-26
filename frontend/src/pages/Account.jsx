@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import api from '../services/api'
 import AddressBook from './AccountAddressBook'
+import LoyaltyDashboard from '../components/LoyaltyDashboard'
 import './Account.css'
 
 const getInitials = (name = '') => name.trim().split(/\s+/).filter(Boolean).slice(-2)
@@ -18,6 +19,8 @@ const mergeSavedUser = (profile) => {
 }
 
 function Account() {
+  const [searchParams] = useSearchParams()
+  const activeSection = searchParams.get('tab') === 'loyalty' ? 'loyalty' : 'profile'
   const [user, setUser] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -148,8 +151,8 @@ function Account() {
 
         <header className="account-heading">
           <span className="account-eyebrow">Khu vực cá nhân</span>
-          <h1>Tài khoản của tôi</h1>
-          <p>Quản lý thông tin và theo dõi những đơn hàng của bạn.</p>
+          <h1>{activeSection === 'loyalty' ? 'Tích điểm & Đổi thưởng' : 'Tài khoản của tôi'}</h1>
+          <p>{activeSection === 'loyalty' ? 'Theo dõi điểm tích lũy và đổi lấy ưu đãi dành riêng cho bạn.' : 'Quản lý thông tin và theo dõi những đơn hàng của bạn.'}</p>
         </header>
 
         {error ? (
@@ -171,7 +174,8 @@ function Account() {
               </section>
               <nav className="account-side-nav" aria-label="Khu vực tài khoản">
                 <span className="account-side-nav__label">Quản lý của bạn</span>
-                <Link className="is-active" to="/account" aria-current="page"><span aria-hidden="true">◉</span>Thông tin tài khoản</Link>
+                <Link className={activeSection === 'profile' ? 'is-active' : ''} to="/account" aria-current={activeSection === 'profile' ? 'page' : undefined}><span aria-hidden="true">◉</span>Thông tin tài khoản</Link>
+                <Link className={activeSection === 'loyalty' ? 'is-active' : ''} to="/account?tab=loyalty" aria-current={activeSection === 'loyalty' ? 'page' : undefined}><span aria-hidden="true">✧</span>Tích điểm & Đổi thưởng</Link>
                 <Link to="/orders"><span aria-hidden="true">▣</span>Đơn hàng</Link>
                 <Link to="/my-custom-requests"><span aria-hidden="true">✦</span>Yêu cầu handmade</Link>
                 <Link to="/favorites"><span aria-hidden="true">♡</span>Sản phẩm yêu thích</Link>
@@ -179,6 +183,7 @@ function Account() {
             </aside>
 
             <div className="account-main-column">
+            {activeSection === 'loyalty' ? <LoyaltyDashboard /> : <>
             <section className="account-profile-card" aria-labelledby="account-profile-title">
               <div className="account-card-heading">
                 <div><span>Hồ sơ cá nhân</span><h2 id="account-profile-title">Thông tin tài khoản</h2></div>
@@ -216,6 +221,7 @@ function Account() {
               )}
             </section>
             <AddressBook />
+            </>}
             </div>
           </div>
         )}

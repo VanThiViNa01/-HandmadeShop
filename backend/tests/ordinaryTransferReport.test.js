@@ -73,7 +73,7 @@ function memoryPool({ order = makeOrder(), payments = [makePayment()], table = t
 
 test('customer report is durable state only; it never marks order/payment paid', async () => {
   const pool = memoryPool(); const notifications = [];
-  const result = await submitTransferReport(pool, { orderId: 10, userId: 7 }, { notifyAdmin: async event => notifications.push(event) });
+  const result = await submitTransferReport(pool, { orderId: 10, userId: 7 }, { env: {}, notifyAdmin: async event => notifications.push(event) });
   assert.equal(result.replayed, false); assert.equal(pool.state.reports.length, 1);
   assert.equal(pool.state.reports[0].status, 'reported');
   assert.equal(pool.state.payments[0].status, 'pending'); assert.equal(pool.state.order.payment_status, 'pending');
@@ -83,7 +83,7 @@ test('customer report is durable state only; it never marks order/payment paid',
 
 test('duplicate and concurrent customer submissions create one pending report and one notification', async () => {
   const pool = memoryPool(); const notifications = [];
-  const options = { notifyAdmin: async event => notifications.push(event) };
+  const options = { env: {}, notifyAdmin: async event => notifications.push(event) };
   const results = await Promise.all(Array.from({ length: 5 }, () => submitTransferReport(pool, { orderId: 10, userId: 7 }, options)));
   assert.equal(pool.state.reports.length, 1); assert.equal(results.filter(result => !result.replayed).length, 1);
   await new Promise(resolve => setImmediate(resolve)); assert.equal(notifications.length, 1);
@@ -99,18 +99,18 @@ test('customer ownership, COD, handmade, cancelled and missing-table cases fail 
 
 test('not received keeps payment unpaid and allows a new report cycle', async () => {
   const pool = memoryPool(); const customerNotifications = [];
-  await submitTransferReport(pool, { orderId: 10, userId: 7 }, { notifyAdmin: async () => true });
+  await submitTransferReport(pool, { orderId: 10, userId: 7 }, { env: {}, notifyAdmin: async () => true });
   const result = await markReportNotReceived(pool, { reportId: 1, adminId: 99 }, { notifyCustomer: async event => customerNotifications.push(event) });
   assert.equal(result.order_id, 10); assert.equal(pool.state.reports[0].status, 'not_received');
   assert.equal(pool.state.payments[0].status, 'pending'); assert.equal(pool.state.order.payment_status, 'pending');
-  const next = await submitTransferReport(pool, { orderId: 10, userId: 7 }, { notifyAdmin: async () => true });
+  const next = await submitTransferReport(pool, { orderId: 10, userId: 7 }, { env: {}, notifyAdmin: async () => true });
   assert.equal(next.replayed, false); assert.equal(pool.state.reports.length, 2);
   await new Promise(resolve => setImmediate(resolve)); assert.equal(customerNotifications.length, 1);
 });
 
 test('admin cannot mark a paid transfer as not received; pending queue reads directly from reports', async () => {
   const pool = memoryPool();
-  await submitTransferReport(pool, { orderId: 10, userId: 7 }, { notifyAdmin: async () => true });
+  await submitTransferReport(pool, { orderId: 10, userId: 7 }, { env: {}, notifyAdmin: async () => true });
   pool.state.payments[0].status = 'paid'; pool.state.payments[0].paid_at = new Date(); pool.state.order.payment_status = 'paid';
   await assert.rejects(markReportNotReceived(pool, { reportId: 1, adminId: 99 }), error => error.status === 409);
   assert.equal((await listPendingTransferReports(pool)).length, 1);

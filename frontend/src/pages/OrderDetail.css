@@ -3477,18 +3477,44 @@
 }
 
 .order-transfer-simulation-notice {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
   margin: 12px 0;
-  padding: 12px 15px;
-  border: 1px solid #e5d6a8;
-  border-radius: 12px;
-  background: #fff9e9;
-  color: #725d27;
+  padding: 14px 16px;
+  border: 1px solid #cfe1d2;
+  border-radius: 14px;
+  background: linear-gradient(110deg, #edf7ef, #f5faf5);
+  color: #315744;
   font-size: .88rem;
 }
 
-.order-transfer-simulation-notice span { color: #796d4d; }
+.order-transfer-simulation-notice__icon {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: #dcefe0;
+  color: #39734d;
+}
+.order-transfer-simulation-notice__icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.order-transfer-simulation-notice__content { display: grid; min-width: 0; gap: 4px; }
+.order-transfer-simulation-notice__heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.order-transfer-simulation-notice__heading strong { color: #315744; font-size: .92rem; }
+.order-transfer-simulation-notice__content p { margin: 0; color: #60756a; font-size: .82rem; line-height: 1.45; }
+.order-transfer-simulation-notice__content small { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; color: #60756a; font-size: .73rem; line-height: 1.45; }
+.order-transfer-simulation-notice__content small strong { color: #42634a; font-weight: 750; }
+.order-transfer-simulation-notice__content .order-transfer-simulation-notice__payment-summary { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin-top: 3px; }
+.order-transfer-simulation-notice__separator { color: #a0b3a2; }
+
+@media (max-width: 520px) {
+  .order-transfer-simulation-notice { gap: 9px; padding: 11px; }
+  .order-transfer-simulation-notice__icon { flex-basis: 30px; width: 30px; height: 30px; }
+  .order-transfer-simulation-notice__content small { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .order-transfer-simulation-notice__separator { display: none; }
+}
 
 .order-transfer-report-button {
   display: block;

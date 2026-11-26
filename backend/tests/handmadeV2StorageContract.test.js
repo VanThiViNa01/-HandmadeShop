@@ -143,13 +143,14 @@ test('historical accepted/approved/quoted requests without registration remain o
  }
 });
 
-// Exercise existing AI transport with fake fetch/fs/SQL. No provider or filesystem is used.
+// Exercise the current Cloudflare image-service boundary with fake service/fs/SQL. No provider or filesystem is used.
 function aiHarness({configured=true,providerOk=true,metadataReady=true}={}){
  const calls={fetch:[],writes:[],queries:[],batchStatus:null};
  const request={id:1,user_id:7,status:'pending',product_type:'Móc khóa len',description:'Test synthetic idea',color:'green',size:'small'};
  const execute=async(sql,params=[])=>{
   calls.queries.push(sql);if(sql.includes('information_schema.TABLES'))return [[{total:metadataReady?3:0}]];
   if(sql.startsWith('SELECT * FROM custom_requests'))return [[request]];
+  if(sql.startsWith('SELECT image_url FROM custom_request_images'))return [[]];
   if(sql.startsWith('SELECT id FROM orders'))return [[]];if(sql.startsWith('SELECT id, status FROM handmade_ai_batches'))return [[]];
   if(sql.startsWith('INSERT INTO handmade_ai_batches'))return [{insertId:10}];
   if(sql.startsWith('INSERT INTO handmade_ai_options'))return [{insertId:101}];
@@ -158,17 +159,17 @@ function aiHarness({configured=true,providerOk=true,metadataReady=true}={}){
  };
  const connection={execute,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}};
  const fakeFs={mkdir:async()=>{},writeFile:async(file,data)=>{calls.writes.push({file,bytes:data.length});},unlink:async()=>{}};
- const sandbox={module:{exports:{}},__dirname:path.resolve(__dirname,'../src/controllers'),console:{error(){}},process:{env:configured?{OPENAI_API_KEY:'MOCK-NOT-A-REAL-KEY'}:{}},Buffer,AbortSignal,
- fetch:async(url,options)=>{calls.fetch.push({url,body:JSON.parse(options.body)});return {ok:providerOk,json:async()=>({data:[0,1,2].map(()=>({b64_json:Buffer.from('mock image bytes, not an actual AI result').toString('base64')}))})};},
- require:name=>{if(name==='../services/handmadeActivation')return {assertCombinedWriteAllowed(){if(!metadataReady)throw Object.assign(Error('Mock unavailable schema'),{status:503});}};if(name==='fs/promises')return fakeFs;if(name==='../config/database')return {execute,getConnection:async()=>connection};if(name==='../utils/handmadeWorkflow')return require('../src/utils/handmadeWorkflow');if(name==='../services/paymentService')return {};if(name==='path'||name==='crypto')return require(name);throw Error('Unexpected dependency');}};
+ const cloudflareService={createHandmadeCloudflareImageService:()=>({generate:async({prompt,referenceFiles,count})=>{if(!configured)throw Object.assign(Error('Mock service not configured'),{status:503});calls.fetch.push({prompt,referenceCount:referenceFiles.length,count});if(!providerOk)throw Object.assign(Error('Mock provider failure'),{status:502});return {items:Array.from({length:count},()=>({buffer:Buffer.from('synthetic image bytes; fake service boundary'),ext:'.png',mime:'image/png'}))};}}),MAX_PROMPT_LENGTH:2048};
+ const sandbox={module:{exports:{}},__dirname:path.resolve(__dirname,'../src/controllers'),console:{error(){}},process:{env:configured?{HANDMADE_AI_ENABLED:'true',HANDMADE_AI_PROVIDER:'cloudflare-workers-ai',HANDMADE_AI_QUOTA_APPROVED:'true',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_API_TOKEN:'MOCK_ONLY_NOT_A_REAL_TOKEN'}:{}},Buffer,AbortSignal,
+ require:name=>{if(name==='../services/handmadeActivation')return {assertCombinedWriteAllowed(){if(!metadataReady)throw Object.assign(Error('Mock unavailable schema'),{status:503});}};if(name==='../config/uploadRoot')return 'test-upload-root';if(name==='../utils/imageValidation')return require('../src/utils/imageValidation');if(name==='../services/handmadeCloudflareImageService')return cloudflareService;if(name==='fs/promises')return fakeFs;if(name==='../config/database')return {execute,getConnection:async()=>connection};if(name==='../utils/handmadeWorkflow')return require('../src/utils/handmadeWorkflow');if(name==='../services/paymentService')return {};if(name==='path'||name==='crypto')return require(name);throw Error('Unexpected dependency');}};
  vm.runInNewContext(fs.readFileSync(require.resolve('../src/controllers/handmadeWorkflowController'),'utf8'),sandbox);
  return {calls,run:async(user=owner)=>{const res={statusCode:200,status(code){this.statusCode=code;return this;},json(body){this.body=body;return this;}};await sandbox.module.exports.generateAiOptions({params:{id:1},user},res);return res;}};
 }
 test('existing AI code requests three images and persists three mocked files/options without network or disk',async()=>{
- const h=aiHarness();const result=await h.run();assert.equal(result.statusCode,201);assert.equal(h.calls.fetch.length,1);assert.equal(h.calls.fetch[0].url,'https://api.openai.com/v1/images/generations');assert.equal(h.calls.fetch[0].body.model,'gpt-image-1');assert.equal(h.calls.fetch[0].body.n,3);assert.equal(h.calls.writes.length,3);assert.equal(h.calls.queries.filter(sql=>sql.startsWith('INSERT INTO handmade_ai_options')).length,3);assert.equal(h.calls.batchStatus,'ready');
+ const h=aiHarness();const result=await h.run();assert.equal(result.statusCode,201);assert.equal(h.calls.fetch.length,1);assert.equal(h.calls.fetch[0].count,3);assert.match(h.calls.fetch[0].prompt,/Móc khóa len/);assert.equal(h.calls.writes.length,3);assert.equal(h.calls.queries.filter(sql=>sql.startsWith('INSERT INTO handmade_ai_options')).length,3);assert.equal(h.calls.batchStatus,'ready');
 });
 test('unconfigured AI, unavailable schema and unauthorized owner do not invoke mocked provider',async()=>{
- for(const options of [{configured:false},{metadataReady:false}]){const h=aiHarness(options);assert.equal((await h.run()).statusCode,503);assert.equal(h.calls.fetch.length,0);assert.equal(h.calls.writes.length,0);}
+ for(const [options,status] of [[{configured:false},403],[{metadataReady:false},503]]){const h=aiHarness(options);assert.equal((await h.run()).statusCode,status);assert.equal(h.calls.fetch.length,0);assert.equal(h.calls.writes.length,0);}
  const wrong=aiHarness();assert.equal((await wrong.run({id:8,role:'customer'})).statusCode,404);assert.equal(wrong.calls.fetch.length,0);
 });
 test('provider failure keeps batch failed, returns error and creates no image option',async()=>{

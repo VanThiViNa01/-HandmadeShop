@@ -21,6 +21,7 @@
 .account-side-nav a { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 10px; border: 1px solid transparent; border-radius: 9px; color: #506157; font-size: 13px; font-weight: 650; text-decoration: none; transition: background .15s ease,color .15s ease,border-color .15s ease; }
 .account-side-nav a > span { display: grid; flex: 0 0 26px; width: 26px; height: 26px; place-items: center; border-radius: 8px; background: #f1f5f0; color: #4f7359; font-size: 15px; }
 .account-side-nav a:hover, .account-side-nav a.is-active { border-color: #e0e9df; background: #f1f6f0; color: #355d43; }
+.account-side-nav a:focus-visible { outline: 2px solid #78987d; outline-offset: 2px; }
 .account-profile-card { padding: 22px; }
 .account-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 17px; border-bottom: 1px solid #edf0eb; }
 .account-card-heading > div > span { color: #718078; font-size: 11px; font-weight: 650; }

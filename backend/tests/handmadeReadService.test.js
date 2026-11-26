@@ -151,12 +151,16 @@ test('controller reports authentication errors and hides unexpected driver detai
 test('new GET routes use existing token/admin middleware; every legacy write route keeps its guard', () => {
     const routes = [], router = Object.fromEntries(['get', 'post', 'patch'].map(method => [method, (route, ...handlers) => routes.push({ method, route, handlers: handlers.map(h => h.name) })]));
     const named = name => Object.defineProperty(() => {}, 'name', { value: name });
-    const exports = new Proxy({}, { get: (_target, key) => named(key) });
+    const exports = new Proxy({}, { get: (_target, key) => {
+        if (key === 'createHandmadeAiGenerationQuota') return () => ({});
+        if (key === 'createHandmadeAiQuotaStatusController' || key === 'createImageGenerationGate' || key === 'createHandmadeAiPreviewController') return () => named(key === 'createImageGenerationGate' ? 'createImageGenerationGate' : 'mockFactoryHandler');
+        return named(key);
+    } });
     const sandbox = { module: { exports: {} }, require(name) { return name === 'express' ? { Router: () => router } : exports; } };
     vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../src/routes/customRequestRoutes.js'), 'utf8'), sandbox);
     assert.deepEqual(Array.from(routes.find(r => r.route === '/:id/workflow-status').handlers), ['verifyToken', 'getReadStatus']);
     assert.deepEqual(Array.from(routes.find(r => r.route === '/admin/:id/workflow-status').handlers), ['verifyToken', 'requireAdmin', 'getReadStatus']);
-    for (const r of routes.filter(r => r.method !== 'get' && r.route !== '/')) assert.ok(r.handlers.includes(/ai-options|proposals/.test(r.route) ? 'inactiveWriteGuard' : 'legacyGuard'), r.route);
+    for (const r of routes.filter(r => r.method !== 'get' && r.route !== '/' && r.route !== '/ai/analyze-idea' && !r.route.includes('/deposit-intents'))) assert.ok(r.handlers.includes(r.route === '/ai-design-previews' ? 'createImageGenerationGate' : (/ai-options|proposals/.test(r.route) ? 'inactiveWriteGuard' : 'legacyGuard')), r.route);
 });
 test('invalid executor fails closed without attempting a connection', async () => {
     const f = fixture(); await assert.rejects(createHandmadeReadService(f.dependencies)({ execute: 'not-a-function' }, { requestId: 1, actor: owner }), { status: 503, code: 'READ_UNAVAILABLE' });

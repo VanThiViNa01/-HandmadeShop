@@ -156,6 +156,24 @@ function createHarness({ product = {}, stock = 8, failAt = null, noteCapacity = 
         '../services/bankTransferQrConfig': { getPublicBankTransferQrConfig: () => ({ mode: 'demo' }) },
         '../services/ordinaryCheckoutService': ordinaryCheckout,
         '../services/notificationService': { createForUser: () => {}, notifyAdmins: () => {} },
+        '../utils/deliveryCoordinates': {
+            coordinateColumnsState: async () => ({ available: coordinateReady }),
+            coordinateRequestPresent: (body) => body.latitude != null || body.longitude != null,
+            deliveryCoordinateCapability: async () => coordinateReady,
+            readCoordinatePair: (body) => {
+                const hasLatitude = body.latitude != null && body.latitude !== '';
+                const hasLongitude = body.longitude != null && body.longitude !== '';
+                if (hasLatitude !== hasLongitude) throw Object.assign(new Error('Incomplete coordinate pair'), { status: 400 });
+                if (!hasLatitude) return { latitude: null, longitude: null };
+                const latitude = Number(body.latitude), longitude = Number(body.longitude);
+                if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) throw Object.assign(new Error('Invalid coordinate pair'), { status: 400 });
+                return { latitude: Number(latitude.toFixed(7)), longitude: Number(longitude.toFixed(7)) };
+            },
+        },
+        '../services/loyaltyService': {
+            createLoyaltyService: () => ({ environment: () => 'demo', awardForCompletedOrder: async () => null }),
+            calculateEarnedPoints: () => 0,
+        },
     };
     const controllerPath = path.resolve(__dirname, '../src/controllers/orderController.js');
     delete require.cache[controllerPath];

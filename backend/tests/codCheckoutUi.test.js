@@ -11,8 +11,8 @@ function ui({method='cod',shipping=true,fail=false}={}){
  const state={calls:0,error:'',created:null,submission:{current:'idle'},busy:false};
  let resolve,reject;
  const pending=new Promise((yes,no)=>{resolve=yes;reject=no;});
- const sandbox={module:{exports:{}},submission:state.submission,formData:{payment_method:method,receiver_name:'Demo',receiver_phone:'0900000000',note:''},
-  isShippingInfoComplete:shipping,selectedCartItemIds:[20],selectedItems:[{cart_item_id:20}],getShippingAddress:()=> 'Demo address',
+ const sandbox={module:{exports:{}},submission:state.submission,formData:{payment_method:method,receiver_name:'Demo',receiver_phone:'0900000000',note:''},appliedVoucher:null,buyNowIntent:null,
+  isShippingInfoComplete:shipping,isBuyNowMode:false,selectedCartItemIds:[20],selectedItems:[{cart_item_id:20}],getShippingAddress:()=> 'Demo address',
   setError:value=>{state.error=value;},setIsSubmitting:value=>{state.busy=value;},setCreatedOrder:value=>{state.created=value;},
   api:{post:async(url,body)=>{state.calls++;state.url=url;state.body=body;return pending;}},
   sessionStorage:{removeItem(){}},window:{dispatchEvent(){}},Event:class Event{}};

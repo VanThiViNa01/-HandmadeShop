@@ -29,7 +29,7 @@ export function readCustomerDepositState(response, requestId) {
     || !isPositiveAmount(intent.deposit_amount))) {
     throw new Error('Thông tin khoản cọc không khớp với yêu cầu này. Vui lòng liên hệ cửa hàng.')
   }
-  return { intent: intent || null, qrConfig: data.qrConfig }
+  return { intent: intent || null, qrConfig: data.qrConfig, simulationMode: data.simulation_mode === true }
 }
 
 export function readCreatedCustomerDeposit(response, requestId) {

@@ -3,6 +3,12 @@ const cors = require("cors");
 const path = require("path");
 const sepayTestMode = process.env.SEPAY_TEST_MODE === '1';
 if (!sepayTestMode) require("dotenv").config();
+const localTransferSimulationDemo = process.env.NODE_ENV === 'development'
+    && process.env.MANUAL_TRANSFER_SIMULATION === '1'
+    && process.env.MANUAL_TRANSFER_SIMULATION_ENV === 'demo';
+const serverBindHost = localTransferSimulationDemo
+    ? '127.0.0.1'
+    : process.env.HANDMADE_TEST_BIND_HOST || undefined;
 
 const db = require("./config/database");
 const authRoutes = require("./routes/authRoutes");
@@ -17,6 +23,7 @@ const productRoutes = require("./routes/productRoutes");
 const recommendationRoutes = require("./routes/recommendationRoutes");
 const reviewRoutes = require("./routes/reviewRoutes");
 const voucherRoutes = require('./routes/voucherRoutes');
+const loyaltyRoutes = require('./routes/loyaltyRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const { createHandmadeAdminAiTestRoutes } = require('./routes/handmadeAdminAiTestRoutes');
 const { createCombinedPoolOpener } = require("./services/handmadeCombinedConnection");
@@ -72,6 +79,7 @@ app.use("/api/custom-requests", designSampleRoutes);
 app.use("/api/admin", dashboardRoutes);
 app.use("/api/orders", orderRoutes);
 app.use('/api/vouchers', voucherRoutes);
+app.use('/api/loyalty', loyaltyRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/recommendations", recommendationRoutes());
 app.use("/api/reviews", reviewRoutes);
@@ -115,8 +123,8 @@ async function startServer() {
         sepayTestGuardVerified = true;
     }
     return new Promise((resolve, reject) => {
-        const server = app.listen(PORT, process.env.HANDMADE_TEST_BIND_HOST || undefined, () => {
-            console.log(`Server đang chạy tại http://${process.env.HANDMADE_TEST_BIND_HOST || 'localhost'}:${PORT}`);
+        const server = app.listen(PORT, serverBindHost, () => {
+            console.log(`Server đang chạy tại http://${serverBindHost || 'localhost'}:${PORT}`);
             resolve(server);
         });
         server.once('error', reject);
@@ -133,8 +141,8 @@ if (sepayTestMode) {
     }
 } else {
     // Preserve the historical behavior for scripts that require server.js.
-    app.listen(PORT, process.env.HANDMADE_TEST_BIND_HOST || undefined, () => {
-        console.log(`Server đang chạy tại http://localhost:${PORT}`);
+    app.listen(PORT, serverBindHost, () => {
+        console.log(`Server đang chạy tại http://${serverBindHost || 'localhost'}:${PORT}`);
     });
 }
 

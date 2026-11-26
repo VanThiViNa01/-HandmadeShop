@@ -704,6 +704,17 @@
   color: #68786d;
 }
 
+.admin-transfer-report-status .admin-transfer-simulation-meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 10px;
+  margin-top: 2px;
+}
+.admin-transfer-report-status .admin-transfer-simulation-meta strong { color: #405c46; font-size: .76rem; }
+@media (max-width: 600px) {
+  .admin-transfer-report-status .admin-transfer-simulation-meta { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
 .admin-transfer-report-status.is-not_received {
   background: #fbf6e9;
   border-color: #e8d8b3;

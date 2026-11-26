@@ -48,7 +48,7 @@ function harness() {
         _removeFile(req, file, callback) { contents.delete(file.path); deleted.push(file.path); callback(null); },
     };
     const multer = options => { configurations.push(options); return realMulter({ ...options, storage }); };
-    multer.diskStorage = options => options; multer.MulterError = realMulter.MulterError;
+    multer.diskStorage = options => options; multer.memoryStorage = () => ({}); multer.MulterError = realMulter.MulterError;
     const fakeFs = { existsSync: () => true, promises: {
         readFile: async path => { if (!contents.has(path)) throw Error('Unknown upload'); return contents.get(path); },
         unlink: async path => { contents.delete(path); deleted.push(path); },
@@ -56,6 +56,7 @@ function harness() {
     const sandbox = { module: { exports: {} }, __dirname: require('node:path').resolve(__dirname, '../src/middleware'), require: name => {
         if (name === 'fs') return fakeFs;
         if (name === 'multer') return multer;
+        if (name === '../config/uploadRoot') return 'test-upload-root';
         if (name === '../utils/imageValidation') return { imageMetadataMatches, validateImageContent };
         if (name === 'path') return require('node:path');
         throw Error('Unexpected upload dependency');

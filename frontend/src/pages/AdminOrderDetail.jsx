@@ -178,7 +178,7 @@ function AdminOrderDetail() {
     if (order.ordinary_transfer?.can_confirm) {
       setPaymentConfirm({ legacy: true, paymentId: order.ordinary_transfer.payment_id, amount: order.ordinary_transfer.amount,
         title: 'Xác nhận thực nhận tiền chuyển khoản?',
-        message: `Chỉ xác nhận khi đã kiểm tra thực nhận ${formatCurrency(order.ordinary_transfer.amount)} cho đơn ${order.order_code}. QR demo không phải bằng chứng đã nhận tiền.` })
+        message: `Chỉ xác nhận khi đã kiểm tra thực nhận ${formatCurrency(order.ordinary_transfer.amount)} cho đơn ${order.order_code}. Mã QR không xác nhận tiền đã nhận.` })
       return
     }
     if (!order.next_payment_stage || order.payment_blocked_reason) return
@@ -214,6 +214,9 @@ function AdminOrderDetail() {
       setIsResolvingCancel(false)
     }
   }
+
+  const isSimulatedTransfer = order?.transfer_report?.report?.status === 'confirmed'
+    && order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:')
 
   return (
     <section className="admin-page admin-order-detail-page">
@@ -300,13 +303,14 @@ function AdminOrderDetail() {
                       <p><span>Tiền hàng</span><strong>{formatCurrency(order.subtotal)}</strong></p>
                       <p><span>Phí vận chuyển</span><strong>{formatCurrency(order.shipping_fee)}</strong></p>
                       {Number(order.discount_amount) > 0 && <p><span>Giảm giá{order.voucher_code ? ` · ${order.voucher_code}` : ''}</span><strong>−{formatCurrency(order.discount_amount)}</strong></p>}
+                      {Number(order.shipping_discount_amount) > 0 && <p><span>Giảm phí vận chuyển</span><strong>−{formatCurrency(order.shipping_discount_amount)}</strong></p>}
                       <p className="is-total"><span>Tổng thanh toán</span><strong>{formatCurrency(order.total_amount)}</strong></p>
                       {order.deposit_required && <p className="is-deposit"><span>Đặt cọc dự kiến · 50% tiền hàng</span><strong>{formatCurrency(order.deposit_amount)}</strong></p>}
                     </div>
                     <div className="admin-order-due-card">
                       <span>Số tiền còn phải thu</span>
                       <strong>{formatCurrency(order.remaining_amount)}</strong>
-                      <small>{order.payment_blocked_reason || `Theo dữ liệu thanh toán · ${getPaymentMethodLabel(order.payment_method)}`}</small>
+                      <small>{order.payment_blocked_reason || `Phương thức: ${getPaymentMethodLabel(order.payment_method)}`}</small>
                     </div>
                   </div>
 
@@ -329,7 +333,7 @@ function AdminOrderDetail() {
                     <span>Phương thức<strong>{getPaymentMethodLabel(order.payment_method)}</strong></span>
                     <span>Trạng thái thanh toán<strong>{getOrderPaymentStatusLabel()}</strong></span>
                     <span>Đã ghi nhận<strong>{formatCurrency(order.paid_amount)}</strong></span>
-                    {order.payment?.created_at && <span>Tạo khoản thanh toán<strong>{formatDate(order.payment.created_at)}</strong></span>}
+                    {order.payment?.created_at && <span>Ngày tạo giao dịch<strong>{formatDate(order.payment.created_at)}</strong></span>}
                   </div>
 
                   {order.payments?.length > 0 ? (
@@ -347,15 +351,20 @@ function AdminOrderDetail() {
 
                   {!order.custom_request_id && order.payment_method === 'bank_transfer' && (
                     <div className="admin-transfer-confirmation-heading">
-                      <span className="section-eyebrow">ĐỐI SOÁT THỦ CÔNG</span>
-                      <h3>Xác nhận chuyển khoản</h3>
+                      {!isSimulatedTransfer && <span className="section-eyebrow">ĐỐI SOÁT THỦ CÔNG</span>}
+                      <h3>Thông tin giao dịch</h3>
                     </div>
                   )}
                   {!order.custom_request_id && order.payment_method === 'bank_transfer' && order.transfer_report?.report && (
                     <div className={`admin-transfer-report-status is-${order.transfer_report.report.status}`} role="status">
-                      <div><strong>{order.transfer_report.report.status === 'reported' ? 'Khách đã báo chuyển khoản' : order.transfer_report.report.status === 'not_received' ? 'Chưa nhận được tiền' : order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:') ? 'Đã xác nhận thanh toán mô phỏng' : 'Đã xác nhận nhận tiền'}</strong>
-                        <small>Báo lúc {formatDate(order.transfer_report.report.reported_at)} · {formatCurrency(order.transfer_report.report.amount_snapshot)}</small>
-                        {order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:') && <small>Không phải giao dịch ngân hàng đã đối soát.</small>}</div>
+                      <div><strong>{order.transfer_report.report.status === 'reported' ? 'Khách đã báo chuyển khoản' : order.transfer_report.report.status === 'not_received' ? 'Chưa nhận được tiền' : order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:') ? 'Đã xác nhận' : 'Đã xác nhận nhận tiền'}</strong>
+                        {order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:') ? (
+                          <>
+                            <small className="admin-transfer-simulation-meta"><span>Số tiền</span><strong>{formatCurrency(order.transfer_report.report.amount_snapshot)}</strong><span>Xác nhận lúc</span><strong>{formatDate(order.transfer_report.report.reviewed_at)}</strong></small>
+                          </>
+                        ) : (
+                          <small>Báo lúc {formatDate(order.transfer_report.report.reported_at)} · {formatCurrency(order.transfer_report.report.amount_snapshot)}</small>
+                        )}</div>
                       {order.transfer_report.report.status === 'reported' && (
                         <button className="btn btn-outline-custom" type="button" onClick={markTransferNotReceived} disabled={isConfirmingPayment}>
                           Chưa nhận được tiền
@@ -389,9 +398,8 @@ function AdminOrderDetail() {
                   <div className="admin-order-section-title"><div><span>MỐC THỜI GIAN</span><h2>Lịch sử xử lý</h2></div></div>
                   <div className="admin-order-timeline">
                     <div><i className="is-done"/><span><strong>Đơn hàng được tạo</strong><small>{formatDate(order.created_at)}</small></span></div>
-                    <div><i className="is-current"/><span><strong>Trạng thái hiện tại · {order.order_status_label || order.order_status}</strong><small>Lần cập nhật dữ liệu gần nhất: {formatDate(order.updated_at)}</small></span></div>
+                    <div><i className="is-current"/><span><strong>Trạng thái hiện tại · {order.order_status_label || order.order_status}</strong><small>Cập nhật lần cuối: {formatDate(order.updated_at)}</small></span></div>
                   </div>
-                  <p className="admin-order-history-note">Hệ thống hiện cung cấp thời điểm tạo và cập nhật gần nhất; chưa có nhật ký từng lần đổi trạng thái.</p>
                 </section>
               </main>
 
@@ -425,7 +433,7 @@ function AdminOrderDetail() {
 
                 <section className="order-detail-card admin-order-actions-card">
                   <div className="admin-order-section-title"><div><span>QUẢN TRỊ</span><h2>Xử lý đơn hàng</h2></div></div>
-                  <div className="admin-order-status-readout"><small>Trạng thái đang lưu</small><strong>{getOrderStatusLabel(order.order_status)}</strong></div>
+                  <div className="admin-order-status-readout"><small>Trạng thái đơn hàng</small><strong>{getOrderStatusLabel(order.order_status)}</strong></div>
                   <div className="admin-order-status-readout is-payment"><small>Trạng thái thanh toán</small><strong>{getOrderPaymentStatusLabel()}</strong></div>
                   {(() => {
                     const action = getOrderNextAction(order)
@@ -436,7 +444,6 @@ function AdminOrderDetail() {
                         onClick={() => updateStatus(action.nextStatus)}>
                         {isUpdatingStatus ? 'Đang cập nhật…' : action.label}
                       </button>
-                      <small className="admin-order-status-help">Backend chỉ nhận bước kế tiếp và tự kiểm tra điều kiện thanh toán.</small>
                     </div>
                   })()}
                 </section>

@@ -31,7 +31,7 @@ const getOrderStatusClass = (status = '') => {
 const getTimelineMessage = (order) => {
   if (['cancelled', 'canceled'].includes(order.order_status)) return 'Đơn hàng đã được hủy. Bạn vẫn có thể đặt lại món handmade mình thích.'
   if (order.order_status === 'completed') return 'Đơn hàng đã hoàn tất. Cảm ơn bạn đã ủng hộ Len Nhà Mình!'
-  if (order.order_status === 'delivered') return 'Đơn hàng đã được giao. Trạng thái thanh toán vẫn được hiển thị riêng.'
+  if (order.order_status === 'delivered') return 'Đơn hàng đã được giao. Cảm ơn bạn đã tin tưởng Len Nhà Mình!'
   if (['shipping', 'delivering'].includes(order.order_status)) return 'Đơn hàng đang trên đường giao đến bạn.'
   if (['processing', 'ready', 'preparing'].includes(order.order_status)) return 'Đơn hàng đang được shop chuẩn bị cẩn thận.'
   if (order.order_status === 'confirmed') return 'Đơn đã được xác nhận và đang chờ bàn giao cho đơn vị vận chuyển.'
@@ -139,7 +139,11 @@ function OrderDetail() {
     setMessage('')
     setIsReportingTransfer(true)
     try {
-      const response = await api.post(`/orders/${id}/transfer-report`)
+      const isHandmadeBalance = Boolean(order?.custom_request_id) && order?.next_payment_stage === 'balance'
+      const endpoint = isHandmadeBalance
+        ? `/orders/${id}/handmade-balance/transfer-report`
+        : `/orders/${id}/transfer-report`
+      const response = await api.post(endpoint)
       await loadOrder()
       setMessage(response.data.message || 'Đã gửi thông báo chuyển khoản cho cửa hàng.')
     } catch (requestError) {
@@ -329,16 +333,38 @@ function OrderDetail() {
   const customerOrderNote = getCustomerOrderNote(order?.note)
   const simulatedTransferConfirmed = order?.transfer_report?.report?.status === 'confirmed'
     && order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:')
+  const simulatedHandmadeBalance = order?.custom_request_id
+    ? order.payments?.find((payment) => payment.payment_stage === 'balance'
+      && payment.status === 'paid' && payment.is_simulated_confirmation)
+    : null
+  const showSimulationSuccess = Boolean(simulatedTransferConfirmed || simulatedHandmadeBalance)
 
   return (
     <section className="orders-page order-detail-polished-page order-detail-readable-page order-detail-customer-modern">
       <div className="container order-detail-polished-container">
         {isLoading && <div className="alert alert-light">Đang tải đơn hàng...</div>}
         {error && <div className="alert alert-danger">{error}</div>}
-        {message && <div className="alert alert-success">{message}</div>}
-        {simulatedTransferConfirmed && <div className="order-transfer-simulation-notice" role="status">
-          <strong>Thanh toán mô phỏng đã được xác nhận</strong>
-          <span>Đơn hàng đã chuyển sang chờ lấy hàng. Đây không phải giao dịch ngân hàng đã đối soát.</span>
+        {message && !showSimulationSuccess && <div className="alert alert-success">{message}</div>}
+        {showSimulationSuccess && <div className="order-transfer-simulation-notice" role="status">
+          <span className="order-transfer-simulation-notice__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false"><path d="M20 6 9 17l-5-5" /></svg>
+          </span>
+          <div className="order-transfer-simulation-notice__content">
+            <div className="order-transfer-simulation-notice__heading">
+              <strong>Thanh toán thành công</strong>
+            </div>
+            <p>Cảm ơn bạn! Đơn hàng đang được chuẩn bị để giao đến bạn.</p>
+            {simulatedHandmadeBalance ? (
+              <small className="order-transfer-simulation-notice__payment-summary">
+                <span>Đã cọc</span><strong>{formatCurrency(order.deposit_amount)}</strong>
+                <span>Thanh toán còn lại</span><strong>{formatCurrency(simulatedHandmadeBalance.amount)}</strong>
+                <span>Tổng đã thanh toán</span><strong>{formatCurrency(order.paid_amount)}</strong>
+                <span>Xác nhận lúc</span><strong>{formatDate(simulatedHandmadeBalance.paid_at)} · {formatTime(simulatedHandmadeBalance.paid_at)}</strong>
+              </small>
+            ) : (
+              <small><span>Số tiền</span><strong>{formatCurrency(order.transfer_report.report.amount_snapshot)}</strong><span className="order-transfer-simulation-notice__separator">·</span><span>Xác nhận lúc</span><strong>{formatDate(order.transfer_report.report.reviewed_at)} · {formatTime(order.transfer_report.report.reviewed_at)}</strong></small>
+            )}
+          </div>
         </div>}
 
         {order && (
@@ -513,7 +539,9 @@ function OrderDetail() {
                   <div className="summary-line"><span>Tạm tính</span><strong>{formatCurrency(order.subtotal)}</strong></div>
                   <div className="summary-line"><span>Phí vận chuyển</span><strong>{formatCurrency(order.shipping_fee)}</strong></div>
                   {Number(order.discount_amount) > 0 && <div className="summary-line"><span>Giảm giá{order.voucher_code ? ` · ${order.voucher_code}` : ''}</span><strong>−{formatCurrency(order.discount_amount)}</strong></div>}
+                  {Number(order.shipping_discount_amount) > 0 && <div className="summary-line"><span>Giảm phí vận chuyển</span><strong>−{formatCurrency(order.shipping_discount_amount)}</strong></div>}
                   <div className="summary-line total"><span>Tổng thanh toán</span><strong>{formatCurrency(order.total_amount)}</strong></div>
+                  {(Number(order.loyalty_points?.earned || 0) > 0 || (order.order_status !== 'completed' && order.payment_fully_paid && Number(order.loyalty_points?.estimated || 0) > 0)) && <div className="summary-line loyalty-order-points"><span>{Number(order.loyalty_points?.earned || 0) > 0 ? 'Điểm đã tích lũy' : 'Điểm dự kiến khi hoàn tất'}</span><strong>{Number(order.loyalty_points?.earned || order.loyalty_points?.estimated).toLocaleString('vi-VN')} điểm</strong></div>}
                 </div>
 
                 {cancellationReason && <p className="payment-muted" role="status">{cancellationReason}</p>}

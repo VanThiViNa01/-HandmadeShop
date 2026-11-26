@@ -133,8 +133,13 @@ function selectionHarness(patch = {}, payments = [], owner = 7) {
         if (name === '../services/paymentService') return { ...service, requirePaymentSchema: async () => {} };
         if (name === '../services/ordinaryTransferReportService') return { readLatestReport: async () => ({ available: false, report: null }), submitTransferReport: async () => {}, listPendingTransferReports: async () => [], markReportNotReceived: async () => {} };
         if (name === '../services/notificationService') return { createForUser: async () => false, notifyAdmins: async () => false };
+        if (name === '../services/loyaltyService') return { createLoyaltyService: () => ({ awardForCompletedOrder: async () => ({ awarded: false, points: 0 }), environment: () => 'demo' }), calculateEarnedPoints: () => 0 };
         if (name === '../services/bankTransferQrConfig') return { getPublicBankTransferQrConfig: () => ({ mode: 'demo' }) };
+        if (name === '../services/voucherService') return { lockVoucherForOrder: async () => null, voucherOrderColumnsState: async () => null, voucherFeatureState: async () => ({}) };
+        if (name === '../services/sepayProviderEventService') return { listSePayEventsForOrder: async () => [] };
+        if (name === '../services/ordinaryTransferReportService') return { readLatestReport: async () => null, submitTransferReport: async () => ({}), submitHandmadeBalanceTransfer: async () => ({}), listPendingTransferReports: async () => [], markReportNotReceived: async () => ({}) };
         if (name === '../utils/handmadeOrderMoney') return require('../src/utils/handmadeOrderMoney');
+        if (name === '../utils/deliveryCoordinates') return require('../src/utils/deliveryCoordinates');
         throw Error('Unexpected dependency');
     } };
     vm.runInNewContext(source, sandbox);
