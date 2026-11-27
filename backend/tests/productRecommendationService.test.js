@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { rankSimilarProducts, rankForYouProducts, rankPopularProducts, rankNeedProducts, getInterestCategories } = require('../src/services/productRecommendationService');
+const { rankSimilarProducts, rankForYouProducts, rankForYouProductsWithMeta, rankPopularProducts, rankNeedProducts, getInterestCategories } = require('../src/services/productRecommendationService');
 
 const item = (id, overrides = {}) => ({ id, category_id: 1, category_name: 'Thú bông len', name: `Thú len ${id}`, description: 'Sản phẩm len handmade', price: 100000, stock_quantity: 2, status: 'active', total_sold: 0, favorite_count: 0, ...overrides });
 
@@ -218,4 +218,70 @@ test('two accounts with different signals receive recommendations from their own
     const second = rankForYouProducts({ signals: [{ ...item(21, { category_id: 2, category_name: 'Hoa len' }), behavior_type: 'favorite', signal_strength: 5 }], candidates });
     assert.equal(first[0].category_id, 1);
     assert.equal(second[0].category_id, 2);
+});
+
+test('hybrid allocation prioritizes up to three recent, two long-term, and one discovery product', () => {
+    const now = Date.parse('2026-11-27T12:00:00Z');
+    const signals = [
+        { ...item(100, { category_id: 2, category_name: 'Hoa len', name: 'Hoa len pastel' }), behavior_type: 'view', signal_strength: 1, event_at: '2026-11-27T11:30:00Z' },
+        { ...item(101, { category_id: 3, category_name: 'Thú len', name: 'Thú len bông' }), behavior_type: 'favorite', signal_strength: 5, event_at: '2026-10-01T12:00:00Z' },
+    ];
+    const candidates = [
+        ...Array.from({ length: 3 }, (_, i) => item(i + 1, { category_id: 2, category_name: 'Hoa len', name: `Hoa len pastel ${i}` })),
+        ...Array.from({ length: 2 }, (_, i) => item(i + 4, { category_id: 3, category_name: 'Thú len', name: `Thú len bông ${i}` })),
+        item(6, { category_id: 4, category_name: 'Phụ kiện', name: 'Túi đựng len' }),
+    ];
+    const result = rankForYouProductsWithMeta({ signals, candidates, now });
+    assert.equal(result.mode, 'personalized');
+    assert.equal(result.strategy, 'hybrid');
+    assert.deepEqual(result.allocation, { recent_demand: 3, long_term: 2, discovery: 1 });
+    assert.equal(result.data.length, 6);
+    assert.equal(result.data.find((product) => product.id === 6).reason_code, 'catalog_exploration');
+});
+
+test('a recent order becomes a strong current need, is distinct from purchase, and is not repeated when alternatives exist', () => {
+    const now = Date.parse('2026-11-27T12:00:00Z');
+    const flower = item(100, { category_id: 2, category_name: 'Hoa len', name: 'Bó hoa len pastel' });
+    const yarn = item(200, { category_id: 5, category_name: 'Len sợi', name: 'Cuộn len cotton' });
+    const results = rankForYouProducts({
+        signals: [
+            { ...flower, behavior_type: 'favorite', signal_strength: 5, event_at: '2026-10-01T12:00:00Z' },
+            { ...yarn, behavior_type: 'order', signal_strength: 7, event_at: '2026-11-27T11:45:00Z' },
+        ],
+        candidates: [
+            item(200, { category_id: 5, category_name: 'Len sợi', name: 'Cuộn len cotton' }),
+            item(201, { category_id: 5, category_name: 'Len sợi', name: 'Cuộn len cotton màu kem' }),
+            item(101, { category_id: 2, category_name: 'Hoa len', name: 'Bó hoa len pastel hồng' }),
+        ],
+        now,
+    });
+    assert.equal(results[0].category_id, 5);
+    assert.ok(results.findIndex((product) => product.id === 200) > results.findIndex((product) => product.id === 201));
+    assert.equal(results[0].reason_code, 'interest_category');
+});
+
+test('a category-supported complement can occupy discovery with an honest reason', () => {
+    const now = Date.parse('2026-11-27T12:00:00Z');
+    const result = rankForYouProducts({
+        signals: [{ ...item(100, { category_id: 5, category_name: 'Len sợi', name: 'Cuộn len cotton' }), behavior_type: 'cart', signal_strength: 3, event_at: '2026-11-27T11:30:00Z' }],
+        candidates: [
+            item(1, { category_id: 5, category_name: 'Len sợi', name: 'Cuộn len cotton màu kem' }),
+            item(2, { category_id: 8, category_name: 'Dụng cụ đan móc', name: 'Bộ kim móc', description: 'Dụng cụ thủ công', price: 400000 }),
+            item(3, { category_id: 9, category_name: 'Thú len', name: 'Móc khóa thú bông' }),
+        ],
+        now,
+    });
+    const complementary = result.find((product) => product.id === 2);
+    assert.ok(complementary);
+    assert.equal(complementary.reason_code, 'complementary_yarn_to_crochet_tools');
+    assert.match(complementary.reason, /dụng cụ đan móc/i);
+});
+
+test('a single recent view does not overstate a category as an established interest', () => {
+    const now = Date.parse('2026-11-27T12:00:00Z');
+    const interests = getInterestCategories({
+        signals: [{ ...item(1, { category_id: 7, category_name: 'Hoa len' }), behavior_type: 'view', signal_strength: 1, event_at: '2026-11-27T11:59:00Z' }],
+        now,
+    });
+    assert.deepEqual(interests, []);
 });

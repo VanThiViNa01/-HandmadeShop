@@ -38,10 +38,14 @@ test('recommendation behavior query uses only the user id in a verified JWT', as
         assert.deepEqual(activity.params, [17, 17, 17]);
         assert.match(activity.sql, /SELECT f\.product_id, 5 AS signal_strength, 'favorite'/);
         assert.match(activity.sql, /SELECT ci\.product_id, 3 AS signal_strength, 'cart'/);
-        assert.match(activity.sql, /SELECT oi\.product_id, 6 AS signal_strength, 'purchase'/);
+        assert.match(activity.sql, /CASE WHEN o\.order_status IN \('delivered', 'completed'\) THEN 'purchase' ELSE 'order' END AS behavior_type/);
+        assert.match(activity.sql, /o\.order_status NOT IN \('cancelled', 'canceled'\)/);
+        assert.match(activity.sql, /AND NOT EXISTS \([\s\S]*newer_item\.product_id = oi\.product_id/);
         assert.match(viewHistory.sql, /LEAST\(GREATEST\(history\.view_count - 1, 0\), 2\) \* 0\.25/);
         assert.match(viewHistory.sql, /history\.last_viewed_at AS event_at/);
         assert.equal(res.body.mode, 'personalized');
+        assert.equal(res.body.meta.strategy, 'hybrid');
+        assert.deepEqual(res.body.meta.allocation, { recent_demand: 1, long_term: 0, discovery: 0 });
         assert.deepEqual(res.body.interest_categories, [{ category_id: 1, category_name: 'Thú bông' }]);
         assert.ok(res.body.data[0].reason);
         assert.equal('user_id' in res.body.data[0], false);

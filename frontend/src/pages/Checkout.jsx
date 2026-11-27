@@ -4,6 +4,7 @@ import api from '../services/api'
 import CheckoutProgress from '../components/CheckoutProgress'
 import { PAYMENT_METHOD_LABELS } from '../constants/payment'
 import { getImageSrc } from '../utils/imageUrl'
+import { notifyOrderPlaced } from '../utils/recommendationEvents'
 import { addressToCheckoutForm, applyMapAddressToCheckoutForm, formatCheckoutShippingAddress } from '../utils/addressBook'
 import './CheckoutAddress.css'
 import './CheckoutVoucher.css'
@@ -351,6 +352,7 @@ function Checkout() {
           })
         : await api.post('/orders', { ...orderPayload, cart_item_ids: selectedCartItemIds })
       submission.current = 'completed'
+      notifyOrderPlaced()
       if (isBuyNowMode) sessionStorage.removeItem('buyNowIntent')
       else {
         sessionStorage.removeItem('checkoutCartItemIds')

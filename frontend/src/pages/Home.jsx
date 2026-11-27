@@ -134,8 +134,9 @@ const getVoucherOfferText = (voucher) => voucher.discount_type === 'percent'
 const getRecommendationIcon = (reasonCode = '') => {
   if (reasonCode.includes('favorite')) return 'favorite'
   if (reasonCode.includes('view')) return 'view'
-  if (reasonCode.includes('purchase')) return 'purchase'
+  if (reasonCode.includes('purchase') || reasonCode.includes('order')) return 'purchase'
   if (reasonCode.includes('cart')) return 'cart'
+  if (reasonCode.includes('complementary')) return 'tools'
   if (reasonCode.includes('category')) return 'category'
   if (reasonCode.includes('price')) return 'price'
   return 'popular'
@@ -151,6 +152,7 @@ const RecommendationReasonIcon = ({ reasonCode }) => {
     {icon === 'cart' && <><path {...common} d="M3 4h2l2.1 10.2a2 2 0 0 0 2 1.6h8.4a2 2 0 0 0 1.9-1.4L21 8H6" /><circle {...common} cx="9.5" cy="19" r="1" /><circle {...common} cx="17.5" cy="19" r="1" /></>}
     {icon === 'category' && <><rect {...common} x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect {...common} x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect {...common} x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect {...common} x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>}
     {icon === 'price' && <><path {...common} d="M20 13 13 20l-9-9V4h7l9 9Z" /><circle {...common} cx="8" cy="8" r="1" /></>}
+    {icon === 'tools' && <><path {...common} d="m14.5 6.5 3-3a5 5 0 0 0-6.6 6.6l-7.4 7.4a2.1 2.1 0 0 0 3 3l7.4-7.4a5 5 0 0 0 6.6-6.6l-3 3-3-3Z" /></>}
     {icon === 'popular' && <path {...common} d="m12 3 2.3 5.7L20 11l-5.7 2.3L12 19l-2.3-5.7L4 11l5.7-2.3L12 3Z" />}
   </svg>
 }
@@ -241,6 +243,7 @@ function Home() {
     window.addEventListener('recommendationsChanged', loadRecommendations)
     window.addEventListener('favoriteChanged', loadRecommendations)
     window.addEventListener('cartChanged', loadRecommendations)
+    window.addEventListener('orderPlaced', loadRecommendations)
     window.addEventListener('orderCompleted', loadRecommendations)
     window.addEventListener('focus', loadRecommendations)
     const refreshWhenVisible = () => { if (document.visibilityState === 'visible') loadRecommendations() }
@@ -254,6 +257,7 @@ function Home() {
       window.removeEventListener('recommendationsChanged', loadRecommendations)
       window.removeEventListener('favoriteChanged', loadRecommendations)
       window.removeEventListener('cartChanged', loadRecommendations)
+      window.removeEventListener('orderPlaced', loadRecommendations)
       window.removeEventListener('orderCompleted', loadRecommendations)
       window.removeEventListener('focus', loadRecommendations)
       document.removeEventListener('visibilitychange', refreshWhenVisible)

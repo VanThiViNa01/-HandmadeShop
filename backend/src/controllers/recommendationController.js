@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const db = require('../config/database');
-const { rankSimilarProducts, rankForYouProducts, rankPopularProducts, rankNeedProducts, getInterestCategories } = require('../services/productRecommendationService');
+const { rankSimilarProducts, rankForYouProductsWithMeta, rankPopularProducts, rankNeedProducts, getInterestCategories } = require('../services/productRecommendationService');
 
 const CANDIDATE_PRODUCTS_SQL = `
     SELECT p.id, p.category_id, p.name, p.description, p.price, p.stock_quantity, p.status,
@@ -76,11 +76,23 @@ const createRecommendationController = ({ database = db, readUserId = getOptiona
                             SELECT ci.product_id, 3 AS signal_strength, 'cart' AS behavior_type, ci.created_at AS event_at
                               FROM carts ca JOIN cart_items ci ON ci.cart_id = ca.id WHERE ca.user_id = ?
                             UNION ALL
-                            SELECT oi.product_id, 6 AS signal_strength, 'purchase' AS behavior_type,
-                                   COALESCE(o.updated_at, o.created_at) AS event_at
+                            SELECT DISTINCT oi.product_id,
+                                   CASE WHEN o.order_status IN ('delivered', 'completed') THEN 6 ELSE 7 END AS signal_strength,
+                                   CASE WHEN o.order_status IN ('delivered', 'completed') THEN 'purchase' ELSE 'order' END AS behavior_type,
+                                   CASE WHEN o.order_status IN ('delivered', 'completed') THEN COALESCE(o.updated_at, o.created_at) ELSE o.created_at END AS event_at
                               FROM orders o JOIN order_items oi ON oi.order_id = o.id
                              WHERE o.user_id = ? AND o.custom_request_id IS NULL
-                               AND o.order_status IN ('delivered', 'completed') AND oi.product_id IS NOT NULL
+                               AND o.order_status NOT IN ('cancelled', 'canceled') AND oi.product_id IS NOT NULL
+                               AND NOT EXISTS (
+                                   SELECT 1
+                                     FROM orders newer
+                                     JOIN order_items newer_item ON newer_item.order_id = newer.id
+                                    WHERE newer.user_id = o.user_id
+                                      AND newer.custom_request_id IS NULL
+                                      AND newer.order_status NOT IN ('cancelled', 'canceled')
+                                      AND newer_item.product_id = oi.product_id
+                                      AND (newer.created_at > o.created_at OR (newer.created_at = o.created_at AND newer.id > o.id))
+                               )
                        ) activity
                        JOIN products p ON p.id = activity.product_id
                        JOIN categories c ON c.id = p.category_id
@@ -106,14 +118,21 @@ const createRecommendationController = ({ database = db, readUserId = getOptiona
                     console.warn('Recommendation view history unavailable:', error.code || 'DB_ERROR');
                 }
             }
-            let data = signals.length ? rankForYouProducts({ signals, candidates, limit: 6 }) : [];
-            const mode = data.length ? 'personalized' : 'popular';
+            const ranking = signals.length ? rankForYouProductsWithMeta({ signals, candidates, limit: 6 }) : null;
+            let data = ranking?.data || [];
+            const mode = ranking?.mode === 'personalized' ? 'personalized' : 'popular';
             const interestCategories = mode === 'personalized' ? getInterestCategories({ signals }) : [];
             if (!data.length) data = rankPopularProducts({ candidates, limit: 6 });
             return res.json({
                 success: true,
                 mode,
-                meta: { source: mode, personalized: mode === 'personalized', interest_categories: interestCategories },
+                meta: {
+                    source: mode,
+                    personalized: mode === 'personalized',
+                    strategy: mode === 'personalized' ? ranking.strategy : 'popular_fallback',
+                    allocation: mode === 'personalized' ? ranking.allocation : { recent_demand: 0, long_term: 0, discovery: 0 },
+                    interest_categories: interestCategories,
+                },
                 interest_categories: interestCategories,
                 data,
             });
