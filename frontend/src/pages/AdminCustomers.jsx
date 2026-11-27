@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import ConfirmDialog from '../components/ConfirmDialog'
 import api from '../services/api'
 import AdminLoyaltyPanel from '../components/AdminLoyaltyPanel'
+import './AdminCustomers.css'
 
 const formatDate = (value) => value ? new Date(value).toLocaleDateString('vi-VN') : ''
 
@@ -45,9 +46,12 @@ function AdminCustomers() {
   return (
     <section className="admin-page admin-customers-page">
       <div className="admin-page-heading">
-        <span>Khách hàng</span>
-        <h1>Quản lý khách hàng</h1>
-        <p>Danh sách tài khoản khách hàng đang hoạt động trong hệ thống.</p>
+        <span className="admin-customers-heading-icon" aria-hidden="true">♙</span>
+        <div className="admin-customers-heading-copy">
+          <span>Khách hàng</span>
+          <h1>Quản lý khách hàng</h1>
+          <p>Quản lý hồ sơ khách hàng và chương trình tích điểm tại một nơi.</p>
+        </div>
       </div>
 
       {message && <div className="alert alert-success">{message}</div>}

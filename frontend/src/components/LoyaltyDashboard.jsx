@@ -41,7 +41,14 @@ export default function LoyaltyDashboard() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    let active = true
+    api.get('/loyalty')
+      .then(response => { if (active) setData(response.data?.data || null) })
+      .catch(requestError => { if (active) setError(requestError.response?.data?.message || 'Chưa thể tải điểm thưởng lúc này.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
   useEffect(() => {
     if (!confirmReward) return undefined
     const onKeyDown = event => { if (event.key === 'Escape' && !pending) setConfirmReward(null) }
@@ -95,6 +102,23 @@ export default function LoyaltyDashboard() {
         <div><span>Tổng điểm đã tích</span><strong>{points(data.account?.total_earned_points)}</strong></div>
         <div><span>Tổng điểm đã sử dụng</span><strong>{points(data.account?.total_redeemed_points)}</strong></div>
       </div>
+
+      {data.membership?.enabled && <section className="loyalty-membership" aria-labelledby="loyalty-membership-title">
+        <div className="loyalty-membership-current">
+          <span className={`loyalty-tier-emblem tier-${data.membership.current_tier.tier_key}`} aria-hidden="true">{({member:'♧',silver:'◇',gold:'✦',diamond:'✧'})[data.membership.current_tier.tier_key]}</span>
+          <div><span className="loyalty-section-eyebrow">Hạng thành viên</span><h3 id="loyalty-membership-title">{data.membership.current_tier.tier_name}</h3>
+            <p>Hệ số tích điểm <strong>x{Number(data.membership.current_tier.tier_multiplier).toLocaleString('vi-VN')}</strong></p></div>
+          <div className="loyalty-membership-totals"><span>Điểm khả dụng <strong>{points(availablePoints)}</strong></span><span>Tổng điểm tích lũy <strong>{points(data.membership.total_earned_points)}</strong></span></div>
+        </div>
+        <div className="loyalty-tier-progress">
+          {data.membership.next_tier ? <><div><strong>Còn {points(data.membership.points_to_next)} điểm để lên {data.membership.next_tier.tier_name}</strong><span>{points(data.membership.total_earned_points)} / {points(data.membership.next_tier.min_points)} điểm tích lũy</span></div>
+            <div className="loyalty-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(data.membership.progress_percent)} aria-label="Tiến độ lên hạng"><span style={{width:`${data.membership.progress_percent}%`}}/></div></>
+            : <div><strong>Bạn đã đạt hạng cao nhất</strong><span>Kim cương · hệ số x{Number(data.membership.current_tier.tier_multiplier).toLocaleString('vi-VN')}</span></div>}
+        </div>
+        <div className="loyalty-tier-list" aria-label="Quyền lợi các hạng thành viên">{data.membership.tiers.map(tier=><div key={tier.tier_key} className={tier.tier_key===data.membership.current_tier.tier_key?'is-current':''}>
+          <span className={`loyalty-tier-emblem tier-${tier.tier_key}`} aria-hidden="true">{({member:'♧',silver:'◇',gold:'✦',diamond:'✧'})[tier.tier_key]}</span><span><strong>{tier.tier_name}</strong><small>{points(tier.min_points)} điểm tích lũy trở lên</small></span><b>x{Number(tier.tier_multiplier).toLocaleString('vi-VN')}</b>
+        </div>)}</div>
+      </section>}
 
       <section className="loyalty-progress" aria-label="Tiến độ đổi thưởng">
         <div className="loyalty-progress-copy"><span className="loyalty-progress-icon" aria-hidden="true">↗</span><div><strong>{nextReward ? `Mục tiêu tiếp theo: ${nextReward.name}` : rewards.length ? 'Bạn đã đủ điểm đổi các phần thưởng hiện có' : 'Phần thưởng đang được cập nhật'}</strong><span>{nextReward ? `Còn ${points(Number(nextReward.points_cost) - availablePoints)} điểm` : rewards.length ? 'Chọn phần quà bạn yêu thích bên dưới' : 'Vui lòng quay lại sau.'}</span></div><b>{nextReward ? `${points(availablePoints)} / ${points(nextReward.points_cost)}` : rewards.length ? '100%' : '—'}</b></div>

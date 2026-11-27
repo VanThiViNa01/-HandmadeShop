@@ -1,0 +1,37 @@
+.admin-customers-page{display:grid;gap:15px;min-width:0;color:#2e4137}
+.admin-customers-page .admin-page-heading{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:15px!important;margin:0!important;padding:18px 21px!important;border:1px solid #e3ebe1!important;border-radius:16px!important;background:linear-gradient(110deg,#fff 0%,#f7faf5 100%)!important;box-shadow:0 7px 22px rgba(43,67,50,.045)!important}
+.admin-customers-page .admin-customers-heading-icon{display:grid!important;flex:0 0 48px;width:48px;height:48px;place-items:center;margin:0!important;padding:0!important;border:1px solid #dce8dc;border-radius:14px;background:#edf4e9;color:#537653!important;font-size:23px!important;font-weight:700;letter-spacing:0!important;text-transform:none!important}
+.admin-customers-page .admin-customers-heading-copy{min-width:0}
+.admin-customers-page .admin-customers-heading-copy>span{display:block!important;width:auto!important;margin:0 0 3px!important;padding:0!important;background:none!important;color:#708276!important;font-size:10px!important;font-weight:750!important;letter-spacing:.11em!important;text-transform:uppercase}
+.admin-customers-page .admin-customers-heading-copy h1{margin:0!important;color:#293c32!important;font-size:clamp(22px,2.2vw,29px)!important;font-weight:760!important;letter-spacing:-.025em!important;line-height:1.18!important;text-align:left!important}
+.admin-customers-page .admin-customers-heading-copy p{max-width:580px!important;margin:5px 0 0!important;color:#748178!important;font-size:12px!important;line-height:1.45!important}
+.admin-customer-section-tabs{display:flex;flex-wrap:wrap;gap:7px;margin:0!important;padding:0 0 2px;border-bottom:1px solid #e4ebe2}
+.admin-customer-section-tabs button{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 15px!important;border:1px solid #e0e8de!important;border-radius:10px 10px 0 0!important;background:#fff!important;color:#66766b!important;font-size:12px!important;font-weight:700!important;transition:background .16s ease,border-color .16s ease,color .16s ease}
+.admin-customer-section-tabs button:hover{border-color:#bfd1bf!important;background:#f6f9f4!important;color:#355d43!important}
+.admin-customer-section-tabs button.is-active{border-color:#cddfce!important;border-bottom-color:#fff!important;background:#fff!important;color:#355d43!important;box-shadow:0 3px 9px rgba(44,74,49,.05)}
+.admin-customer-section-tabs button:focus-visible{outline:2px solid #78987d;outline-offset:2px}
+.admin-customers-page .loyalty-admin-panel{gap:17px;margin-top:0;padding:19px!important;border:1px solid #e1e9df!important;border-radius:16px!important;background:#fff!important;box-shadow:0 8px 24px rgba(43,67,50,.045)!important}
+.admin-customers-page .loyalty-admin-toolbar{align-items:center}
+.admin-customers-page .loyalty-admin-toolbar h2{color:#2e4337;font-size:19px;font-weight:750;letter-spacing:-.015em}
+.admin-customers-page .loyalty-admin-toolbar p{color:#78867d;font-size:12px}
+.admin-customers-page .loyalty-admin-toolbar label{gap:5px;color:#718077;font-size:10px}
+.admin-customers-page .loyalty-admin-toolbar select{min-width:130px;min-height:37px;border-color:#dfe7dc;border-radius:9px;color:#3e5946;font-weight:700}
+.admin-customers-page .loyalty-admin-stats{gap:11px}
+.admin-customers-page .loyalty-admin-stats>div{min-height:77px;border-color:#e3ebe1;border-radius:12px;background:linear-gradient(140deg,#fffefa,#f8faf6)}
+.admin-customers-page .loyalty-admin-tabs{gap:6px}
+.admin-customers-page .loyalty-admin-tabs button{min-height:40px;padding:9px 13px;border-radius:9px 9px 0 0;font-size:11px}
+.admin-customers-page .loyalty-admin-table-wrap{border-color:#e3eae1;border-radius:11px}
+.admin-customers-page .loyalty-admin-table-wrap th{background:#f3f7f1;color:#5f7164}
+.admin-customers-page .loyalty-admin-table-wrap td{color:#3c5044}
+.admin-customers-page .loyalty-admin-table-wrap tbody tr:hover{background:#f9fbf8}
+.admin-customers-page .loyalty-admin-empty-card{min-height:170px}
+.admin-customers-page .loyalty-admin-alert{border:1px solid #dce9db}
+.admin-customers-page .loyalty-admin-alert.is-error{border-color:#f2ddd6}
+.admin-customers-page .admin-table-card{overflow:hidden;border:1px solid #e1e9df;border-radius:15px;background:#fff;box-shadow:0 7px 24px rgba(43,67,50,.045)}
+.admin-customers-page .admin-table-card .table{margin:0}
+.admin-customers-page .admin-table-card thead th{padding:13px 15px;background:#f3f7f1;color:#5f7164;font-size:11px;font-weight:750;white-space:nowrap}
+.admin-customers-page .admin-table-card tbody td{padding:13px 15px;border-color:#edf1eb;color:#43564a;font-size:12px;vertical-align:middle}
+.admin-customers-page .admin-table-card tbody tr:hover{background:#fbfcf9}
+.admin-customers-page>.admin-table-card>p{margin:0;padding:28px;color:#78867d;text-align:center;font-size:12px}
+@media(max-width:760px){.admin-customers-page{gap:12px}.admin-customers-page .admin-page-heading{align-items:flex-start!important;padding:15px!important}.admin-customers-page .admin-customers-heading-icon{flex-basis:42px;width:42px;height:42px;border-radius:12px}.admin-customers-page .loyalty-admin-panel{padding:14px!important}.admin-customers-page .loyalty-admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-customers-page .loyalty-admin-toolbar{align-items:flex-start}.admin-customers-page .loyalty-admin-table-wrap table{min-width:720px}}
+@media(max-width:480px){.admin-customers-page .admin-page-heading{gap:11px!important}.admin-customers-page .admin-customers-heading-copy h1{font-size:21px!important}.admin-customers-page .admin-customers-heading-copy p{font-size:11px!important}.admin-customer-section-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.admin-customer-section-tabs button{padding:0 8px!important;font-size:11px!important}.admin-customers-page .loyalty-admin-stats{gap:8px}.admin-customers-page .loyalty-admin-stats>div{grid-template-columns:31px minmax(0,1fr);column-gap:8px;padding:10px}.admin-customers-page .loyalty-admin-stat-icon{width:30px;height:30px;border-radius:9px}.admin-customers-page .loyalty-admin-stats>div>strong{font-size:17px}.admin-customers-page .loyalty-admin-section-heading{align-items:flex-start;flex-direction:column}}
