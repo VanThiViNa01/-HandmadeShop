@@ -131,12 +131,37 @@ const getVoucherOfferText = (voucher) => voucher.discount_type === 'percent'
   ? `Giảm ${Number(voucher.discount_value)}%`
   : `Giảm ${formatCurrency(voucher.discount_value)}`
 
+const getRecommendationIcon = (reasonCode = '') => {
+  if (reasonCode.includes('favorite')) return 'favorite'
+  if (reasonCode.includes('view')) return 'view'
+  if (reasonCode.includes('purchase')) return 'purchase'
+  if (reasonCode.includes('cart')) return 'cart'
+  if (reasonCode.includes('category')) return 'category'
+  if (reasonCode.includes('price')) return 'price'
+  return 'popular'
+}
+
+const RecommendationReasonIcon = ({ reasonCode }) => {
+  const icon = getRecommendationIcon(reasonCode)
+  const common = { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: 1.7 }
+  return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    {icon === 'favorite' && <path {...common} d="M20.3 8.7c0 4.3-8.3 10-8.3 10s-8.3-5.7-8.3-10A4.2 4.2 0 0 1 12 6.4a4.2 4.2 0 0 1 8.3 2.3Z" />}
+    {icon === 'view' && <><path {...common} d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" /><circle {...common} cx="12" cy="12" r="2.5" /></>}
+    {icon === 'purchase' && <><circle {...common} cx="12" cy="12" r="9" /><path {...common} d="m8 12 2.5 2.5L16.5 9" /></>}
+    {icon === 'cart' && <><path {...common} d="M3 4h2l2.1 10.2a2 2 0 0 0 2 1.6h8.4a2 2 0 0 0 1.9-1.4L21 8H6" /><circle {...common} cx="9.5" cy="19" r="1" /><circle {...common} cx="17.5" cy="19" r="1" /></>}
+    {icon === 'category' && <><rect {...common} x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect {...common} x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect {...common} x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect {...common} x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>}
+    {icon === 'price' && <><path {...common} d="M20 13 13 20l-9-9V4h7l9 9Z" /><circle {...common} cx="8" cy="8" r="1" /></>}
+    {icon === 'popular' && <path {...common} d="m12 3 2.3 5.7L20 11l-5.7 2.3L12 19l-2.3-5.7L4 11l5.7-2.3L12 3Z" />}
+  </svg>
+}
+
 function Home() {
   const navigate = useNavigate()
   const [featuredProducts, setFeaturedProducts] = useState([])
   const [bestSellingProducts, setBestSellingProducts] = useState([])
   const [recommendationProducts, setRecommendationProducts] = useState([])
   const [recommendationMode, setRecommendationMode] = useState(null)
+  const [recommendationInterests, setRecommendationInterests] = useState([])
   const recommendationTrackRef = useRef(null)
   const [recommendationScroll, setRecommendationScroll] = useState({ canGoBack: false, canGoForward: false })
   const [publicVouchers, setPublicVouchers] = useState([])
@@ -189,6 +214,7 @@ function Home() {
       const identity = getRecommendationIdentity()
       setRecommendationProducts([])
       setRecommendationMode(null)
+      setRecommendationInterests([])
 
       api.get('/recommendations/for-you')
         .then((response) => {
@@ -197,11 +223,15 @@ function Home() {
           const source = response.data?.meta?.source || response.data?.mode
           setRecommendationProducts(data.slice(0, 6))
           setRecommendationMode(source === 'personalized' ? 'personalized' : 'popular')
+          setRecommendationInterests(source === 'personalized' && Array.isArray(response.data?.interest_categories)
+            ? response.data.interest_categories.slice(0, 3)
+            : [])
         })
         .catch(() => {
           if (!active || currentRequestId !== requestId || identity !== getRecommendationIdentity()) return
           setRecommendationProducts([])
           setRecommendationMode(null)
+          setRecommendationInterests([])
         })
     }
 
@@ -209,6 +239,12 @@ function Home() {
     window.addEventListener('authChanged', loadRecommendations)
     window.addEventListener('storage', loadRecommendations)
     window.addEventListener('recommendationsChanged', loadRecommendations)
+    window.addEventListener('favoriteChanged', loadRecommendations)
+    window.addEventListener('cartChanged', loadRecommendations)
+    window.addEventListener('orderCompleted', loadRecommendations)
+    window.addEventListener('focus', loadRecommendations)
+    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') loadRecommendations() }
+    document.addEventListener('visibilitychange', refreshWhenVisible)
 
     return () => {
       active = false
@@ -216,6 +252,11 @@ function Home() {
       window.removeEventListener('authChanged', loadRecommendations)
       window.removeEventListener('storage', loadRecommendations)
       window.removeEventListener('recommendationsChanged', loadRecommendations)
+      window.removeEventListener('favoriteChanged', loadRecommendations)
+      window.removeEventListener('cartChanged', loadRecommendations)
+      window.removeEventListener('orderCompleted', loadRecommendations)
+      window.removeEventListener('focus', loadRecommendations)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
   }, [])
 
@@ -371,7 +412,7 @@ function Home() {
 
       <section className="home-categories home-category-strip">
         <div className="home-shell">
-          <div className="home-section-head split home-category-strip-head">
+          <div className="home-section-head home-category-strip-head">
             <div>
               <span>Danh mục</span>
               <h2>Danh mục nổi bật</h2>
@@ -389,10 +430,7 @@ function Home() {
                 <span className="home-category-photo">
                   <img src={image} alt={category} />
                 </span>
-                <span className="home-category-caption">
-                  <span className="home-category-name">{category}</span>
-                  <span className="home-category-link-text" aria-hidden="true">→</span>
-                </span>
+                <span className="home-category-name">{category}</span>
               </Link>
             ))}
           </div>
@@ -658,6 +696,10 @@ function Home() {
               <p>{recommendationMode === 'personalized'
                 ? 'Những món len gần với điều bạn đã quan tâm.'
                 : 'Một vài món len được nhiều khách hàng yêu thích.'}</p>
+              {recommendationMode === 'personalized' && recommendationInterests.length > 0 && <div className="home-recommendations__interests" aria-label="Danh mục bạn quan tâm">
+                <span>Bạn quan tâm</span>
+                {recommendationInterests.map((category) => <span className="home-recommendations__interest-chip" key={category.category_id}>{category.category_name}</span>)}
+              </div>}
             </div>
             <div className="home-recommendations__actions">
               <div className="home-recommendations__arrows" role="group" aria-label="Điều hướng sản phẩm gợi ý">
@@ -675,11 +717,11 @@ function Home() {
               <article className={`home-recommendations__card home-product-card home-product-card-new${index === 0 ? ' is-featured' : ''}`} key={product.id}>
                 <Link className="home-recommendations__image home-product-image home-product-image-new" to={`/products/${product.id}`} aria-label={`Xem ${product.name}`}>
                   {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} loading="lazy" /> : <span>Len Handmade</span>}
-                  {index === 0 && <span className="home-recommendations__featured-tag">Gợi ý nổi bật</span>}
                 </Link>
                 <div className="home-recommendations__details home-product-info home-product-info-new">
                   <small>{product.category_name || 'Len Handmade'}</small>
                   <h3><Link className="home-recommendations__name" to={`/products/${product.id}`}>{product.name}</Link></h3>
+                  <p className="home-recommendations__reason"><span><RecommendationReasonIcon reasonCode={product.reason_code} /></span>{product.reason || 'Sản phẩm được cửa hàng giới thiệu'}</p>
                   <div className="home-product-price-row home-recommendations__price-row">
                     <strong>{formatCurrency(product.price)}</strong>
                   </div>

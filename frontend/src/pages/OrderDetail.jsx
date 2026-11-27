@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import BankTransferQr from '../components/BankTransferQr'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -7,6 +7,7 @@ import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
 import { canReviewOrder, getHandmadeOrderProgress, getOrdinaryOrderProgress, getOrderActions } from '../utils/orderActions'
 import { getCategoryAwareRecommendations } from '../utils/recommendProducts'
+import { notifyOrderCompleted } from '../utils/recommendationEvents'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
 import './OrderDetail.css'
 import {
@@ -126,11 +127,17 @@ function OrderDetail() {
   const [isCancellingOrder, setIsCancellingOrder] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const lastOrderStatusRef = useRef(null)
 
   const loadOrder = useCallback(async () => {
     const response = await api.get(`/orders/${id}`)
-    setOrder(response.data.data)
-    return response.data.data
+    const nextOrder = response.data.data
+    const previousStatus = lastOrderStatusRef.current
+    const nextIsRecommendationPurchase = ['completed', 'delivered'].includes(nextOrder?.order_status)
+    if (previousStatus && !['completed', 'delivered'].includes(previousStatus) && nextIsRecommendationPurchase) notifyOrderCompleted()
+    lastOrderStatusRef.current = nextOrder?.order_status || null
+    setOrder(nextOrder)
+    return nextOrder
   }, [id])
 
   const reportTransfer = async () => {
@@ -169,6 +176,7 @@ function OrderDetail() {
         const products = productResponse.data.data || []
         const orderedProductIds = (orderData.items || []).map((item) => Number(item.product_id)).filter(Boolean)
 
+        lastOrderStatusRef.current = orderData?.order_status || null
         setOrder(orderData)
         setRecommendedProducts(
           getCategoryAwareRecommendations({

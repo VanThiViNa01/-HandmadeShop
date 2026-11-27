@@ -27,6 +27,7 @@ export const toggleProductFavorite = async ({ product, api, navigate, onSuccess,
 
     const nextFavorite = response.data.data
     if (onSuccess) onSuccess(nextFavorite)
+    window.dispatchEvent(new Event('favoriteChanged'))
     if (onMessage) onMessage(response.data.message || 'Đã cập nhật yêu thích.')
   } catch (requestError) {
     if (onError) onError(requestError.response?.data?.message || 'Không thể cập nhật yêu thích.')

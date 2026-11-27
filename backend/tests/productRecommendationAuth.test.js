@@ -24,7 +24,7 @@ test('recommendation behavior query uses only the user id in a verified JWT', as
         const calls = [];
         const database = { async execute(sql, params = []) {
             calls.push({ sql, params });
-            if (sql.includes('activity.signal_strength')) return [Number(params[0]) === 17 ? [{ id: 1, category_id: 1, signal_strength: 3, behavior_type: 'favorite', event_at: new Date() }] : []];
+            if (sql.includes('activity.signal_strength')) return [Number(params[0]) === 17 ? [{ id: 1, category_id: 1, category_name: 'Thú bông', signal_strength: 5, behavior_type: 'favorite', event_at: new Date() }] : []];
             if (sql.includes('product_view_history')) return [[]];
             return [[{ id: 2, category_id: 1, category_name: 'Thú bông', name: 'Thú len', description: 'Len móc', price: 100000, stock_quantity: 2, status: 'active', favorite_count: 1, total_sold: 1 }]];
         } };
@@ -33,10 +33,38 @@ test('recommendation behavior query uses only the user id in a verified JWT', as
         const token = jwt.sign({ id: 17, role: 'customer' }, 'recommendation-auth-test-secret');
         await controller.getForYou({ headers: { authorization: `Bearer ${token}` } }, res);
         const activity = calls.find((call) => call.sql.includes('activity.signal_strength'));
+        const viewHistory = calls.find((call) => call.sql.includes('product_view_history'));
         assert.equal(res.statusCode, 200);
         assert.deepEqual(activity.params, [17, 17, 17]);
+        assert.match(activity.sql, /SELECT f\.product_id, 5 AS signal_strength, 'favorite'/);
+        assert.match(activity.sql, /SELECT ci\.product_id, 3 AS signal_strength, 'cart'/);
+        assert.match(activity.sql, /SELECT oi\.product_id, 6 AS signal_strength, 'purchase'/);
+        assert.match(viewHistory.sql, /LEAST\(GREATEST\(history\.view_count - 1, 0\), 2\) \* 0\.25/);
+        assert.match(viewHistory.sql, /history\.last_viewed_at AS event_at/);
+        assert.equal(res.body.mode, 'personalized');
+        assert.deepEqual(res.body.interest_categories, [{ category_id: 1, category_name: 'Thú bông' }]);
+        assert.ok(res.body.data[0].reason);
         assert.equal('user_id' in res.body.data[0], false);
         assert.equal('email' in res.body.data[0], false);
+    });
+});
+
+test('a newly registered customer without interactions gets popular fallback', async () => {
+    await withJwtSecret(async () => {
+        const calls = [];
+        const database = { async execute(sql, params = []) {
+            calls.push({ sql, params });
+            if (sql.includes('activity.signal_strength') || sql.includes('product_view_history')) return [[]];
+            return [[{ id: 2, category_id: 1, category_name: 'Thú bông', name: 'Thú len', description: 'Len móc', price: 100000, stock_quantity: 2, status: 'active', favorite_count: 2, total_sold: 3 }]];
+        } };
+        const controller = createRecommendationController({ database });
+        const res = responseRecorder();
+        const token = jwt.sign({ id: 24, role: 'customer' }, 'recommendation-auth-test-secret');
+        await controller.getForYou({ headers: { authorization: `Bearer ${token}` } }, res);
+        assert.equal(res.body.mode, 'popular');
+        assert.equal(res.body.data[0].reason_code, 'popular');
+        assert.deepEqual(res.body.interest_categories, []);
+        assert.deepEqual(calls.find((call) => call.sql.includes('activity.signal_strength')).params, [24, 24, 24]);
     });
 });
 

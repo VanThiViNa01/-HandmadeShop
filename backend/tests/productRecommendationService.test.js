@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { rankSimilarProducts, rankForYouProducts, rankPopularProducts, rankNeedProducts } = require('../src/services/productRecommendationService');
+const { rankSimilarProducts, rankForYouProducts, rankPopularProducts, rankNeedProducts, getInterestCategories } = require('../src/services/productRecommendationService');
 
 const item = (id, overrides = {}) => ({ id, category_id: 1, category_name: 'Thú bông len', name: `Thú len ${id}`, description: 'Sản phẩm len handmade', price: 100000, stock_quantity: 2, status: 'active', total_sold: 0, favorite_count: 0, ...overrides });
 
@@ -65,7 +65,7 @@ test('for-you keeps interacted products as low-priority options when inventory i
     assert.equal(ranked[0].id, 2);
 });
 
-test('older behavior loses influence with a 45 day half-life', () => {
+test('older behavior loses influence with a 30 day half-life', () => {
     const now = Date.parse('2026-11-18T00:00:00Z');
     const reference = item(1);
     const candidate = item(2);
@@ -133,4 +133,89 @@ test('need-based search matches real product text and returns no fabricated matc
 test('recommendation limit is capped at six', () => {
     const ranked = rankPopularProducts({ candidates: Array.from({ length: 12 }, (_, index) => item(index + 1, { total_sold: index })), limit: 99 });
     assert.equal(ranked.length, 6);
+});
+
+test('recommendation reasons name the strongest real interaction signal', () => {
+    const reference = item(1, { category_id: 2, category_name: 'Hoa len', name: 'Bó hoa len pastel' });
+    const similar = item(2, { category_id: 2, category_name: 'Hoa len', name: 'Bó hoa len hồng' });
+    const ranked = rankForYouProducts({
+        signals: [{ ...reference, signal_strength: 5, behavior_type: 'favorite', event_at: '2026-11-18T00:00:00Z' }],
+        candidates: [similar],
+        now: Date.parse('2026-11-18T00:00:00Z'),
+    });
+    assert.equal(ranked[0].reason_code, 'interest_category');
+    assert.equal(ranked[0].reason, 'Thuộc danh mục bạn quan tâm');
+});
+
+test('recent favorites outweigh weaker cart and view signals', () => {
+    const favoriteRef = item(10, { category_id: 2, name: 'Hoa len pastel' });
+    const cartRef = item(11, { category_id: 3, name: 'Túi len nhỏ', description: 'móc len' });
+    const viewedRef = item(12, { category_id: 4, name: 'Móc khóa', description: 'len' });
+    const candidate = item(20, { category_id: 8, name: 'Hoa len mini', description: 'len pastel' });
+    const ranked = rankForYouProducts({
+        signals: [
+            { ...favoriteRef, signal_strength: 5, behavior_type: 'favorite', event_at: '2026-11-18T00:00:00Z' },
+            { ...cartRef, signal_strength: 3, behavior_type: 'cart', event_at: '2026-11-18T00:00:00Z' },
+            { ...viewedRef, signal_strength: 1, behavior_type: 'view', event_at: '2026-11-18T00:00:00Z' },
+        ],
+        candidates: [candidate],
+        now: Date.parse('2026-11-18T00:00:00Z'),
+    });
+    assert.equal(ranked[0].reason_code, 'similar_to_favorite');
+    assert.match(ranked[0].reason, /yêu thích/);
+});
+
+test('personalized results diversify categories while retaining a full list when inventory is narrow', () => {
+    const references = [item(100, { category_id: 1, name: 'Thú len' })];
+    const signals = [{ ...references[0], signal_strength: 5, behavior_type: 'favorite' }];
+    const candidates = [
+        ...Array.from({ length: 5 }, (_, index) => item(index + 1, { category_id: 1, name: `Thú len ${index}` })),
+        item(6, { category_id: 2, category_name: 'Hoa len', name: 'Thú len hoa' }),
+        item(7, { category_id: 3, category_name: 'Túi len', name: 'Thú len túi' }),
+    ];
+    const ranked = rankForYouProducts({ signals, candidates, limit: 6 });
+    assert.equal(ranked.length, 6);
+    assert.ok(new Set(ranked.map((product) => product.category_id)).size >= 2);
+    assert.deepEqual(rankForYouProducts({ signals, candidates: candidates.slice(0, 2), limit: 6 }).length, 2);
+});
+
+test('interest categories use private signal aggregates and require sufficient evidence', () => {
+    const signals = [
+        { ...item(1, { category_id: 4, category_name: 'Hoa len' }), signal_strength: 5, behavior_type: 'favorite', event_at: '2026-11-18T00:00:00Z' },
+        { ...item(2, { category_id: 4, category_name: 'Hoa len' }), signal_strength: 1, behavior_type: 'view', event_at: '2026-11-18T00:00:00Z' },
+        { ...item(3, { category_id: 5, category_name: 'Thú len' }), signal_strength: 1, behavior_type: 'view', event_at: '2026-11-18T00:00:00Z' },
+    ];
+    assert.deepEqual(getInterestCategories({ signals, now: Date.parse('2026-11-18T00:00:00Z') }), [{ category_id: 4, category_name: 'Hoa len' }]);
+    assert.deepEqual(getInterestCategories({ signals: [signals[2]], now: Date.parse('2026-11-18T00:00:00Z') }), []);
+});
+
+test('popular fallback provides honest popularity reasons without personalization claims', () => {
+    const ranked = rankPopularProducts({ candidates: [item(1, { favorite_count: 4 }), item(2, { total_sold: 3 })] });
+    assert.deepEqual(ranked.map(({ reason_code }) => reason_code), ['popular', 'popular']);
+    assert.ok(ranked.every(({ reason }) => !/bạn|sở thích|quan tâm/i.test(reason)));
+});
+
+test('for-you and popular results only include active products that are in stock', () => {
+    const reference = item(100);
+    const candidates = [
+        item(1, { name: 'Thú len tương tự' }),
+        item(2, { status: 'inactive', name: 'Thú len đã ẩn' }),
+        item(3, { stock_quantity: 0, name: 'Thú len hết hàng' }),
+        item(4, { status: 'out_of_stock', stock_quantity: 4, name: 'Thú len ngừng bán' }),
+    ];
+    const personalized = rankForYouProducts({ signals: [{ ...reference, behavior_type: 'favorite', signal_strength: 5 }], candidates });
+    const popular = rankPopularProducts({ candidates });
+    assert.deepEqual(personalized.map(({ id }) => id), [1]);
+    assert.deepEqual(popular.map(({ id }) => id), [1]);
+});
+
+test('two accounts with different signals receive recommendations from their own interests', () => {
+    const candidates = [
+        item(1, { category_id: 1, category_name: 'Thú bông len', name: 'Thú bông mèo' }),
+        item(2, { category_id: 2, category_name: 'Hoa len', name: 'Bó hoa len' }),
+    ];
+    const first = rankForYouProducts({ signals: [{ ...item(20, { category_id: 1, category_name: 'Thú bông len' }), behavior_type: 'favorite', signal_strength: 5 }], candidates });
+    const second = rankForYouProducts({ signals: [{ ...item(21, { category_id: 2, category_name: 'Hoa len' }), behavior_type: 'favorite', signal_strength: 5 }], candidates });
+    assert.equal(first[0].category_id, 1);
+    assert.equal(second[0].category_id, 2);
 });

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
 import { getCategoryAwareRecommendations } from '../utils/recommendProducts'
+import { notifyOrderCompleted } from '../utils/recommendationEvents'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
 import './Orders.css'
 
@@ -64,6 +65,7 @@ function Orders() {
   const [reloadKey, setReloadKey] = useState(0)
   const [addingProductId, setAddingProductId] = useState(null)
   const [favoritingProductId, setFavoritingProductId] = useState(null)
+  const orderStatusesRef = useRef(new Map())
 
   useEffect(() => {
     if (!localStorage.getItem('token')) {
@@ -88,6 +90,7 @@ function Orders() {
         }))
 
         if (!active) return
+        orderStatusesRef.current = new Map(detailedOrders.map((order) => [String(order.id), order.order_status]))
         setOrders(detailedOrders)
 
         // Recommendations are optional; a recommendation API failure must not hide order history.
@@ -126,7 +129,17 @@ function Orders() {
       try {
         const response = await api.get('/orders')
         if (!active) return
-        const freshById = new Map((response.data.data || []).map((item) => [String(item.id), item]))
+        const freshOrders = response.data.data || []
+        let hasNewlyCompletedOrder = false
+        freshOrders.forEach((item) => {
+          const key = String(item.id)
+          const previousStatus = orderStatusesRef.current.get(key)
+          if (previousStatus && !['completed', 'delivered'].includes(previousStatus)
+            && ['completed', 'delivered'].includes(item.order_status)) hasNewlyCompletedOrder = true
+          orderStatusesRef.current.set(key, item.order_status)
+        })
+        if (hasNewlyCompletedOrder) notifyOrderCompleted()
+        const freshById = new Map(freshOrders.map((item) => [String(item.id), item]))
         setOrders((current) => current.map((order) => {
           const fresh = freshById.get(String(order.id))
           return fresh ? {

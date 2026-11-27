@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const db = require('../config/database');
-const { rankSimilarProducts, rankForYouProducts, rankPopularProducts, rankNeedProducts } = require('../services/productRecommendationService');
+const { rankSimilarProducts, rankForYouProducts, rankPopularProducts, rankNeedProducts, getInterestCategories } = require('../services/productRecommendationService');
 
 const CANDIDATE_PRODUCTS_SQL = `
     SELECT p.id, p.category_id, p.name, p.description, p.price, p.stock_quantity, p.status,
@@ -70,13 +70,13 @@ const createRecommendationController = ({ database = db, readUserId = getOptiona
                     `SELECT p.id, p.category_id, p.name, p.description, p.price, c.name AS category_name,
                             activity.signal_strength, activity.behavior_type, activity.event_at
                        FROM (
-                            SELECT f.product_id, 3 AS signal_strength, 'favorite' AS behavior_type, f.created_at AS event_at
+                            SELECT f.product_id, 5 AS signal_strength, 'favorite' AS behavior_type, f.created_at AS event_at
                               FROM favorites f WHERE f.user_id = ?
                             UNION ALL
-                            SELECT ci.product_id, 2 AS signal_strength, 'cart' AS behavior_type, ci.created_at AS event_at
+                            SELECT ci.product_id, 3 AS signal_strength, 'cart' AS behavior_type, ci.created_at AS event_at
                               FROM carts ca JOIN cart_items ci ON ci.cart_id = ca.id WHERE ca.user_id = ?
                             UNION ALL
-                            SELECT oi.product_id, 5 AS signal_strength, 'purchase' AS behavior_type,
+                            SELECT oi.product_id, 6 AS signal_strength, 'purchase' AS behavior_type,
                                    COALESCE(o.updated_at, o.created_at) AS event_at
                               FROM orders o JOIN order_items oi ON oi.order_id = o.id
                              WHERE o.user_id = ? AND o.custom_request_id IS NULL
@@ -92,8 +92,8 @@ const createRecommendationController = ({ database = db, readUserId = getOptiona
                 try {
                     const [viewRows] = await database.execute(
                         `SELECT p.id, p.category_id, p.name, p.description, p.price, c.name AS category_name,
-                                LEAST(history.view_count, 3) AS signal_strength,
-                                'view' AS behavior_type, history.last_counted_at AS event_at
+                                1 + LEAST(GREATEST(history.view_count - 1, 0), 2) * 0.25 AS signal_strength,
+                                'view' AS behavior_type, history.last_viewed_at AS event_at
                            FROM product_view_history history
                            JOIN products p ON p.id = history.product_id
                            JOIN categories c ON c.id = p.category_id
@@ -107,12 +107,14 @@ const createRecommendationController = ({ database = db, readUserId = getOptiona
                 }
             }
             let data = signals.length ? rankForYouProducts({ signals, candidates, limit: 6 }) : [];
-            let mode = data.length ? 'personalized' : 'popular';
+            const mode = data.length ? 'personalized' : 'popular';
+            const interestCategories = mode === 'personalized' ? getInterestCategories({ signals }) : [];
             if (!data.length) data = rankPopularProducts({ candidates, limit: 6 });
             return res.json({
                 success: true,
                 mode,
-                meta: { source: mode, personalized: mode === 'personalized' },
+                meta: { source: mode, personalized: mode === 'personalized', interest_categories: interestCategories },
+                interest_categories: interestCategories,
                 data,
             });
         } catch (error) {
