@@ -46,13 +46,15 @@ async function mountAdminOffer({ apiResponse } = {}) {
   let source = await fs.readFile(new URL('../src/pages/AdminCustomRequestDetail.jsx', import.meta.url), 'utf8')
   source = source.replace("import './AdminCustomRequestDetail.css'", '')
     .replace("import { Link, useParams } from 'react-router-dom'", "const Link=props=>React.createElement('a',props);const useParams=globalThis.__adminOfferParams")
-    .replace("import { useEffect, useMemo, useState } from 'react'", 'const {useEffect,useMemo,useState}=globalThis.__adminOfferHooks;const useRef=globalThis.__adminOfferHooks.useRef')
+    .replace("import { useEffect, useState } from 'react'", 'const {useEffect,useState}=globalThis.__adminOfferHooks;const useRef=globalThis.__adminOfferHooks.useRef')
     .replace("import ConfirmDialog from '../components/ConfirmDialog'", 'const ConfirmDialog=()=>null')
     .replace("import DesignSamples from '../components/DesignSamples'", 'const DesignSamples=()=>null')
     .replace("import RequestChat from '../components/RequestChat'", 'const RequestChat=()=>null')
     .replace("import HandmadeWorkflow from '../components/HandmadeWorkflow'", 'const HandmadeWorkflow=()=>null')
     .replace("import HandmadeV2ReadOnly from '../components/HandmadeV2ReadOnly'", 'const HandmadeV2ReadOnly=()=>null')
     .replace("import HandmadeFourStepProgress from '../components/HandmadeFourStepProgress'", 'const HandmadeFourStepProgress=()=>null')
+    .replace("import { AdminHandmadeDepositPanel } from '../components/HandmadeDepositPanels'", 'const AdminHandmadeDepositPanel=()=>null')
+    .replace("import { readAdminDepositIntent } from '../utils/handmadeDepositFlow'", 'const readAdminDepositIntent=()=>null')
     .replace("import api from '../services/api'", 'const api=globalThis.__adminOfferApi')
     .replace("import { isSelectedAiCustomRequestImage } from '../utils/customRequestImage'", 'const {isSelectedAiCustomRequestImage}=globalThis.__adminOfferImage')
     .replace("import { formatVnd, formatVndCents, handmadeDepositCents, parseVndCents, vndCentsToDecimal } from '../utils/vndMoney'", 'const {formatVnd,formatVndCents,handmadeDepositCents,parseVndCents,vndCentsToDecimal}=globalThis.__adminOfferUtils')
@@ -64,8 +66,8 @@ async function mountAdminOffer({ apiResponse } = {}) {
   const Component = (await import(url)).default
 
   states[0] = request
-  states[14] = false
-  states[15] = { enabled: true, combinedSchemaReady: true }
+  states[13] = false
+  states[14] = { enabled: true, combinedSchemaReady: true }
   const render = () => { cursor = 0; refCursor = 0; effectCursor = 0; pendingPreviewEffect = undefined; return Component() }
   const flushPreviewEffect = () => { previewCleanup?.(); previewCleanup = pendingPreviewEffect?.() || undefined }
   const find = (node, predicate) => {
@@ -127,7 +129,7 @@ test('admin form previews/replaces the selected image, recalculates totals, and 
     assert.equal(page.posted[0].url, '/custom-requests/admin/27/combined-offer')
     assert.equal(page.posted[0].payload.get('image').name, 'design-revised.jpg')
     assert.equal(page.posted[0].payload.get('unit_price'), '400000.00')
-    assert.match(page.states[10], /Đã gửi mẫu thiết kế và báo giá BG000091/)
+    assert.match(page.states[9], /Đã gửi mẫu thiết kế và báo giá BG000091/)
   } finally {
     URL.createObjectURL = originalCreate
     URL.revokeObjectURL = originalRevoke
@@ -145,8 +147,8 @@ test('admin form does not show success if backend omits confirmation that sample
     const tree = page.render()
     const form = page.find(tree, node => node.type === 'form' && node.props.className === 'legacy-combined-offer-form')
     await form.props.onSubmit({ preventDefault() {} })
-    assert.equal(page.states[10], '')
-    assert.match(page.states[9], /Máy chủ chưa xác nhận/)
+    assert.equal(page.states[9], '')
+    assert.match(page.states[8], /Máy chủ chưa xác nhận/)
     assert.equal(page.posted.length, 1)
   } finally { await cleanup() }
 })

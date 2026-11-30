@@ -85,15 +85,15 @@ test('V2 quote acceptance is tied to owner and exact version, not inferred from 
  const stale=fixture('quote_accepted');stale.evidence.quote_acceptances[0].version=2;review(stale,'MISSING_OR_STALE_QUOTE_ACCEPTANCE');
  const wrong=fixture('quote_accepted');wrong.evidence.quote_acceptances[0].customer_id=8;review(wrong);
 });
-test('V2 created order with pending deposit shows zero collected and cannot imply production started',()=>{
- const r=adapt(fixture('awaiting_deposit'));assert.equal(r.requiresReview,false);assert.equal(r.state.order.id,'500');assert.equal(r.state.receipts.length,0);assert.equal(r.progress.amounts.collected,'0.00');assert.equal(r.progress.steps[4].status,'waiting');assert.equal(r.state.production.startedAt,null);
+test('V2 created order with pending deposit shows full remaining amount and cannot imply production started',()=>{
+ const r=adapt(fixture('awaiting_deposit'));assert.equal(r.requiresReview,false);assert.equal(r.state.order.id,'500');assert.equal(r.state.receipts.length,0);assert.equal(r.progress.amounts.collected,'0.00');assert.equal(r.progress.amounts.total,'430000.00');assert.equal(r.progress.amounts.remaining,'430000.00');assert.equal(r.progress.steps[4].status,'waiting');assert.equal(r.state.production.startedAt,null);
 });
 test('V2 confirmed deposit verifies relation, method, amount, paid_at, admin role and order flag',()=>{
- const r=adapt(fixture('awaiting_production'));assert.equal(r.requiresReview,false);assert.equal(r.state.receipts[0].stage,'deposit');assert.equal(r.state.receipts[0].confirmedRole,'admin');assert.equal(r.progress.amounts.collected,'200000.00');assert.equal(r.progress.steps[4].status,'completed');assert.equal(r.progress.steps[5].status,'waiting');
+ const r=adapt(fixture('awaiting_production'));assert.equal(r.requiresReview,false);assert.equal(r.state.receipts[0].stage,'deposit');assert.equal(r.state.receipts[0].confirmedRole,'admin');assert.equal(r.progress.amounts.collected,'200000.00');assert.equal(r.progress.amounts.remaining,'230000.00');assert.equal(r.progress.steps[4].status,'completed');assert.equal(r.progress.steps[5].status,'waiting');
 });
 test('V2 production, remaining payment and completion are compatible with the unchanged state machine',()=>{
  for(const phase of ['producing','awaiting_balance','awaiting_shipping','shipping','completed']){const r=adapt(fixture(phase));assert.equal(r.requiresReview,false,JSON.stringify(r.issues));assert.equal(r.state.phase,phase);assert.deepEqual(r.progress,machine.getProgress(r.state));assert.equal(r.progress.steps.length,8);}
- const paid=adapt(fixture('awaiting_shipping'));assert.equal(paid.progress.amounts.balance,'230000.00');assert.equal(paid.progress.amounts.collected,'430000.00');
+ const paid=adapt(fixture('awaiting_shipping'));assert.equal(paid.progress.amounts.balance,'230000.00');assert.equal(paid.progress.amounts.collected,'430000.00');assert.equal(paid.progress.amounts.remaining,'0.00');
  assert.ok(adapt(fixture('completed')).progress.steps.every(step=>step.status==='completed'));
 });
 test('optional AI sources are never assumed loaded for V2, even if workflow status claims a result',()=>{

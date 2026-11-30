@@ -12,11 +12,12 @@ test('home category cards continue to use API categories and preserve category n
 
 test('home category cards use image-led labels and responsive columns', async () => {
   const css = await fs.readFile(new URL('../src/pages/HomeCategories.css', import.meta.url), 'utf8')
-  assert.match(css, /aspect-ratio: 1\.28 \/ 1/)
-  assert.match(css, /\.home-category-caption/)
+  assert.match(css, /\.home-category-photo\s*\{[^}]*aspect-ratio:\s*0\.86 \/ 1/s)
+  assert.match(css, /\.home-category-photo\s*\{[^}]*border-radius:\s*999px 999px 12px 12px/s)
+  assert.match(css, /\.home-category-name/)
   assert.match(css, /repeat\(6, minmax\(0, 1fr\)\)/)
-  assert.match(css, /max-width: 1199px/)
+  assert.match(css, /max-width: 1023px/)
   assert.match(css, /repeat\(3, minmax\(0, 1fr\)\)/)
-  assert.match(css, /max-width: 575px/)
+  assert.match(css, /max-width: 640px/)
   assert.match(css, /repeat\(2, minmax\(0, 1fr\)\)/)
 })

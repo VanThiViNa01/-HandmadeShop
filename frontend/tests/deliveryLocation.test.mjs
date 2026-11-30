@@ -289,7 +289,7 @@ test('picker wiring supports map clicks, draggable pin, cancel without form muta
   assert.match(picker, /lookupSequence\.current === currentSequence/)
   assert.match(picker, /gpsRequestGuard\.current\.isCurrent\(requestVersion\)/)
   assert.match(picker, /searchRequestGuard\.current\.isCurrent\(requestVersion\)/)
-  assert.doesNotMatch(picker, /disabled=\{!position \|\| isConfirming \|\| isResolvingAddress\}/)
+  assert.match(picker, /disabled=\{!position \|\| isConfirming \|\| isResolvingAddress\}/)
   assert.match(addressBook, /applyMapAddressToAddressForm\(current, address, coordinates, manualAddressFields\)/)
   assert.match(checkout, /applyMapAddressToCheckoutForm\(current, address, coordinates, manualAddressFields\)/)
   assert.match(checkout, /latitude: formData\.latitude[\s\S]*longitude: formData\.longitude/)

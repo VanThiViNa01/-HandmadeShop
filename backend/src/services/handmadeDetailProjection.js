@@ -85,13 +85,14 @@ async function projectHandmadeDetail(db, loaded, { events, now }) {
             && proof.quotationId === state.quoteId && proof.sampleId === state.selection.sampleId
             && ['subtotal','shippingFee','total','deposit','balance'].every(k => proof[k] === o[k]), 'ORDER_AUDIT_MISMATCH');
         const row = snapshot.tables.orders.find(r => String(r.id) === o.id);
+        const amounts = require('./handmadeStateMachine').getProgress(state).amounts;
+        check(amounts && amounts.remaining !== undefined, 'PAYMENT_AMOUNT_UNAVAILABLE');
         order = { ...o, orderCode: row.order_code, status: row.order_status, paymentStatus: row.payment_status, sampleId: state.selection.sampleId,
-            collected: progressCollected(state) };
+            collected: amounts.collected, remaining: amounts.remaining };
     }
     return { batch, options, selectedOptionId: state.selection?.sampleId || null,
         shopConfirmed: shopDecision?.decision === 'approved', shopDecision,
         confirmedSample: shopDecision?.decision === 'approved' ? { id: shopDecision.sampleId, confirmedAt: shopDecision.at } : null,
         adjustments: adjustments.map(a => ({ id: String(a.id), reason: a.reason, at: a.at })), quotation, ...(order ? {order} : {}) };
 }
-function progressCollected(state) { return require('./handmadeStateMachine').getProgress(state).amounts.collected; }
 module.exports = { projectHandmadeDetail };

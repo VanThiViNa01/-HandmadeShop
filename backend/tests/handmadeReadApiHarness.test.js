@@ -287,6 +287,19 @@ test('detail GET publishes accepted/rejected quote decisions without inferring a
         assert.equal(r.body.data.progress.amounts, null);
     }
 });
+test('detail GET projects remaining balance from authoritative payment amounts without double counting deposit or shipping', async () => {
+    for (const [phase, expectedCollected, expectedRemaining] of [
+        ['awaiting_deposit', '0.00', '240001.00'],
+        ['awaiting_production', '105000.00', '135001.00'],
+        ['awaiting_shipping', '240001.00', '0.00'],
+    ]) {
+        const r = await fixture({ detailPhase: phase }).get(detailUrl);
+        assert.equal(r.status, 200); assert.equal(r.body.data.classification, 'v2', JSON.stringify(r.body));
+        assert.ok(r.body.data.detail?.order, JSON.stringify(r.body));
+        assert.equal(r.body.data.detail.order.collected, expectedCollected);
+        assert.equal(r.body.data.detail.order.remaining, expectedRemaining);
+    }
+});
 test('detail GET does not invent samples, selection, confirmation or quotation at earlier phases', async () => {
     for (const phase of ['awaiting_samples', 'choosing_sample', 'shop_review', 'shop_approved']) {
         const r = await fixture({ detailPhase: phase }).get(detailUrl);

@@ -14,6 +14,7 @@ function ui({method='cod',shipping=true,fail=false}={}){
  const sandbox={module:{exports:{}},submission:state.submission,formData:{payment_method:method,receiver_name:'Demo',receiver_phone:'0900000000',note:''},appliedVoucher:null,buyNowIntent:null,
   isShippingInfoComplete:shipping,isBuyNowMode:false,selectedCartItemIds:[20],selectedItems:[{cart_item_id:20}],getShippingAddress:()=> 'Demo address',
   setError:value=>{state.error=value;},setIsSubmitting:value=>{state.busy=value;},setCreatedOrder:value=>{state.created=value;},
+  notifyOrderPlaced:()=>{},
   api:{post:async(url,body)=>{state.calls++;state.url=url;state.body=body;return pending;}},
   sessionStorage:{removeItem(){}},window:{dispatchEvent(){}},Event:class Event{}};
  vm.runInNewContext(source.slice(start,end)+'\nmodule.exports=handleSubmit;',sandbox);

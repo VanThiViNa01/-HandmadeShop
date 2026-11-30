@@ -80,8 +80,9 @@ test('four-step Handmade progress completes only when API order status is comple
 
 test('legacy confirmed quotation without a linked order has the preparation notice condition', () => {
   const detailPage = source('pages/CustomRequestDetail.jsx')
-  assert.match(detailPage, /!combinedActive\s*&&\s*!request\.order\s*&&\s*request\.status\s*===\s*'quotation_confirmed'/)
-  assert.match(detailPage, /Đã xác nhận báo giá\. Cửa hàng đang chuẩn bị đơn hàng cho bạn\./)
+  assert.match(detailPage, /request\.order\s*\?\s*\(/)
+  assert.match(detailPage, /:\s*request\.status\s*===\s*'quotation_confirmed'\s*&&\s*depositFlow\.available\s*===\s*false\s*\?/)
+  assert.match(detailPage, /Đã xác nhận báo giá\. Cửa hàng đang chuẩn bị bước tiếp theo cho bạn\./)
 })
 
 test('production reader handles legacy, V2, review, errors, retry and route races using GET only', async () => {

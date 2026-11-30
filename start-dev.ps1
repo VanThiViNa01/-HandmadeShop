@@ -13,23 +13,170 @@ $expectedDataDir = Join-Path $instanceRoot 'instance_3310\data'
 $nodeExe = (Get-Command node.exe -ErrorAction Stop).Source
 
 function Get-ProjectPortListeners([int]$Port) {
-    @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)
+    $listeners = New-Object System.Collections.Generic.List[object]
+    if ([string]::IsNullOrWhiteSpace($env:SystemRoot)) { throw 'SYSTEMROOT is unavailable; cannot safely inspect local port listeners.' }
+    $netstat = Join-Path $env:SystemRoot 'System32\netstat.exe'
+    if (!(Test-Path -LiteralPath $netstat)) { throw 'Windows netstat.exe is unavailable; cannot safely inspect local port listeners.' }
+    $netstatLines = @(& $netstat -ano -p tcp 2>$null)
+    if ($LASTEXITCODE -ne 0) { throw "netstat.exe failed with exit code $LASTEXITCODE while checking port $Port." }
+    foreach ($line in $netstatLines) {
+        if ($line -match '^\s*TCP\s+(\S+)\s+\S+\s+LISTENING\s+(\d+)\s*$') {
+            $endpoint = $Matches[1]
+            $ownerProcessId = [int]$Matches[2]
+            $portMatch = [regex]::Match($endpoint, ':(\d+)$')
+            if ($portMatch.Success -and [int]$portMatch.Groups[1].Value -eq $Port) {
+                $address = $endpoint.Substring(0, $portMatch.Index).Trim('[', ']')
+                $listeners.Add([pscustomobject]@{
+                    LocalAddress = $address
+                    LocalPort = $Port
+                    OwningProcess = $ownerProcessId
+                })
+            }
+        }
+    }
+    return $listeners.ToArray()
 }
 
 function Get-ProcessDetails([int]$ProcessId) {
-    Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction Stop
+    try {
+        $process = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction Stop
+    } catch {
+        throw "Cannot verify the owner of local port process $ProcessId through CIM: $($_.Exception.Message)"
+    }
+    if ($null -eq $process) {
+        throw "Cannot verify local port process $ProcessId because Windows returned no process metadata."
+    }
+    return $process
 }
 
 function Wait-ForPort([int]$Port, [int]$Seconds = 30) {
     $deadline = (Get-Date).AddSeconds($Seconds)
     do {
-        $listeners = Get-ProjectPortListeners $Port
+        $listeners = @(Get-ProjectPortListeners $Port)
         if ($listeners.Count -gt 0) { return $listeners }
         Start-Sleep -Milliseconds 400
     } while ((Get-Date) -lt $deadline)
     throw "Timed out waiting for local port $Port."
 }
 
+function Get-MariaDbStartupAction($Listeners, $TargetProcessIds) {
+    $listenerCount = 0
+    $targetProcessCount = 0
+    if ($null -ne $Listeners) { $listenerCount = @($Listeners).Count }
+    if ($null -ne $TargetProcessIds) { $targetProcessCount = @($TargetProcessIds).Count }
+    if ($listenerCount -gt 0) { return 'VerifyListener' }
+    if ($targetProcessCount -gt 0) { return 'WaitForStartingProcess' }
+    return 'StartInstance'
+}
+
+function ConvertFrom-RequiredJson([string]$Json, [string]$Context) {
+    if ([string]::IsNullOrWhiteSpace($Json)) {
+        throw "$Context returned empty output; expected a JSON result."
+    }
+    try {
+        $parsed = ConvertFrom-Json -InputObject $Json -ErrorAction Stop
+    } catch {
+        throw "$Context returned invalid JSON: $($_.Exception.Message)"
+    }
+    if ($null -eq $parsed) { throw "$Context returned JSON null; expected a JSON object." }
+    return $parsed
+}
+
+function Get-TargetMariaDbProcessIds {
+    $targetIds = @()
+    $expectedBinary = [System.IO.Path]::GetFullPath($mariaDbBinary)
+    $pidFile = Join-Path $instanceRoot 'instance_3310\mariadb.pid'
+    $pidFromFile = 0
+    if (Test-Path -LiteralPath $pidFile) {
+        $pidContent = Get-Content -LiteralPath $pidFile -Raw -ErrorAction Stop
+        if ($null -eq $pidContent) { $pidContent = '' }
+        $pidText = ([string]$pidContent).Trim()
+        if ($pidText -match '^\d+$') { $pidFromFile = [int]$pidText }
+    }
+
+    foreach ($candidate in @(Get-Process -Name mariadbd, mysqld -ErrorAction SilentlyContinue)) {
+        $candidatePath = [string]$candidate.Path
+        $sameBinary = ![string]::IsNullOrWhiteSpace($candidatePath) -and [string]::Equals(
+            [System.IO.Path]::GetFullPath($candidatePath),
+            $expectedBinary,
+            [System.StringComparison]::OrdinalIgnoreCase
+        )
+        if ([int]$candidate.Id -eq $pidFromFile -and !$sameBinary) {
+            throw 'The approved datadir PID file points to a different or unverifiable process; refusing to start another instance.'
+        }
+        if ($sameBinary) { $targetIds += [int]$candidate.Id }
+    }
+    return @($targetIds | Select-Object -Unique)
+}
+
+function Assert-TargetMariaDbListeners($Listeners) {
+    $validListeners = @()
+    if ($null -ne $Listeners) { $validListeners = @($Listeners | Where-Object { $null -ne $_ }) }
+    if ($validListeners.Count -eq 0) { throw 'MariaDB 11.8.10 has no listener on 3310.' }
+    foreach ($listener in $validListeners) {
+        if ($null -eq $listener -or $null -eq $listener.OwningProcess) {
+            throw 'Port 3310 returned a listener without an owning PID; refusing to continue.'
+        }
+        $process = Get-Process -Id ([int]$listener.OwningProcess) -ErrorAction SilentlyContinue
+        if ($null -eq $process -or [string]::IsNullOrWhiteSpace([string]$process.Path) -or
+            [System.IO.Path]::GetFullPath($process.Path) -ine [System.IO.Path]::GetFullPath($mariaDbBinary)) {
+            throw 'Port 3310 belongs to a different or unverifiable process; refusing to continue.'
+        }
+    }
+}
+function Start-ApprovedMariaDb {
+    $stdoutPath = [System.IO.Path]::GetTempFileName()
+    $stderrPath = [System.IO.Path]::GetTempFileName()
+    try {
+        $process = Start-Process -FilePath $mariaDbBinary -ArgumentList @("--defaults-file=$mariaDbConfig") -WorkingDirectory (Split-Path $mariaDbBinary) -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+        return [pscustomobject]@{ Process = $process; StdoutPath = $stdoutPath; StderrPath = $stderrPath }
+    } catch {
+        Remove-Item -LiteralPath $stdoutPath,$stderrPath -Force -ErrorAction SilentlyContinue
+        throw
+    }
+}
+
+function Wait-ForStartedMariaDb($Startup, [int]$Seconds = 45) {
+    if ($null -eq $Startup) { throw 'MariaDB startup returned no process handle.' }
+    if ($null -eq $Startup.Process) { throw 'MariaDB startup returned no process handle.' }
+    $startupProcess = $Startup.Process
+    $stdoutPath = [string]$Startup.StdoutPath
+    $stderrPath = [string]$Startup.StderrPath
+    if ([string]::IsNullOrWhiteSpace($stdoutPath) -or [string]::IsNullOrWhiteSpace($stderrPath)) {
+        throw 'MariaDB startup diagnostic capture paths are missing.'
+    }
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    do {
+        $listeners = @(Get-ProjectPortListeners 3310)
+        if ($listeners.Count -gt 0) {
+            Assert-TargetMariaDbListeners $listeners
+            Remove-Item -LiteralPath $stdoutPath,$stderrPath -Force -ErrorAction SilentlyContinue
+            return $listeners
+        }
+        try {
+            $startupProcess.Refresh()
+        } catch {
+            throw "Cannot refresh MariaDB process status: $($_.Exception.Message)"
+        }
+        if ($startupProcess.HasExited) {
+            $processId = $startupProcess.Id
+            $exitCode = $startupProcess.ExitCode
+            $stdout = Get-Content -LiteralPath $stdoutPath -Raw -ErrorAction SilentlyContinue
+            $stderr = Get-Content -LiteralPath $stderrPath -Raw -ErrorAction SilentlyContinue
+            if ([string]::IsNullOrWhiteSpace($stdout)) { $stdout = '(stdout empty)' }
+            if ([string]::IsNullOrWhiteSpace($stderr)) { $stderr = '(stderr empty)' }
+            Remove-Item -LiteralPath $stdoutPath,$stderrPath -Force -ErrorAction SilentlyContinue
+            throw "MariaDB process $processId exited with code $exitCode before opening port 3310.`nSTDOUT:`n$($stdout.Trim())`nSTDERR:`n$($stderr.Trim())"
+        }
+        Start-Sleep -Milliseconds 400
+    } while ((Get-Date) -lt $deadline)
+
+    $stdout = Get-Content -LiteralPath $stdoutPath -Raw -ErrorAction SilentlyContinue
+    $stderr = Get-Content -LiteralPath $stderrPath -Raw -ErrorAction SilentlyContinue
+    if ($null -eq $stdout) { $stdout = '' }
+    if ($null -eq $stderr) { $stderr = '' }
+    throw "MariaDB process $($startupProcess.Id) is still running but port 3310 did not open. No process was stopped. Log: $((Join-Path $instanceRoot 'instance_3310\log\mariadb.err')); stdout capture: $stdoutPath; stderr capture: $stderrPath`nSTDOUT:`n$($stdout.Trim())`nSTDERR:`n$($stderr.Trim())"
+}
 function Normalize-Path([string]$Path) {
     [System.IO.Path]::GetFullPath($Path).TrimEnd('\').ToLowerInvariant()
 }
@@ -60,24 +207,61 @@ foreach ($name in $expectedSettings.Keys) {
     }
 }
 
-$dbListeners = Get-ProjectPortListeners 3310
-if ($dbListeners.Count -gt 0) {
-    foreach ($listener in $dbListeners) {
-        $process = Get-ProcessDetails ([int]$listener.OwningProcess)
-        if ($process.ExecutablePath -ine $mariaDbBinary -or $process.CommandLine -notmatch [regex]::Escape($mariaDbConfig)) {
-            throw 'Port 3310 belongs to a different process or MariaDB configuration; refusing to continue.'
-        }
+$dbStartMutex = New-Object System.Threading.Mutex($false, 'Local\HandmadeShopMariaDB3310Start')
+$dbStartMutexAcquired = $false
+try {
+    try {
+        $dbStartMutexAcquired = $dbStartMutex.WaitOne([TimeSpan]::FromSeconds(30))
+    } catch [System.Threading.AbandonedMutexException] {
+        $dbStartMutexAcquired = $true
     }
-} else {
-    $otherDbProcesses = @(Get-Process -Name mariadbd, mysqld -ErrorAction SilentlyContinue)
-    foreach ($candidate in $otherDbProcesses) {
-        $details = Get-ProcessDetails ([int]$candidate.Id)
-        if ($details.CommandLine -match [regex]::Escape($mariaDbConfig) -or $details.CommandLine -match [regex]::Escape($expectedDataDir)) {
-            throw 'The approved MariaDB datadir is already in use without a 3310 listener; refusing to start a duplicate.'
-        }
+    if (!$dbStartMutexAcquired) {
+        throw 'Another start-dev.ps1 invocation is checking or starting MariaDB 3310; wait and run the launcher again.'
     }
-    Start-Process -FilePath $mariaDbBinary -ArgumentList @("--defaults-file=$mariaDbConfig") -WorkingDirectory (Split-Path $mariaDbBinary) -WindowStyle Hidden | Out-Null
-    $dbListeners = Wait-ForPort 3310
+
+    $dbListeners = @(Get-ProjectPortListeners 3310)
+    $targetProcessIds = @()
+    if ($dbListeners.Count -eq 0) { $targetProcessIds = @(Get-TargetMariaDbProcessIds) }
+    $startupAction = Get-MariaDbStartupAction $dbListeners $targetProcessIds
+    if ($startupAction -eq 'VerifyListener') {
+        Assert-TargetMariaDbListeners $dbListeners
+    } elseif ($startupAction -eq 'WaitForStartingProcess') {
+            Write-Host 'The approved MariaDB process is already starting; waiting for its 3310 listener.'
+            $deadline = (Get-Date).AddSeconds(45)
+            do {
+                $dbListeners = @(Get-ProjectPortListeners 3310)
+                if ($dbListeners.Count -gt 0) {
+                    Assert-TargetMariaDbListeners $dbListeners
+                    break
+                }
+
+                $targetProcessIds = @(Get-TargetMariaDbProcessIds)
+                if ($targetProcessIds.Count -eq 0) {
+                    $dbListeners = @(Get-ProjectPortListeners 3310)
+                    if ($dbListeners.Count -gt 0) {
+                        Assert-TargetMariaDbListeners $dbListeners
+                        break
+                    }
+                    Write-Host 'The previous MariaDB startup process exited before opening 3310; starting one verified instance.'
+                    $startup = Start-ApprovedMariaDb
+                    $dbListeners = Wait-ForStartedMariaDb $startup 45
+                    break
+                }
+                Start-Sleep -Milliseconds 500
+            } while ((Get-Date) -lt $deadline)
+
+            if (@($dbListeners).Count -eq 0) {
+                throw "The approved MariaDB process is still running but has not opened port 3310. No duplicate was started. Check $((Join-Path $instanceRoot 'instance_3310\log\mariadb.err'))."
+            }
+    } elseif ($startupAction -eq 'StartInstance') {
+        $startup = Start-ApprovedMariaDb
+        $dbListeners = Wait-ForStartedMariaDb $startup 45
+    } else {
+        throw "Unknown MariaDB startup state '$startupAction'. No process was started."
+    }
+} finally {
+    if ($dbStartMutexAcquired) { $dbStartMutex.ReleaseMutex() }
+    if ($null -ne $dbStartMutex) { $dbStartMutex.Dispose() }
 }
 
 $savedEnvironment = @{}
@@ -89,35 +273,35 @@ try {
     $env:DB_PORT = '3310'
     $env:DB_NAME = 'handmade_shop'
     $env:PORT = '3000'
-    $probe = @'
-const db = require('./src/config/database');
-const { assertTierSchemaReady } = require('./src/services/loyaltyService');
-(async () => {
-  const c = await db.getConnection();
-  try {
-    const [identity] = await c.query('SELECT DATABASE() AS db_name, @@port AS db_port, @@datadir AS db_datadir, VERSION() AS db_version');
-    const [tables] = await c.query("SELECT TABLE_NAME AS table_name, ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'");
-    const tierEnabled = process.env.LOYALTY_MEMBERSHIP_TIERS_ENABLED === '1';
-    if (tierEnabled) await assertTierSchemaReady(c);
-    const expected = ['loyalty_accounts','loyalty_point_transactions','loyalty_rewards','loyalty_redemptions','loyalty_settings','loyalty_membership_configs','loyalty_membership_tier_rules','loyalty_membership_config_history'];
-    const names = new Set(tables.map(x => x.table_name));
-    const missing = expected.filter(x => !names.has(x));
-    const result = { identity: identity[0], tableCount: tables.length, engines: [...new Set(tables.map(x => x.engine))], missingLoyaltyTables: missing, tierEnabled };
-    console.log(JSON.stringify(result));
-    if (identity[0].db_name !== 'handmade_shop' || Number(identity[0].db_port) !== 3310 || !identity[0].db_datadir.toLowerCase().includes('instance_3310') || tables.length !== 33 || missing.length || (tierEnabled && tables.some(x => x.engine !== 'InnoDB'))) process.exitCode = 2;
-  } finally { c.release(); await db.end(); }
-})().catch(async e => { console.error('DB_PREFLIGHT_FAILED:' + (e.code || 'DB_ERROR')); try { await db.end(); } catch {} process.exitCode = 1; });
-'@
-    Push-Location $backendRoot
+    $probeScript = Join-Path $backendRoot 'scripts\startDevDbProbe.cjs'
+    if (!(Test-Path -LiteralPath $probeScript)) { throw 'The read-only database probe script is missing.' }
+    $probeStdoutPath = [System.IO.Path]::GetTempFileName()
+    $probeStderrPath = [System.IO.Path]::GetTempFileName()
     try {
-        $probeOutput = @(& $nodeExe -e $probe 2>&1)
-        if ($LASTEXITCODE -ne 0) { throw 'Read-only MariaDB/Loyalty preflight failed.' }
-        $identity = ($probeOutput | Where-Object { $_ -match '^\{' } | Select-Object -Last 1) | ConvertFrom-Json
-        if (!$identity -or $identity.identity.db_name -ne 'handmade_shop' -or [int]$identity.identity.db_port -ne 3310 -or [int]$identity.tableCount -ne 33) {
-            throw 'MariaDB runtime identity is not the approved HandmadeShop instance.'
+        $probeProcess = Start-Process -FilePath $nodeExe -ArgumentList @($probeScript) -WorkingDirectory $backendRoot -NoNewWindow -Wait -PassThru -RedirectStandardOutput $probeStdoutPath -RedirectStandardError $probeStderrPath
+        if ($null -eq $probeProcess) { throw 'Node.js database preflight did not return a process result.' }
+        $probeOutput = Get-Content -LiteralPath $probeStdoutPath -Raw -ErrorAction Stop
+        $probeStderr = Get-Content -LiteralPath $probeStderrPath -Raw -ErrorAction SilentlyContinue
+        if ($null -eq $probeOutput) { $probeOutput = '' }
+        if ($null -eq $probeStderr) { $probeStderr = '' }
+        if ($probeProcess.ExitCode -ne 0) {
+            if ([string]::IsNullOrWhiteSpace($probeStderr)) { $probeStderr = '(stderr empty)' }
+            throw "Read-only MariaDB/Loyalty preflight failed (exit $($probeProcess.ExitCode)).`n$($probeStderr.Trim())"
+        }
+        if (![string]::IsNullOrWhiteSpace($probeStderr)) { Write-Warning $probeStderr.Trim() }
+        $identity = ConvertFrom-RequiredJson $probeOutput 'Read-only MariaDB/Loyalty preflight'
+        if ($null -eq $identity.identity) { throw 'MariaDB preflight JSON is missing the identity object.' }
+        $identityPort = 0
+        $identityTableCount = 0
+        if (![int]::TryParse([string]$identity.identity.db_port, [ref]$identityPort) -or
+            ![int]::TryParse([string]$identity.tableCount, [ref]$identityTableCount) -or
+            $identity.identity.db_name -ne 'handmade_shop' -or $identityPort -ne 3310 -or $identityTableCount -ne 33) {
+            throw 'MariaDB runtime identity is not the approved HandmadeShop instance (expected handmade_shop, port 3310, 33 tables).'
         }
         Write-Host 'MariaDB 3310: verified handmade_shop (33 tables).'
-    } finally { Pop-Location }
+    } finally {
+        Remove-Item -LiteralPath $probeStdoutPath,$probeStderrPath -Force -ErrorAction SilentlyContinue
+    }
 
     $backendListeners = Get-ProjectPortListeners 3000
     if ($backendListeners.Count -gt 0) {

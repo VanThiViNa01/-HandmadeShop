@@ -83,7 +83,7 @@ export function HandmadeV2Order({ order, adminView = false }) {
     <p>Trạng thái đơn: {order.status === 'pending' ? 'Chờ thực hiện / chờ đặt cọc' : order.status}</p>
     <p>Trạng thái thanh toán: {paymentStatus}</p>
     <p>Mẫu #{order.sampleId} · Báo giá #{order.quoteId}</p>
-    <dl className="quotation-breakdown">{[['Tiền hàng',order.subtotal],['Phí vận chuyển',order.shippingFee],['Tổng đơn',order.total],['Cọc dự kiến 50% tiền hàng',order.deposit],['Phần còn lại sau cọc theo báo giá',order.balance],['Đã ghi nhận thanh toán',collected],['Còn phải thanh toán',remaining ?? 'Chưa được API cung cấp']].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{typeof value === 'string' && value === 'Chưa được API cung cấp' ? value : money(value)}</dd></div>)}</dl>
+    <dl className="quotation-breakdown">{[['Tiền hàng',order.subtotal],['Phí vận chuyển',order.shippingFee],['Tổng đơn',order.total],['Cọc dự kiến 50% tiền hàng',order.deposit],['Phần còn lại sau cọc theo báo giá',order.balance],['Đã ghi nhận thanh toán',collected,true],['Còn phải thanh toán',remaining ?? 'Chưa được API cung cấp',true]].map(([label,value,formatted])=><div key={label}><dt>{label}</dt><dd>{formatted ? value : money(value)}</dd></div>)}</dl>
     <p>Thông tin số tiền còn phải trả được cập nhật tại chi tiết đơn hàng.</p>
     <a className="btn btn-outline-custom" href={orderPath}>Xem chi tiết đơn hàng</a>
   </section>

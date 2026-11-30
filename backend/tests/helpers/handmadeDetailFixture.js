@@ -19,6 +19,9 @@ function populateDetailFixture(rows, fields, { detailPhase, feedback = true, jso
     addFields('handmade_ai_batches', ['provider', 'model', 'is_demo']);
     addFields('handmade_ai_options', ['custom_request_id', 'option_number', 'mime_type', 'is_demo']);
     addFields('quotations', ['note', 'rejection_reason', 'rejected_at']);
+    addFields('orders', ['id', 'custom_request_id', 'user_id', 'order_code', 'receiver_name', 'receiver_phone', 'shipping_address', 'subtotal', 'shipping_fee', 'total_amount', 'payment_method', 'payment_status', 'order_status', 'created_at']);
+    addFields('order_items', ['id', 'order_id', 'product_id', 'product_name', 'price', 'quantity', 'subtotal']);
+    addFields('payments', ['id', 'order_id', 'payment_method', 'amount', 'status', 'paid_at', 'payment_stage', 'confirmed_by']);
     addFields('handmade_proposals', ['quotation_version', 'approval_event_id', 'completion_days', 'confirmed_at', 'revision_note']);
     function advance(type, payload, actor, proof, extra = {}) {
         const at = new Date(Date.parse(initializedAt) + seconds++ * 1000).toISOString();
@@ -60,7 +63,7 @@ function populateDetailFixture(rows, fields, { detailPhase, feedback = true, jso
         workflow.selection_id = selected.id;
         evidence.selections.push({ id: selected.id, custom_request_id: 1, customer_id: 7, batch_id: 20, ai_option_id: 21, selected_at: selected.at });
     }
-    if (['shop_approved', 'quote_sent', 'quote_accepted', 'rejected'].includes(detailPhase)) {
+    if (['shop_approved', 'quote_sent', 'quote_accepted', 'rejected', 'awaiting_deposit', 'awaiting_production', 'awaiting_balance', 'awaiting_shipping'].includes(detailPhase)) {
         const approved = advance('SHOP_APPROVE_SAMPLE', { sampleId: 21 }, admin);
         workflow.shop_decision_id = approved.id;
         evidence.shop_decisions.push({ id: approved.id, custom_request_id: 1, selection_id: workflow.selection_id, ai_option_id: 21, decision: 'approved', confirmed_by: 9, confirmed_at: approved.at });
@@ -73,7 +76,7 @@ function populateDetailFixture(rows, fields, { detailPhase, feedback = true, jso
         evidence.shop_decisions.push({ id: event.id, custom_request_id: 1, selection_id: workflow.selection_id, ai_option_id: 21,
             decision, reason, confirmed_by: 9, confirmed_at: event.at });
     }
-    if (['quote_sent', 'quote_accepted', 'rejected'].includes(detailPhase)) {
+    if (['quote_sent', 'quote_accepted', 'rejected', 'awaiting_deposit', 'awaiting_production', 'awaiting_balance', 'awaiting_shipping'].includes(detailPhase)) {
         const c = commercial({ baseUnitPrice: '100000.10', additionalUnitCost: '5000.20', additionalCostNote: 'Trang trí mỗi sản phẩm', quantity: 2, shippingFee: '30000.40' });
         const sent = advance('SEND_QUOTATION', { quoteId: 50, sampleId: 21, unitPrice: c.unitPrice, quantity: c.quantity, shippingFee: c.shippingFee }, admin);
         const version = { quotation_id: 50, version: 1, custom_request_id: 1, ai_option_id: 21, shop_decision_id: workflow.shop_decision_id,
@@ -86,7 +89,7 @@ function populateDetailFixture(rows, fields, { detailPhase, feedback = true, jso
         rows.handmade_proposals.push({ id: 52, custom_request_id: 1, quotation_id: 50, quotation_version: 1, design_sample_id: 51, ai_option_id: 21,
             approval_event_id: workflow.shop_decision_id, completion_days: 7, status: 'sent', order_id: null, confirmed_at: null, revision_note: null });
         if (detailPhase !== 'quote_sent') {
-            const accepted = detailPhase === 'quote_accepted';
+            const accepted = detailPhase !== 'rejected';
             const reason = 'Chi phí chưa phù hợp';
             const decision = advance(accepted ? 'ACCEPT_QUOTATION' : 'REJECT_QUOTATION', { quoteId: 50, ...(accepted ? {} : { reason }) }, owner);
             const proof = { quotation_id: 50, version: 1, custom_request_id: 1, customer_id: 7, decision: accepted ? 'accepted' : 'rejected', decided_at: decision.at, ...(accepted ? {} : { reason }) };
@@ -95,6 +98,42 @@ function populateDetailFixture(rows, fields, { detailPhase, feedback = true, jso
             Object.assign(rows.quotations.find(q => q.id === 50), { status: accepted ? 'confirmed' : 'rejected', confirmed_at: accepted ? sqlUtc(decision.at) : null });
             Object.assign(rows.handmade_proposals.find(p => p.id === 52), { status: accepted ? 'confirmed' : 'superseded', confirmed_at: accepted ? sqlUtc(decision.at) : null, revision_note: accepted ? null : reason });
             if (!accepted) workflow.terminal = { kind: state.terminal.kind, previous_phase: state.terminal.previousPhase, reason: state.terminal.reason, by: state.terminal.by, at: state.terminal.at };
+            if (accepted && ['awaiting_deposit', 'awaiting_production', 'awaiting_balance', 'awaiting_shipping'].includes(detailPhase)) {
+                const quote = state.quotes.find(q => q.id === state.quoteId);
+                const order = { ...quote, id: '60', requestId: '1', customerId: '7', quoteId: '50', status: 'pending' };
+                const proof = { orderId: order.id, requestId: '1', customerId: '7', quotationId: '50', sampleId: '21',
+                    subtotal: quote.subtotal, shippingFee: quote.shippingFee, total: quote.total, deposit: quote.deposit, balance: quote.balance };
+                const created = advance('CREATE_ORDER', {}, worker, proof, { order });
+                workflow.order_id = '60';
+                rows.orders.push({ id: 60, custom_request_id: 1, user_id: 7, order_code: 'DHTEST000060', receiver_name: 'Test', receiver_phone: '0900000000',
+                    shipping_address: 'Test address', subtotal: quote.subtotal, shipping_fee: quote.shippingFee, total_amount: quote.total,
+                    payment_method: 'bank_transfer', payment_status: 'unpaid', order_status: 'pending', created_at: sqlUtc(created.at) });
+                rows.order_items.push({ id: 60, order_id: 60, product_id: null, product_name: 'Handmade test', price: quote.unitPrice, quantity: quote.quantity, subtotal: quote.subtotal });
+                rows.payments.push({ id: 60, order_id: 60, payment_method: 'bank_transfer', amount: quote.deposit, status: 'pending', paid_at: null, payment_stage: 'deposit', confirmed_by: null });
+                rows.handmade_proposals.find(p => p.quotation_id === 50).order_id = 60;
+                if (['awaiting_production', 'awaiting_balance', 'awaiting_shipping'].includes(detailPhase)) {
+                    const depositConfirmedAt = new Date(Date.parse(initializedAt) + seconds * 1000).toISOString();
+                    const paidAt = advance('CONFIRM_DEPOSIT', {}, admin, {}, { receipt: { id: 61, orderId: '60', status: 'paid', stage: 'deposit',
+                        amount: quote.deposit, confirmedBy: '9', confirmedAt: depositConfirmedAt } });
+                    Object.assign(rows.payments[0], { status: 'paid', paid_at: sqlUtc(paidAt.at), confirmed_by: 9 });
+                    rows.orders[0].payment_status = 'deposit_paid'; rows.orders[0].order_status = 'confirmed';
+                }
+                if (['awaiting_balance', 'awaiting_shipping'].includes(detailPhase)) {
+                    const started = advance('START_PRODUCTION', {}, admin);
+                    const finished = advance('FINISH_PRODUCT', {}, admin);
+                    workflow.production = { started_at: sqlUtc(started.at), started_by: '9', finished_at: sqlUtc(finished.at), finished_by: '9' };
+                    rows.orders[0].order_status = 'ready';
+                    rows.payments.push({ id: 62, order_id: 60, payment_method: 'bank_transfer', amount: quote.balance,
+                        status: detailPhase === 'awaiting_shipping' ? 'paid' : 'pending',
+                        paid_at: detailPhase === 'awaiting_shipping' ? sqlUtc(new Date(Date.parse(initializedAt) + seconds * 1000).toISOString()) : null,
+                        payment_stage: 'balance', confirmed_by: detailPhase === 'awaiting_shipping' ? 9 : null });
+                    if (detailPhase === 'awaiting_shipping') {
+                        advance('CONFIRM_BALANCE', {}, admin, {}, { receipt: { id: 62, orderId: '60', status: 'paid', stage: 'balance',
+                            amount: quote.balance, confirmedBy: '9', confirmedAt: new Date(Date.parse(initializedAt) + seconds * 1000).toISOString() } });
+                        rows.orders[0].payment_status = 'paid';
+                    }
+                }
+            }
         }
     }
     workflow.phase = state.phase; workflow.revision = state.revision;

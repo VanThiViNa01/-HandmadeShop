@@ -10,7 +10,7 @@ const React = require('react')
 let version = 0
 
 function createHarness() {
-  const hooks = { states: [], effects: [], stateCursor: 0, effectCursor: 0 }
+  const hooks = { states: [], effects: [], refs: [], stateCursor: 0, effectCursor: 0, refCursor: 0 }
   const orders = [
     { id: 92, order_code: 'DH000092', order_status: 'shipping', order_status_label: 'Đang giao hàng', payment_status: 'pending', payment_method: 'bank_transfer', total_amount: 180000, created_at: '2026-11-05T12:00:00.000Z' },
     { id: 91, order_code: 'DH000091', custom_request_id: 24, custom_request_code: 'YC000024', order_status: 'processing', order_status_label: 'Đang làm sản phẩm handmade', payment_status: 'deposit_paid', payment_method: 'bank_transfer', total_amount: 250000, created_at: '2026-11-03T12:00:00.000Z' },
@@ -35,6 +35,7 @@ function createHarness() {
       return [hooks.states[index], (next) => { hooks.states[index] = typeof next === 'function' ? next(hooks.states[index]) : next }]
     },
     useMemo(factory) { return factory() },
+    useRef(initial) { const index = hooks.refCursor++; return hooks.refs[index] ||= { current: initial } },
     useEffect(effect, deps) {
       const index = hooks.effectCursor++
       const previous = hooks.effects[index]
@@ -56,6 +57,7 @@ function createHarness() {
     getProductRatingText: () => 'Chưa có đánh giá',
     toggleProductFavorite: async () => {},
   }
+  globalThis.__coNotifyOrderCompleted = () => {}
   globalThis.localStorage = { getItem: (key) => key === 'token' ? 'mock-jwt' : null }
   globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} }
   globalThis.window = { setInterval: () => 1, clearInterval() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() {} }
@@ -79,11 +81,12 @@ function textContent(node) {
 async function loadComponent() {
   let source = await fs.readFile(new URL('../src/pages/Orders.jsx', import.meta.url), 'utf8')
   source = source
-    .replace("import { useEffect, useMemo, useState } from 'react'", 'const {useEffect,useMemo,useState}=globalThis.__coHooks')
+    .replace("import { useEffect, useMemo, useRef, useState } from 'react'", 'const {useEffect,useMemo,useRef,useState}=globalThis.__coHooks')
     .replace("import { Link, useNavigate } from 'react-router-dom'", 'const {Link,useNavigate}=globalThis.__coRouter')
     .replace("import api from '../services/api'", 'const api=globalThis.__coApi')
     .replace("import { getImageSrc } from '../utils/imageUrl'", 'const getImageSrc=globalThis.__coGetImageSrc')
     .replace("import { getCategoryAwareRecommendations } from '../utils/recommendProducts'", 'const getCategoryAwareRecommendations=globalThis.__coRecommendations')
+    .replace("import { notifyOrderCompleted } from '../utils/recommendationEvents'", 'const notifyOrderCompleted=globalThis.__coNotifyOrderCompleted')
     .replace("import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'", 'const {applyFavoriteChange,getProductBadge,getProductRatingText,toggleProductFavorite}=globalThis.__coProductHelpers')
     .replace("import './Orders.css'", '')
   const transformed = await transformWithOxc(source, 'Orders.jsx', { jsx: { runtime: 'classic' } })
@@ -94,11 +97,12 @@ async function loadComponent() {
 function render(Component, harness) {
   harness.hooks.stateCursor = 0
   harness.hooks.effectCursor = 0
+  harness.hooks.refCursor = 0
   return Component()
 }
 
 function cleanGlobals() {
-  for (const key of ['__coHooks', '__coRouter', '__coApi', '__coGetImageSrc', '__coRecommendations', '__coProductHelpers', 'localStorage', 'document', 'window']) delete globalThis[key]
+  for (const key of ['__coHooks', '__coRouter', '__coApi', '__coGetImageSrc', '__coRecommendations', '__coProductHelpers', '__coNotifyOrderCompleted', 'localStorage', 'document', 'window']) delete globalThis[key]
 }
 
 test('orders page filters by actual order status and searches order codes without mixing payment status', async () => {

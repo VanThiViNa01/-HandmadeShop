@@ -3,6 +3,8 @@
 -- and confirm password_reset_challenges does not already exist. Take and verify a current backup.
 -- This migration adds one table only; it does not alter users or existing application data.
 
+USE handmade_shop;
+
 CREATE TABLE password_reset_challenges (
     email_digest CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     user_id INT NULL,

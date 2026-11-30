@@ -49,7 +49,7 @@ test('a valid complete sequence requires explicit sample, shop, quote, order, pa
     const d = withBalance(); d.step('SHIP_ORDER');
     d.step('COMPLETE_ORDER', {}, { delivery: { status: 'delivered', orderId: 500, confirmedBy: 9, confirmedAt: NOW } });
     assert.equal(d.state.phase, 'completed'); assert.deepEqual(statuses(d.state), Array(8).fill('completed'));
-    assert.deepEqual(getProgress(d.state).amounts, { deposit: '200000.00', balance: '230000.00', collected: '430000.00', total: '430000.00' });
+    assert.deepEqual(getProgress(d.state).amounts, { deposit: '200000.00', balance: '230000.00', collected: '430000.00', total: '430000.00', remaining: '0.00' });
     assert.equal(d.state.receipts.length, 2); assert.equal(d.state.order.id, '500');
 });
 test('selecting AI sample completes only selection, never shop approval or a quotation', () => {

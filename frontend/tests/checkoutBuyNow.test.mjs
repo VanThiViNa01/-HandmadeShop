@@ -62,6 +62,7 @@ function makeHarness(locationState, storedItems = [
   globalThis.__checkoutPaymentLabels = { cod: 'Thanh toán khi nhận hàng', bank_transfer: 'Chuyển khoản ngân hàng' }
   globalThis.__checkoutImage = (value) => `resolved:${value}`
   globalThis.__checkoutAddressBook = { addressToCheckoutForm, applyMapAddressToCheckoutForm, formatCheckoutShippingAddress }
+  globalThis.__checkoutNotifyOrderPlaced = () => {}
   return { hooks, calls, navigations, session, product, storedItems }
 }
 
@@ -84,8 +85,10 @@ async function loadCheckout() {
     .replace("import CheckoutProgress from '../components/CheckoutProgress'", 'const CheckoutProgress=globalThis.__checkoutProgress')
     .replace("import { PAYMENT_METHOD_LABELS } from '../constants/payment'", 'const PAYMENT_METHOD_LABELS=globalThis.__checkoutPaymentLabels')
     .replace("import { getImageSrc } from '../utils/imageUrl'", 'const getImageSrc=globalThis.__checkoutImage')
+    .replace("import { notifyOrderPlaced } from '../utils/recommendationEvents'", 'const notifyOrderPlaced=globalThis.__checkoutNotifyOrderPlaced')
     .replace("import { addressToCheckoutForm, applyMapAddressToCheckoutForm, formatCheckoutShippingAddress } from '../utils/addressBook'", 'const {addressToCheckoutForm,applyMapAddressToCheckoutForm,formatCheckoutShippingAddress}=globalThis.__checkoutAddressBook')
     .replace("import './CheckoutAddress.css'", '')
+    .replace("import './CheckoutVoucher.css'", '')
   const transformed = await transformWithOxc(source, 'Checkout.jsx', { jsx: { runtime: 'classic' } })
   const reactUrl = pathToFileURL(require.resolve('react')).href
   return (await import(`data:text/javascript;base64,${Buffer.from(`import React from ${JSON.stringify(reactUrl)};\n${transformed.code}`).toString('base64')}#${++version}`)).default
@@ -98,7 +101,7 @@ function render(Component, harness) {
 }
 
 function clearGlobals() {
-  for (const key of ['__checkoutHooks', '__checkoutRouter', '__checkoutApi', '__checkoutProgress', '__checkoutPaymentLabels', '__checkoutImage', '__checkoutAddressBook']) delete globalThis[key]
+  for (const key of ['__checkoutHooks', '__checkoutRouter', '__checkoutApi', '__checkoutProgress', '__checkoutPaymentLabels', '__checkoutImage', '__checkoutAddressBook', '__checkoutNotifyOrderPlaced']) delete globalThis[key]
 }
 
 async function fillDeliveryForm(tree) {

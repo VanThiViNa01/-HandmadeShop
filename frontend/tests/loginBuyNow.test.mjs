@@ -51,6 +51,7 @@ async function loadLogin() {
     .replace("import { useEffect, useState } from 'react'", 'const {useEffect,useState}=globalThis.__loginHooks')
     .replace("import { Link, useLocation, useNavigate } from 'react-router-dom'", 'const {Link,useLocation,useNavigate}=globalThis.__loginRouter')
     .replace("import api from '../services/api'", 'const api=globalThis.__loginApi')
+    .replace("import './AuthBrand.css'", '')
   const transformed = await transformWithOxc(source, 'Login.jsx', { jsx: { runtime: 'classic' } })
   const reactUrl = pathToFileURL(require.resolve('react')).href
   return (await import(`data:text/javascript;base64,${Buffer.from(`import React from ${JSON.stringify(reactUrl)};\n${transformed.code}`).toString('base64')}#${++version}`)).default

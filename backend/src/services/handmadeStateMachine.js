@@ -302,7 +302,11 @@ function getProgress(state) {
                 : state.phase === 'sample_rejected' ? 'rejected' : overallStatus === 'processing' ? 'processing' : 'waiting';
             return { number: index + 1, label, status, blocked: terminal && !completed[index] };
         }),
-        amounts: proof.ordered ? { deposit: state.order.deposit, balance: state.order.balance,
-            collected: decimal(state.receipts.reduce((sum, receipt) => sum + money(receipt.amount), 0n)), total: state.order.total } : null };
+        amounts: proof.ordered ? (() => {
+            const collected = state.receipts.reduce((sum, receipt) => sum + money(receipt.amount), 0n);
+            const total = money(state.order.total);
+            return { deposit: state.order.deposit, balance: state.order.balance,
+                collected: decimal(collected), total: state.order.total, remaining: decimal(total - collected) };
+        })() : null };
 }
 module.exports = { VERSION, PHASES, EVENT_ROLES, STEP_LABELS, createState, transition, getProgress };

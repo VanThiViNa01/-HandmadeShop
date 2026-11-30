@@ -4,11 +4,16 @@ import fs from 'node:fs/promises'
 
 const read = (path) => fs.readFile(new URL(path, import.meta.url), 'utf8')
 
-test('home does not call or render personalized recommendations', async () => {
+test('homepage loads personalized recommendations and renders real reasons with popular fallback', async () => {
   const source = await read('../src/pages/Home.jsx')
-  const styles = await read('../src/pages/HomeCategories.css')
-  assert.doesNotMatch(source, /recommendations\/for-you|home-recommendations|recommendationStatus|setRecommendations/)
-  assert.doesNotMatch(styles, /home-recommend/)
+  const styles = await read('../src/pages/HomeRecommendations.css')
+  assert.match(source, /api\.get\('\/recommendations\/for-you'\)/)
+  assert.match(source, /source === 'personalized' \? 'personalized' : 'popular'/)
+  assert.match(source, /response\.data\?\.interest_categories/)
+  assert.match(source, /recommendationMode === 'personalized' \? 'Gợi ý dành riêng cho bạn' : 'Có thể bạn sẽ thích'/)
+  assert.match(source, /product\.reason \|\| 'Sản phẩm được cửa hàng giới thiệu'/)
+  assert.match(source, /recommendationProducts\.map\(/)
+  assert.match(styles, /home-recommendations/)
   assert.match(source, /api\.get\('\/products'\)/)
   assert.match(source, /api\.get\('\/categories'\)/)
 })

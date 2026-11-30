@@ -65,14 +65,15 @@ test('account page protects unauthenticated access and returns through login', a
   const calls = []
   globalThis.localStorage = { getItem: () => null }
   globalThis.__accountApi = { get: async (path) => { calls.push(path); return { data: {} } } }
-  globalThis.__accountRouter = { Link: 'a', Navigate: 'navigate' }
+  globalThis.__accountRouter = { Link: 'a', Navigate: 'navigate', useSearchParams: () => [new URLSearchParams()] }
 
   try {
     const Page = await importComponent('../src/pages/Account.jsx', [
       ["import { useEffect, useRef, useState } from 'react'", 'const {useEffect,useRef,useState}=globalThis.__accountHooks'],
-      ["import { Link, Navigate } from 'react-router-dom'", 'const {Link,Navigate}=globalThis.__accountRouter'],
+      ["import { Link, Navigate, useSearchParams } from 'react-router-dom'", 'const {Link,Navigate,useSearchParams}=globalThis.__accountRouter'],
       ["import api from '../services/api'", 'const api=globalThis.__accountApi'],
       ["import AddressBook from './AccountAddressBook'", 'const AddressBook=()=>null'],
+      ["import LoyaltyDashboard from '../components/LoyaltyDashboard'", 'const LoyaltyDashboard=()=>null'],
       ["import './Account.css'", ''],
     ])
     const tree = render(Page, hooks)
@@ -93,16 +94,17 @@ test('account page loads only the authenticated profile and links to existing cu
   const calls = []
   globalThis.localStorage = { getItem: (key) => key === 'token' ? 'mock-token' : null, setItem() {} }
   globalThis.__accountApi = { get: async (path) => { calls.push(path); return { data: { user: { id: 8, role: 'customer', full_name: 'Vi Na', email: 'vi@example.test', phone: '0900000000' } } } } }
-  globalThis.__accountRouter = { Link: 'a', Navigate: 'navigate' }
+  globalThis.__accountRouter = { Link: 'a', Navigate: 'navigate', useSearchParams: () => [new URLSearchParams()] }
   globalThis.window = { dispatchEvent() {} }
   globalThis.Event ||= class Event { constructor(type) { this.type = type } }
 
   try {
     const Page = await importComponent('../src/pages/Account.jsx', [
       ["import { useEffect, useRef, useState } from 'react'", 'const {useEffect,useRef,useState}=globalThis.__accountHooks'],
-      ["import { Link, Navigate } from 'react-router-dom'", 'const {Link,Navigate}=globalThis.__accountRouter'],
+      ["import { Link, Navigate, useSearchParams } from 'react-router-dom'", 'const {Link,Navigate,useSearchParams}=globalThis.__accountRouter'],
       ["import api from '../services/api'", 'const api=globalThis.__accountApi'],
       ["import AddressBook from './AccountAddressBook'", 'const AddressBook=()=>null'],
+      ["import LoyaltyDashboard from '../components/LoyaltyDashboard'", 'const LoyaltyDashboard=()=>null'],
       ["import './Account.css'", ''],
     ])
     render(Page, hooks)
@@ -133,16 +135,17 @@ test('account profile saves allowed fields, merges cached user and notifies Head
     get: async (path) => { calls.push(['GET', path]); return { data: { user: { id: 8, role: 'customer', full_name: 'Vi Na', email: 'vi@example.test', phone: '0900000000' } } } },
     patch: async (path, body) => { calls.push(['PATCH', path, body]); return { data: { success: true, message: 'Đã cập nhật hồ sơ cá nhân.', user: { id: 8, role: 'customer', full_name: body.full_name.trim(), email: 'vi@example.test', phone: body.phone } } } },
   }
-  globalThis.__accountRouter = { Link: 'a', Navigate: 'navigate' }
+  globalThis.__accountRouter = { Link: 'a', Navigate: 'navigate', useSearchParams: () => [new URLSearchParams()] }
   globalThis.window = { dispatchEvent: (event) => events.push(event.type) }
   globalThis.Event ||= class Event { constructor(type) { this.type = type } }
 
   try {
     const Page = await importComponent('../src/pages/Account.jsx', [
       ["import { useEffect, useRef, useState } from 'react'", 'const {useEffect,useRef,useState}=globalThis.__accountHooks'],
-      ["import { Link, Navigate } from 'react-router-dom'", 'const {Link,Navigate}=globalThis.__accountRouter'],
+      ["import { Link, Navigate, useSearchParams } from 'react-router-dom'", 'const {Link,Navigate,useSearchParams}=globalThis.__accountRouter'],
       ["import api from '../services/api'", 'const api=globalThis.__accountApi'],
       ["import AddressBook from './AccountAddressBook'", 'const AddressBook=()=>null'],
+      ["import LoyaltyDashboard from '../components/LoyaltyDashboard'", 'const LoyaltyDashboard=()=>null'],
       ["import './Account.css'", ''],
     ])
     render(Page, hooks)
@@ -185,15 +188,16 @@ test('cancel restores original values and API failure leaves profile unchanged',
     get: async () => ({ data: { user: profile } }),
     patch: async () => { patchCalls += 1; throw { response: { status: 400, data: { fields: { phone: 'Số điện thoại không hợp lệ.' } } } } },
   }
-  globalThis.__accountRouter = { Link: 'a', Navigate: 'navigate' }
+  globalThis.__accountRouter = { Link: 'a', Navigate: 'navigate', useSearchParams: () => [new URLSearchParams()] }
   globalThis.window = { dispatchEvent() {} }
 
   try {
     const Page = await importComponent('../src/pages/Account.jsx', [
       ["import { useEffect, useRef, useState } from 'react'", 'const {useEffect,useRef,useState}=globalThis.__accountHooks'],
-      ["import { Link, Navigate } from 'react-router-dom'", 'const {Link,Navigate}=globalThis.__accountRouter'],
+      ["import { Link, Navigate, useSearchParams } from 'react-router-dom'", 'const {Link,Navigate,useSearchParams}=globalThis.__accountRouter'],
       ["import api from '../services/api'", 'const api=globalThis.__accountApi'],
       ["import AddressBook from './AccountAddressBook'", 'const AddressBook=()=>null'],
+      ["import LoyaltyDashboard from '../components/LoyaltyDashboard'", 'const LoyaltyDashboard=()=>null'],
       ["import './Account.css'", ''],
     ])
     render(Page, hooks)
@@ -214,7 +218,7 @@ test('cancel restores original values and API failure leaves profile unchanged',
     await form.props.onSubmit({ preventDefault() {} })
     tree = render(Page, hooks)
     assert.equal(patchCalls, 1)
-    assert.equal(findAll(tree, (node) => node.type === 'dd')[0].props.children, 'Vi Na')
+    assert.equal(findAll(tree, (node) => node.type === 'input' && node.props.name === 'full_name')[0].props.value, 'Vi Na')
     assert(findAll(tree, (node) => node.props.id === 'account-phone-error' && node.props.children === 'Số điện thoại không hợp lệ.').length)
     assert.equal(JSON.parse(storage.get('user')).full_name, 'Vi Na')
   } finally {
