@@ -125,9 +125,13 @@ function validateConfirmationBody(body) {
 // Shared transaction core for Admin confirmation and the explicitly allowlisted demo flow.
 // The caller owns begin/commit/rollback; this function never creates a second transaction.
 async function confirmPaymentInTransaction(connection, { orderId, adminId, actorId = adminId, body,
-    reportReviewNote = null, schemaReady = false }) {
+    reportReviewNote = null, schemaReady = false, confirmationSource = 'manual' }) {
     const { amount, expectedPaid } = validateConfirmationBody(body);
-    if (!Number.isSafeInteger(Number(actorId)) || Number(actorId) <= 0) throw paymentError(400, 'Tài khoản xác nhận không hợp lệ.');
+    if (confirmationSource === 'sepay') {
+        if (actorId != null) throw paymentError(400, 'Nguồn xác nhận SePay không hợp lệ.');
+    } else if (!Number.isSafeInteger(Number(actorId)) || Number(actorId) <= 0) {
+        throw paymentError(400, 'Tài khoản xác nhận không hợp lệ.');
+    }
     if (!schemaReady) await requirePaymentSchema(connection);
     const confirmationKey = body.confirmation_key;
     const paymentScope = body.payment_scope;
@@ -180,7 +184,7 @@ async function confirmPaymentInTransaction(connection, { orderId, adminId, actor
         await require('./ordinaryTransferReportService').markLatestReportConfirmed(connection,
             { orderId: order.id, paymentId: confirmedPaymentId, actorId, reviewNote: reportReviewNote });
     }
-    return { replayed: false };
+    return { replayed: false, paymentId: confirmedPaymentId, paymentStage: paymentScope };
 }
 
 async function confirmPayment(db, { orderId, adminId, body }) {

@@ -24,7 +24,7 @@ const paymentColumns = [
 const quote = (patch = {}) => ({ id: '12', custom_request_id: '1', quotation_code: 'Q-12', unit_price: '400000.00',
   quantity: 1, shipping_fee: '30000.00', total_amount: '430000.00', status: 'confirmed', confirmed_at: '2026-11-03 08:00:00', ...patch });
 
-function makeDb({ failAt = null, intents = [], orders = [], payments = [], quoteRow = quote(), requestStatus = 'quotation_confirmed', coordinateReady = false, databaseName = 'handmade_shop' } = {}) {
+function makeDb({ failAt = null, intents = [], orders = [], payments = [], quoteRow = quote(), requestStatus = 'quotation_confirmed', coordinateReady = false, databaseName = 'handmade_shop', schemaSePay = false, sourceDefault = 'manual' } = {}) {
   const state = { requests: [{ id: '1', user_id: '7', status: requestStatus, title: 'Túi len', request_code: 'YC000001' }],
     quotes: [quoteRow], users: [{ id: '7', role: 'customer', status: 'active' }, { id: '9', role: 'admin', status: 'active' },
       { id: '32', role: 'customer', status: 'blocked' }], intents: structuredClone(intents),
@@ -46,9 +46,9 @@ function makeDb({ failAt = null, intents = [], orders = [], payments = [], quote
       return [names.map(COLUMN_NAME => ({ COLUMN_NAME, COLUMN_TYPE: 'decimal(10,7)', IS_NULLABLE: 'YES' })), []]
     }
     if (sql.includes('information_schema.COLUMNS') && sql.includes("IN ('orders','payments')")) return [infoColumns, []];
-    if (sql.includes('information_schema.COLUMNS') && sql.includes("COLUMN_NAME = 'confirmation_source'")) return [[{ COLUMN_TYPE: "enum('manual','simulation')", IS_NULLABLE: 'NO', COLUMN_DEFAULT: 'manual' }], []];
+    if (sql.includes('information_schema.COLUMNS') && sql.includes("COLUMN_NAME = 'confirmation_source'")) return [[{ COLUMN_TYPE: schemaSePay ? "enum('manual','simulation','sepay')" : "enum('manual','simulation')", IS_NULLABLE: 'NO', COLUMN_DEFAULT: sourceDefault }], []];
     if (sql.includes('information_schema.CHECK_CONSTRAINTS') && sql.includes("CONSTRAINT_NAME = 'chk_hdi_status_audit'")) return [[{
-      CHECK_CLAUSE: "((status = 'pending' AND confirmation_source = 'manual' AND bank_transaction_code IS NULL AND confirmation_key IS NULL AND confirmed_at IS NULL AND confirmed_by IS NULL AND order_id IS NULL AND payment_id IS NULL) OR (status = 'confirmed' AND confirmation_source = 'manual' AND bank_transaction_code IS NOT NULL AND confirmation_key IS NOT NULL AND confirmed_at IS NOT NULL AND confirmed_by IS NOT NULL AND order_id IS NOT NULL AND payment_id IS NOT NULL) OR (status = 'confirmed' AND confirmation_source = 'simulation' AND bank_transaction_code IS NULL AND confirmation_key IS NOT NULL AND confirmed_at IS NOT NULL AND confirmed_by IS NOT NULL AND order_id IS NOT NULL AND payment_id IS NOT NULL) OR (status = 'cancelled' AND confirmation_source = 'manual' AND bank_transaction_code IS NULL AND confirmation_key IS NULL AND confirmed_at IS NULL AND confirmed_by IS NULL AND order_id IS NULL AND payment_id IS NULL))",
+      CHECK_CLAUSE: `((status = 'pending' AND confirmation_source = 'manual' AND bank_transaction_code IS NULL AND confirmation_key IS NULL AND confirmed_at IS NULL AND confirmed_by IS NULL AND order_id IS NULL AND payment_id IS NULL) OR (status = 'confirmed' AND confirmation_source = 'manual' AND bank_transaction_code IS NOT NULL AND confirmation_key IS NOT NULL AND confirmed_at IS NOT NULL AND confirmed_by IS NOT NULL AND order_id IS NOT NULL AND payment_id IS NOT NULL) OR (status = 'confirmed' AND confirmation_source = 'simulation' AND bank_transaction_code IS NULL AND confirmation_key IS NOT NULL AND confirmed_at IS NOT NULL AND confirmed_by IS NOT NULL AND order_id IS NOT NULL AND payment_id IS NOT NULL) ${schemaSePay ? "OR (status = 'confirmed' AND confirmation_source = 'sepay' AND bank_transaction_code IS NOT NULL AND confirmation_key IS NOT NULL AND confirmed_at IS NOT NULL AND confirmed_by IS NULL AND order_id IS NOT NULL AND payment_id IS NOT NULL)" : ''} OR (status = 'cancelled' AND confirmation_source = 'manual' AND bank_transaction_code IS NULL AND confirmation_key IS NULL AND confirmed_at IS NULL AND confirmed_by IS NULL AND order_id IS NULL AND payment_id IS NULL))`,
     }], []];
     if (sql.includes('information_schema.STATISTICS') && sql.includes("TABLE_NAME = 'payments'")) return [infoIndexes, []];
     if (sql.includes('information_schema.TABLES') && sql.includes("IN ('orders','payments')")) return [[{ TABLE_NAME: 'orders', ENGINE: 'InnoDB' }, { TABLE_NAME: 'payments', ENGINE: 'InnoDB' }], []];
@@ -159,6 +159,26 @@ let simulationKey = 0;
 const serviceFor = (db, env = readyEnv) => createHandmadeDepositIntentService({ pool: db.pool, env,
   newQrReference: () => 'HMDEP0123456789ABCDEF0123', newConfirmationKey: () => `sim-confirmation-${++simulationKey}` });
 
+test('SePay schema readiness requires the exact 014 enum and a null-actor audit branch while legacy manual schema stays usable', async () => {
+  const oldService = serviceFor(makeDb());
+  assert.equal(await oldService.schemaReady(), true);
+  assert.equal(await oldService.sepaySchemaReady(), false);
+  const newService = serviceFor(makeDb({ schemaSePay: true }));
+  assert.equal(await newService.schemaReady(), true);
+  assert.equal(await newService.sepaySchemaReady(), true);
+});
+
+test('schema readiness normalizes MariaDB quoted string defaults but rejects null and unexpected defaults', async () => {
+  for (const sourceDefault of ['manual', "'manual'"]) {
+    const service = serviceFor(makeDb({ sourceDefault }));
+    assert.equal(await service.schemaReady(), true, `expected ${JSON.stringify(sourceDefault)} to normalize to manual`);
+  }
+  for (const sourceDefault of [null, 'NULL', 'simulation', "'other'"]) {
+    const service = serviceFor(makeDb({ sourceDefault }));
+    assert.equal(await service.schemaReady(), false, `expected ${JSON.stringify(sourceDefault)} to fail closed`);
+  }
+});
+
 test('creates a single pre-order intent with 50% of merchandise, excluding delivery', async () => {
   const db = makeDb(); const service = serviceFor(db);
   const result = await service.createOrGet({ requestId: '1', customerId: '7', quotationId: '12', body: delivery });
@@ -210,6 +230,50 @@ test('confirmed deposit creates exactly one order, item and paid deposit receipt
   assert.equal(paymentState(db.state.orders[0], db.state.payments).paid, 20000000n);
 });
 
+test('SePay deposit uses the existing order-creation transaction and audits actor as null', async () => {
+  const db = makeDb(); const service = serviceFor(db);
+  const { intent } = await service.createOrGet({ requestId: '1', customerId: '7', quotationId: '12', body: delivery });
+  const connection = await db.pool.getConnection();
+  await connection.beginTransaction();
+  try {
+    const result = await service.confirmSePayInTransaction({ connection, intentId: intent.id, amount: '200000.00',
+      bankTransactionCode: '700099', confirmationKey: 'sp_sepay-deposit-key-0001' });
+    await connection.commit();
+    assert.equal(result.order.order_code, 'DH000001');
+    assert.equal(db.state.orders.length, 1);
+    assert.equal(db.state.payments.length, 1);
+    assert.equal(db.state.payments[0].payment_stage, 'deposit');
+    assert.equal(db.state.payments[0].status, 'paid');
+    assert.equal(db.state.intents[0].confirmation_source, 'sepay');
+    assert.equal(db.state.intents[0].confirmed_by, null);
+    assert.equal(db.state.intents[0].bank_transaction_code, '700099');
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+});
+
+test('SePay cannot confirm a canceled, stale-quote or wrong-amount deposit intent', async () => {
+  const db = makeDb(); const service = serviceFor(db);
+  const { intent } = await service.createOrGet({ requestId: '1', customerId: '7', quotationId: '12', body: delivery });
+  const canceledDb = makeDb({ intents: [{ ...intent, status: 'cancelled' }] });
+  const canceledService = serviceFor(canceledDb);
+  const canceledConnection = await canceledDb.pool.getConnection(); await canceledConnection.beginTransaction();
+  await assert.rejects(canceledService.confirmSePayInTransaction({ connection: canceledConnection, intentId: intent.id,
+    amount: '200000.00', bankTransactionCode: '700100', confirmationKey: 'sp_sepay-deposit-key-0002' }), error => error.code === 'DEPOSIT_INTENT_INACTIVE');
+  await canceledConnection.rollback(); canceledConnection.release();
+
+  const changedDb = makeDb(); const changedService = serviceFor(changedDb);
+  const { intent: changedIntent } = await changedService.createOrGet({ requestId: '1', customerId: '7', quotationId: '12', body: delivery });
+  changedDb.state.quotes[0].unit_price = '410000.00'; changedDb.state.quotes[0].total_amount = '440000.00';
+  const changedConnection = await changedDb.pool.getConnection(); await changedConnection.beginTransaction();
+  await assert.rejects(changedService.confirmSePayInTransaction({ connection: changedConnection, intentId: changedIntent.id,
+    amount: '200000.00', bankTransactionCode: '700101', confirmationKey: 'sp_sepay-deposit-key-0003' }), error => error.code === 'QUOTE_SNAPSHOT_MISMATCH');
+  await changedConnection.rollback(); changedConnection.release();
+  assert.equal(changedDb.state.orders.length, 0);
+  assert.equal(changedDb.state.payments.length, 0);
+});
+
 test('handmade deposit snapshots the same valid delivery pin onto intent and created order', async () => {
   const db = makeDb({ coordinateReady: true }); const service = serviceFor(db);
   const { intent } = await service.createOrGet({ requestId: '1', customerId: '7', quotationId: '12',
@@ -249,6 +313,26 @@ test('simultaneous admin confirmations create one order and one receipt', async 
   const results = await Promise.allSettled([confirm('confirmation-key-0001'), confirm('confirmation-key-0002')]);
   assert.equal(results.filter(x => x.status === 'fulfilled').length, 1);
   assert.equal(db.state.orders.length, 1); assert.equal(db.state.payments.length, 1);
+});
+
+test('SePay and Admin deposit confirmation race creates at most one order/payment', async () => {
+  const db = makeDb(); const service = serviceFor(db);
+  const { intent } = await service.createOrGet({ requestId: '1', customerId: '7', quotationId: '12', body: delivery });
+  const sepay = (async () => {
+    const connection = await db.pool.getConnection(); await connection.beginTransaction();
+    try {
+      const result = await service.confirmSePayInTransaction({ connection, intentId: intent.id, amount: '200000.00',
+        bankTransactionCode: 'BANK-RACE-01', confirmationKey: 'sp_sepay-race-key-0001' });
+      await connection.commit(); return result;
+    } catch (error) { await connection.rollback(); return error; } finally { connection.release(); }
+  })();
+  const admin = service.confirmAndCreateOrder({ intentId: intent.id, adminId: '9', amount: '200000.00',
+    bankTransactionCode: 'BANK-RACE-01', confirmationKey: 'admin-confirmation-race-01' }).catch(error => error);
+  await Promise.all([sepay, admin]);
+  assert.equal(db.state.orders.length, 1);
+  assert.equal(db.state.payments.length, 1);
+  assert.equal(db.state.requests[0].status, 'converted_to_order');
+  assert.equal(db.state.intents[0].status, 'confirmed');
 });
 
 test('a bank transaction reference cannot confirm another deposit intent', async () => {

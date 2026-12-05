@@ -58,6 +58,7 @@ function createHarness() {
     toggleProductFavorite: async () => {},
   }
   globalThis.__coNotifyOrderCompleted = () => {}
+  globalThis.__coRecommendationContext = { recordRecommendationInteraction() {} }
   globalThis.localStorage = { getItem: (key) => key === 'token' ? 'mock-jwt' : null }
   globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} }
   globalThis.window = { setInterval: () => 1, clearInterval() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() {} }
@@ -87,6 +88,7 @@ async function loadComponent() {
     .replace("import { getImageSrc } from '../utils/imageUrl'", 'const getImageSrc=globalThis.__coGetImageSrc')
     .replace("import { getCategoryAwareRecommendations } from '../utils/recommendProducts'", 'const getCategoryAwareRecommendations=globalThis.__coRecommendations')
     .replace("import { notifyOrderCompleted } from '../utils/recommendationEvents'", 'const notifyOrderCompleted=globalThis.__coNotifyOrderCompleted')
+    .replace("import { recordRecommendationInteraction } from '../utils/recommendationContext'", 'const {recordRecommendationInteraction}=globalThis.__coRecommendationContext')
     .replace("import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'", 'const {applyFavoriteChange,getProductBadge,getProductRatingText,toggleProductFavorite}=globalThis.__coProductHelpers')
     .replace("import './Orders.css'", '')
   const transformed = await transformWithOxc(source, 'Orders.jsx', { jsx: { runtime: 'classic' } })
@@ -102,7 +104,7 @@ function render(Component, harness) {
 }
 
 function cleanGlobals() {
-  for (const key of ['__coHooks', '__coRouter', '__coApi', '__coGetImageSrc', '__coRecommendations', '__coProductHelpers', '__coNotifyOrderCompleted', 'localStorage', 'document', 'window']) delete globalThis[key]
+  for (const key of ['__coHooks', '__coRouter', '__coApi', '__coGetImageSrc', '__coRecommendations', '__coProductHelpers', '__coNotifyOrderCompleted', '__coRecommendationContext', 'localStorage', 'document', 'window']) delete globalThis[key]
 }
 
 test('orders page filters by actual order status and searches order codes without mixing payment status', async () => {

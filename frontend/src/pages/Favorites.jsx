@@ -4,6 +4,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
 import { getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
+import { recordRecommendationInteraction } from '../utils/recommendationContext'
 import './Favorites.css'
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
@@ -53,6 +54,7 @@ function Favorites() {
     try {
       setAddingProductId(product.id)
       await api.post('/cart/items', { product_id: product.id, quantity: 1 })
+      recordRecommendationInteraction('cart', product.id, { notify: false })
       window.dispatchEvent(new Event('cartChanged'))
       setMessage('Đã thêm sản phẩm vào giỏ hàng.')
     } catch (requestError) {

@@ -132,12 +132,14 @@ test('rejects an oversized streamed provider response before buffering it fully'
 
 test('maps mocked provider auth, quota, validation and service failures without exposing raw provider text', async () => {
     const cases = [
-        { status: 401, payload: { errors: [{ code: 10000, message: 'private auth details' }] }, code: 'AI_PROVIDER_ACCESS', mappedStatus: 503 },
-        { status: 403, payload: { errors: [{ code: 5035, message: 'private access details' }] }, code: 'AI_PROVIDER_ACCESS', mappedStatus: 503 },
-        { status: 429, payload: { errors: [{ code: 3036, message: 'daily free allocation exhausted' }] }, code: 'AI_PROVIDER_LIMIT', mappedStatus: 429 },
-        { status: 400, payload: { errors: [{ code: 5006, message: 'private validation details' }] }, code: 'AI_PROVIDER_REJECTED', mappedStatus: 502 },
-        { status: 404, payload: { errors: [{ code: 3042, message: 'private unknown-model details' }] }, code: 'AI_PROVIDER_FAILED', mappedStatus: 502 },
-        { status: 503, payload: { errors: [{ code: 9000, message: 'private service details' }] }, code: 'AI_PROVIDER_UNAVAILABLE', mappedStatus: 503 },
+        { status: 401, payload: { errors: [{ code: 10000, message: 'private scope details' }] }, code: 'AI_PROVIDER_ACCESS', mappedStatus: 503, diagnosticCode: 'CLOUDFLARE_TOKEN_SCOPE_REQUIRED' },
+        { status: 401, payload: { errors: [{ code: 1000, message: 'private token details' }] }, code: 'AI_PROVIDER_AUTH_FAILED', mappedStatus: 503, diagnosticCode: 'CLOUDFLARE_TOKEN_REJECTED' },
+        { status: 403, payload: { errors: [{ code: 5035, message: 'private plan details' }] }, code: 'AI_MODEL_PLAN_REQUIRED', mappedStatus: 503, diagnosticCode: 'CLOUDFLARE_MODEL_PLAN_REQUIRED' },
+        { status: 403, payload: { errors: [{ code: 7000, message: 'private access details' }] }, code: 'AI_PROVIDER_ACCESS', mappedStatus: 503, diagnosticCode: 'CLOUDFLARE_ACCESS_DENIED' },
+        { status: 429, payload: { errors: [{ code: 3036, message: 'daily free allocation exhausted' }] }, code: 'AI_PROVIDER_LIMIT', mappedStatus: 429, diagnosticCode: 'CLOUDFLARE_DAILY_QUOTA' },
+        { status: 400, payload: { errors: [{ code: 5006, message: 'private validation details' }] }, code: 'AI_PROVIDER_REJECTED', mappedStatus: 502, diagnosticCode: 'CLOUDFLARE_BAD_REQUEST' },
+        { status: 404, payload: { errors: [{ code: 3042, message: 'private unknown-model details' }] }, code: 'AI_PROVIDER_FAILED', mappedStatus: 502, diagnosticCode: 'CLOUDFLARE_UNKNOWN_ERROR' },
+        { status: 503, payload: { errors: [{ code: 9000, message: 'private service details' }] }, code: 'AI_PROVIDER_UNAVAILABLE', mappedStatus: 503, diagnosticCode: 'CLOUDFLARE_PROVIDER_ERROR' },
     ];
     for (const scenario of cases) {
         const service = createHandmadeCloudflareKleinTestService({
@@ -147,7 +149,10 @@ test('maps mocked provider auth, quota, validation and service failures without 
         });
         await assert.rejects(
             service.generate({ description: 'Túi len', referenceImage: reference }),
-            (error) => error.code === scenario.code && error.status === scenario.mappedStatus && error.attempts === 1 && !error.message.includes('private'),
+            (error) => error.code === scenario.code && error.status === scenario.mappedStatus && error.attempts === 1
+                && error.providerHttpStatus === scenario.status
+                && error.diagnosticCode === scenario.diagnosticCode
+                && !error.message.includes('private'),
         );
     }
 });

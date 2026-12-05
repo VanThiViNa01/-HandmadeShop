@@ -34,6 +34,40 @@ const getOptionalUserId = (req) => {
 };
 
 const isMissingViewHistoryTable = (error) => error?.code === 'ER_NO_SUCH_TABLE' || Number(error?.errno) === 1146;
+const CLIENT_INTERACTION_TYPES = new Set(['view', 'favorite', 'cart']);
+
+const parseClientContext = (rawContext, now = Date.now()) => {
+    if (typeof rawContext !== 'string' || rawContext.length > 12000) return { interactions: [], searches: [] };
+    try {
+        const parsed = JSON.parse(rawContext);
+        const validTimestamp = (value) => {
+            const timestamp = Date.parse(value);
+            return Number.isFinite(timestamp) && timestamp <= now + 5 * 60 * 1000 && timestamp >= now - 120 * 86400000;
+        };
+        const interactions = (Array.isArray(parsed?.interactions) ? parsed.interactions : [])
+            .slice(0, 30)
+            .map((interaction) => ({
+                product_id: Number(interaction?.product_id),
+                behavior_type: String(interaction?.behavior_type || ''),
+                event_at: interaction?.event_at,
+            }))
+            .filter((interaction) => Number.isSafeInteger(interaction.product_id)
+                && interaction.product_id > 0
+                && CLIENT_INTERACTION_TYPES.has(interaction.behavior_type)
+                && validTimestamp(interaction.event_at));
+        const searches = (Array.isArray(parsed?.searches) ? parsed.searches : [])
+            .slice(0, 20)
+            .map((search) => ({
+                query: String(search?.query || '').trim().slice(0, 100),
+                event_at: search?.event_at,
+                search_count: Math.min(5, Math.max(1, Math.floor(Number(search?.search_count) || 1))),
+            }))
+            .filter((search) => search.query.length >= 2 && validTimestamp(search.event_at));
+        return { interactions, searches };
+    } catch {
+        return { interactions: [], searches: [] };
+    }
+};
 
 const createRecommendationController = ({ database = db, readUserId = getOptionalUserId } = {}) => {
     const loadCandidates = async () => {
@@ -64,7 +98,9 @@ const createRecommendationController = ({ database = db, readUserId = getOptiona
         try {
             const userId = readUserId(req);
             const candidates = await loadCandidates();
+            const clientContext = parseClientContext(req.query?.context);
             let signals = [];
+            let favoriteProductIds = new Set();
             if (userId) {
                 const [rows] = await database.execute(
                     `SELECT p.id, p.category_id, p.name, p.description, p.price, c.name AS category_name,
@@ -100,6 +136,9 @@ const createRecommendationController = ({ database = db, readUserId = getOptiona
                     [userId, userId, userId],
                 );
                 signals = rows;
+                favoriteProductIds = new Set(rows
+                    .filter((signal) => signal.behavior_type === 'favorite')
+                    .map((signal) => Number(signal.id)));
 
                 try {
                     const [viewRows] = await database.execute(
@@ -118,11 +157,27 @@ const createRecommendationController = ({ database = db, readUserId = getOptiona
                     console.warn('Recommendation view history unavailable:', error.code || 'DB_ERROR');
                 }
             }
-            const ranking = signals.length ? rankForYouProductsWithMeta({ signals, candidates, limit: 6 }) : null;
+            const candidatesById = new Map(candidates.map((product) => [Number(product.id), product]));
+            const clientSignals = clientContext.interactions
+                .map((interaction) => {
+                    const product = candidatesById.get(interaction.product_id);
+                    if (!product) return null;
+                    const signalStrength = interaction.behavior_type === 'favorite' ? 5 : interaction.behavior_type === 'cart' ? 3 : 1;
+                    return { ...product, signal_strength: signalStrength, behavior_type: interaction.behavior_type, event_at: interaction.event_at };
+                })
+                .filter(Boolean);
+            signals = signals.concat(clientSignals);
+            const ranking = signals.length || clientContext.searches.length
+                ? rankForYouProductsWithMeta({ signals, searches: clientContext.searches, candidates, limit: 5 })
+                : null;
             let data = ranking?.data || [];
             const mode = ranking?.mode === 'personalized' ? 'personalized' : 'popular';
-            const interestCategories = mode === 'personalized' ? getInterestCategories({ signals }) : [];
-            if (!data.length) data = rankPopularProducts({ candidates, limit: 6 });
+            const interestCategories = mode === 'personalized' ? getInterestCategories({ signals, searches: clientContext.searches, candidates }) : [];
+            if (!data.length) data = rankPopularProducts({ candidates, limit: 5 });
+            data = data.slice(0, 5).map((product) => ({
+                ...product,
+                is_favorited: favoriteProductIds.has(Number(product.id)),
+            }));
             return res.json({
                 success: true,
                 mode,
@@ -130,7 +185,7 @@ const createRecommendationController = ({ database = db, readUserId = getOptiona
                     source: mode,
                     personalized: mode === 'personalized',
                     strategy: mode === 'personalized' ? ranking.strategy : 'popular_fallback',
-                    allocation: mode === 'personalized' ? ranking.allocation : { recent_demand: 0, long_term: 0, discovery: 0 },
+                    allocation: mode === 'personalized' ? ranking.allocation : { by_category: [], popular_fallback: 0 },
                     interest_categories: interestCategories,
                 },
                 interest_categories: interestCategories,
@@ -198,4 +253,4 @@ const createRecommendationController = ({ database = db, readUserId = getOptiona
     return { getSimilar, getForYou, getByNeed, recordView };
 };
 
-module.exports = { createRecommendationController, CANDIDATE_PRODUCTS_SQL, getOptionalUserId };
+module.exports = { createRecommendationController, CANDIDATE_PRODUCTS_SQL, getOptionalUserId, parseClientContext };

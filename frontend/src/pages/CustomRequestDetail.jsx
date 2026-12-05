@@ -360,17 +360,31 @@ function CustomRequestDetail() {
     setDepositFlow((current) => current.intent && String(current.intent.custom_request_id) === String(request.id)
       ? { ...current, checking: true, error: '' }
       : { enabled: false, available: null, checking: true, qrConfig: null, intent: null, simulationMode: false, error: '' })
-    api.get(`/custom-requests/${request.id}/deposit-intent-capability`)
-      .then(async (capability) => {
+    let inFlight = false
+    const refresh = async () => {
+      if (!active || inFlight || (typeof document !== 'undefined' && document.visibilityState !== 'visible')) return
+      inFlight = true
+      try {
+        const capability = await api.get(`/custom-requests/${request.id}/deposit-intent-capability`)
         if (!active) return
         if (!capability.data?.data?.enabled) { setDepositFlow({ enabled: false, available: false, checking: false, qrConfig: null, intent: null, error: '' }); return }
         const current = await api.get(`/custom-requests/${request.id}/deposit-intents/current`)
         const state = readCustomerDepositState(current, request.id)
         if (active) setDepositFlow({ enabled: true, available: true, checking: false, ...state, error: '' })
-      })
-      .catch(() => { if (active) setDepositFlow({ enabled: false, available: null, checking: false, qrConfig: null, intent: null,
-        error: 'Không kiểm tra được trạng thái đặt cọc. Hãy tải lại trang trước khi tiếp tục.' }) })
-    return () => { active = false }
+        if (state.intent?.status === 'confirmed' && request.status !== 'converted_to_order') {
+          const latest = await api.get(`/custom-requests/${request.id}`)
+          if (active) setRequest(latest.data.data)
+        }
+      } catch {
+        if (active) setDepositFlow((current) => ({ ...current, checking: false,
+          error: 'Không kiểm tra được trạng thái đặt cọc. Hãy thử tải lại trang nếu trạng thái chưa cập nhật.' }))
+      } finally { inFlight = false }
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 20000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
   }, [request?.id, request?.status, request?.order])
 
   const canCancelRequest = request

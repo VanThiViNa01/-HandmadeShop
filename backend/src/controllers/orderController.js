@@ -1242,6 +1242,19 @@ const getAdminOrderDetail = async (req, res) => {
             });
         }
 
+        order.sepay_events = { available: true, events: [] };
+        if (order.payment_method === 'bank_transfer') {
+            order.sepay_events = await listSePayEventsForOrder(db, { orderId: order.id, orderCode: order.order_code });
+            const reportedPaymentWasSettledBySePay = order.transfer_report?.report?.status === 'reported'
+                && order.sepay_events.events.some((event) => event.processing_status === 'matched');
+            if (reportedPaymentWasSettledBySePay) {
+                order.transfer_report = {
+                    ...order.transfer_report,
+                    report: { ...order.transfer_report.report, reconciliation_source: 'sepay' },
+                };
+            }
+        }
+
         return res.json({
             success: true,
             data: order
@@ -1260,7 +1273,7 @@ const getAdminSePayEvents = async (req, res) => {
     try {
         const [orders] = await db.execute('SELECT id, order_code, custom_request_id, payment_method FROM orders WHERE id = ? LIMIT 1', [req.params.id]);
         if (!orders.length) return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng' });
-        if (orders[0].custom_request_id != null || orders[0].payment_method !== 'bank_transfer') {
+        if (orders[0].payment_method !== 'bank_transfer') {
             return res.json({ success: true, data: { available: true, events: [] } });
         }
         const data = await listSePayEventsForOrder(db, { orderId: orders[0].id, orderCode: orders[0].order_code });

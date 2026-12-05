@@ -120,8 +120,37 @@ test('for-you keeps V1 signals when the optional view-history table is missing',
     assert.deepEqual(res.body.data.map((product) => product.id), [2]);
 });
 
+test('guest for-you immediately includes the viewed product from local recommendation context', async () => {
+    const now = new Date();
+    const viewedProduct = {
+        id: 41, category_id: 2, category_name: 'Hoa len', name: 'Hoa tulip',
+        description: 'Bó hoa len thủ công', price: 350000,
+        stock_quantity: 2, status: 'active', favorite_count: 0, total_sold: 0,
+    };
+    const similarProduct = { ...viewedProduct, id: 42, name: 'Bó hoa tulip len' };
+    const database = { async execute(sql) {
+        if (sql.includes('FROM products p') && sql.includes('LIMIT 500')) return [[viewedProduct, similarProduct]];
+        assert.fail(`Guest request should not read account history: ${sql}`);
+    } };
+    const controller = createRecommendationController({ database, readUserId: () => null });
+    const res = responseRecorder();
+    await controller.getForYou({
+        headers: {},
+        query: { context: JSON.stringify({
+            interactions: [{ product_id: 41, behavior_type: 'view', event_at: now.toISOString() }],
+            searches: [],
+        }) },
+    }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.mode, 'personalized');
+    assert.equal(res.body.data[0].id, 41);
+    assert.equal(res.body.data[0].reason_code, 'recently_viewed_product');
+    assert.equal(res.body.data[0].reason, 'Bạn vừa xem sản phẩm này');
+});
+
 test('returning to for-you uses only this customer’s recent view and keeps the viewed item rankable', async () => {
-    const now = new Date('2026-11-19T00:00:00Z');
+    const now = new Date();
     const viewedProduct = {
         id: 25, category_id: 4, category_name: 'Hoa len', name: 'Hoa Bé Ngủ Ngoan',
         description: 'Hoa len móc thủ công quà tặng', price: 200000,
@@ -148,6 +177,8 @@ test('returning to for-you uses only this customer’s recent view and keeps the
     assert.deepEqual(viewQuery.params, [73]);
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.mode, 'personalized');
-    assert.equal(res.body.data[0].id, 26);
+    assert.equal(res.body.data[0].id, 25);
+    assert.equal(res.body.data[0].reason_code, 'recently_viewed_product');
+    assert.equal(res.body.data[0].reason, 'Bạn vừa xem sản phẩm này');
     assert.ok(res.body.data.some((product) => product.id === 25));
 });

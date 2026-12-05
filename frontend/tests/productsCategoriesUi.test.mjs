@@ -44,6 +44,7 @@ function createHarness() {
   globalThis.__productsApi = api
   globalThis.__productsImage = (path) => `resolved:${path}`
   globalThis.__productsHelpers = { applyFavoriteChange: (current) => current, getProductBadge: () => '', getProductRatingText: () => 'Chưa có đánh giá', toggleProductFavorite: async () => {} }
+  globalThis.__productsRecommendationContext = { recordRecommendationInteraction() {} }
   globalThis.localStorage = { getItem: () => 'mock-jwt' }
   return { hooks }
 }
@@ -69,13 +70,14 @@ async function loadComponent() {
     .replace("import api from '../services/api'", 'const api=globalThis.__productsApi')
     .replace("import { getImageSrc } from '../utils/imageUrl'", 'const getImageSrc=globalThis.__productsImage')
     .replace("import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'", 'const {applyFavoriteChange,getProductBadge,getProductRatingText,toggleProductFavorite}=globalThis.__productsHelpers')
+    .replace("import { recordRecommendationInteraction } from '../utils/recommendationContext'", 'const {recordRecommendationInteraction}=globalThis.__productsRecommendationContext')
     .replace("import './Products.css'", '')
   const transformed = await transformWithOxc(source, 'Products.jsx', { jsx: { runtime: 'classic' } })
   const reactUrl = pathToFileURL(require.resolve('react')).href
   return (await import(`data:text/javascript;base64,${Buffer.from(`import React from ${JSON.stringify(reactUrl)};\n${transformed.code}`).toString('base64')}#${++version}`)).default
 }
 
-function cleanGlobals() { for (const key of ['__productsHooks', '__productsRouter', '__productsApi', '__productsImage', '__productsHelpers', 'localStorage']) delete globalThis[key] }
+function cleanGlobals() { for (const key of ['__productsHooks', '__productsRouter', '__productsApi', '__productsImage', '__productsHelpers', '__productsRecommendationContext', 'localStorage']) delete globalThis[key] }
 
 test('products page keeps category data and links connected to category filtering', async () => {
   const harness = createHarness()

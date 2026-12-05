@@ -89,7 +89,10 @@ function classifyCloudflareError({ status, codes = [], messages = [], timeoutMs 
     if (providerCode === '3040') {
         return make('AI_PROVIDER_BUSY', 503, 'Cloudflare AI đang quá tải tạm thời. Vui lòng thử lại sau.', 'busy', 'CLOUDFLARE_OUT_OF_CAPACITY');
     }
-    if (status === 401 || [6003, 10000].includes(Number(providerCode))) {
+    if (status === 401 && Number(providerCode) === 10000) {
+        return make('AI_ACCESS_DENIED', 503, 'API Token Cloudflare đã được nhận diện nhưng thiếu quyền Workers AI cần thiết cho model này.', 'access', 'CLOUDFLARE_TOKEN_SCOPE_REQUIRED');
+    }
+    if (status === 401 || [6003, 1000].includes(Number(providerCode))) {
         return make('AI_PROVIDER_AUTH_FAILED', 503, 'Dịch vụ tạo ảnh chưa được xác thực đúng cấu hình. Vui lòng báo cửa hàng.', 'access', 'CLOUDFLARE_AUTH_FAILED');
     }
     if (status === 403 && providerCode === '5035') {

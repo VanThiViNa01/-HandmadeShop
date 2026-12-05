@@ -1,3 +1,5 @@
+import { recordRecommendationInteraction } from './recommendationContext'
+
 export const getProductBadge = (product) => {
   if (Number(product?.stock_quantity || 0) < 1) return 'Hết hàng'
   if (product?.is_best_seller) return 'Bán chạy'
@@ -27,6 +29,7 @@ export const toggleProductFavorite = async ({ product, api, navigate, onSuccess,
 
     const nextFavorite = response.data.data
     if (onSuccess) onSuccess(nextFavorite)
+    if (nextFavorite?.is_favorited) recordRecommendationInteraction('favorite', product.id, { notify: false })
     window.dispatchEvent(new Event('favoriteChanged'))
     if (onMessage) onMessage(response.data.message || 'Đã cập nhật yêu thích.')
   } catch (requestError) {

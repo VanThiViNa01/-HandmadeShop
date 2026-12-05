@@ -15,8 +15,8 @@ const ESTIMATED_USD_PER_IMAGE = INPUT_TILE_USD + OUTPUT_TILE_USD * OUTPUT_TILES;
 const ESTIMATED_VND_PER_USD = 30000;
 const VARIATIONS = DESIGN_VARIATIONS;
 
-function errorWith(code, status, message) {
-    return Object.assign(new Error(message), { code, status });
+function errorWith(code, status, message, details = {}) {
+    return Object.assign(new Error(message), { code, status, ...details });
 }
 
 function jpegDimensions(buffer) {
@@ -95,12 +95,43 @@ function providerError(response, payload) {
     const first = Array.isArray(payload?.errors) ? payload.errors[0] : payload?.error;
     const providerCode = first && /^\d{1,8}$/.test(String(first.code ?? '')) ? String(first.code) : '';
     const status = response.status;
-    if (status === 401 || status === 403) return errorWith('AI_PROVIDER_ACCESS', 503, 'Cloudflare chưa cấp quyền dùng model thử nghiệm.');
-    if (status === 429 || providerCode === '3036') return errorWith('AI_PROVIDER_LIMIT', 429, 'Cloudflare đang giới hạn lượt AI. Vui lòng thử lại vào ngày khác.');
-    if (status === 408 || status === 504) return errorWith('AI_PROVIDER_TIMEOUT', 504, 'Cloudflare tạo ảnh quá thời gian chờ.');
-    if (status >= 500) return errorWith('AI_PROVIDER_UNAVAILABLE', 503, 'Cloudflare AI tạm thời không khả dụng.');
-    if (status === 400) return errorWith('AI_PROVIDER_REJECTED', 502, 'Cloudflare từ chối định dạng hoặc dữ liệu tạo ảnh.');
-    return errorWith('AI_PROVIDER_FAILED', 502, 'Không thể tạo ảnh thử nghiệm lúc này.');
+    const details = {
+        providerHttpStatus: status,
+        ...(providerCode ? { providerCode } : {}),
+    };
+    if (status === 401 && providerCode === '10000') {
+        return errorWith('AI_PROVIDER_ACCESS', 503, 'Cloudflare đã nhận yêu cầu nhưng API Token thiếu quyền Workers AI cần thiết cho model này.', {
+            ...details,
+            diagnosticCode: 'CLOUDFLARE_TOKEN_SCOPE_REQUIRED',
+            errorCategory: 'access',
+        });
+    }
+    if (status === 401 || providerCode === '6003' || providerCode === '1000') {
+        return errorWith('AI_PROVIDER_AUTH_FAILED', 503, 'Cloudflare không chấp nhận API Token. Hãy kiểm tra Token còn hiệu lực và đúng tài khoản.', {
+            ...details,
+            diagnosticCode: 'CLOUDFLARE_TOKEN_REJECTED',
+            errorCategory: 'access',
+        });
+    }
+    if (status === 403 && providerCode === '5035') {
+        return errorWith('AI_MODEL_PLAN_REQUIRED', 503, 'Tài khoản Cloudflare hiện không được phép sử dụng model tạo ảnh này.', {
+            ...details,
+            diagnosticCode: 'CLOUDFLARE_MODEL_PLAN_REQUIRED',
+            errorCategory: 'access',
+        });
+    }
+    if (status === 403) {
+        return errorWith('AI_PROVIDER_ACCESS', 503, 'API Token đã được nhận diện nhưng thiếu quyền Workers AI hoặc quyền truy cập model.', {
+            ...details,
+            diagnosticCode: 'CLOUDFLARE_ACCESS_DENIED',
+            errorCategory: 'access',
+        });
+    }
+    if (status === 429 || providerCode === '3036') return errorWith('AI_PROVIDER_LIMIT', 429, 'Cloudflare đang giới hạn lượt AI. Vui lòng thử lại vào ngày khác.', { ...details, diagnosticCode: 'CLOUDFLARE_DAILY_QUOTA', errorCategory: 'quota' });
+    if (status === 408 || status === 504) return errorWith('AI_PROVIDER_TIMEOUT', 504, 'Cloudflare tạo ảnh quá thời gian chờ.', { ...details, diagnosticCode: 'CLOUDFLARE_TIMEOUT', errorCategory: 'timeout' });
+    if (status >= 500) return errorWith('AI_PROVIDER_UNAVAILABLE', 503, 'Cloudflare AI tạm thời không khả dụng.', { ...details, diagnosticCode: 'CLOUDFLARE_PROVIDER_ERROR', errorCategory: 'provider' });
+    if (status === 400) return errorWith('AI_PROVIDER_REJECTED', 502, 'Cloudflare từ chối định dạng hoặc dữ liệu tạo ảnh.', { ...details, diagnosticCode: 'CLOUDFLARE_BAD_REQUEST', errorCategory: 'input' });
+    return errorWith('AI_PROVIDER_FAILED', 502, 'Không thể tạo ảnh thử nghiệm lúc này.', { ...details, diagnosticCode: 'CLOUDFLARE_UNKNOWN_ERROR', errorCategory: 'unknown' });
 }
 
 function createHandmadeCloudflareKleinImageService({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 90000 } = {}) {

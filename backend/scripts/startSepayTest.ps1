@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $backendRoot = 'D:\HandmadeShop\backend'
 $nodeScript = Join-Path $backendRoot 'scripts\startSepayTest.cjs'
@@ -20,7 +20,7 @@ try {
     $bankAccountPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureBankAccount)
 
     $bankAccountValue = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bankAccountPointer)
-    if ($bankAccountValue -cne '0000133070') {
+    if ($bankAccountValue -cne '0000133080') {
         throw 'SePay Test MB Bank account number is not the approved Test account.'
     }
 

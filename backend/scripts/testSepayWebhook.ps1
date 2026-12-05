@@ -1,8 +1,8 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 # This script sends one request to the local SePay Test backend only.
 $endpoint = 'http://127.0.0.1:13000/api/webhooks/sepay'
-$expectedAccount = '0000133070'
+$expectedAccount = '0000133080'
 $expectedLauncher = [regex]::Escape('D:\HandmadeShop\backend\scripts\startSepayTest.cjs')
 
 $secretSecure = $null
@@ -42,7 +42,7 @@ try {
         throw 'HMAC Test configuration is invalid; no request sent.'
     }
 
-    Write-Host 'Test payload: order DH900001, amount 230000 VND, incoming transfer, Test account 0000133070.'
+    Write-Host 'Test payload: order DH900001, amount 230000 VND, incoming transfer, synthetic Test account 0000133080.'
     Write-Host 'Confirm separately that fixture order 900001/payment 910001 is still pending and has not already been paid.'
     $confirmation = Read-Host 'Type SEND TEST to send exactly one local Test webhook'
     if ($confirmation -cne 'SEND TEST') {

@@ -1,9 +1,9 @@
 -- TEST-ONLY synthetic rows. No real customer, bank account, order, credential, or transaction data.
--- Fake expected receiver account in payload tests: 0000133070; wrong account: 9999999999.
+-- Fake expected receiver account in payload tests: 0000133080; wrong account: 9999999999.
 -- Duplicate replay uses synthetic transaction ID 700001 twice; do not seed a second event for it.
 -- Seeded review rows are display fixtures; webhook tests must separately verify these outcomes are generated.
 -- Run once, after 001_base.sql and 002_payment_provider_events.sql.
--- MariaDB mysql client only; connect explicitly to 127.0.0.1:13307, use --abort-source-on-error, never use --force.
+-- MariaDB mysql client only; connect explicitly to 127.0.0.1:13308, use --abort-source-on-error, never use --force.
 -- Verify CURRENT_USER() and SHOW GRANTS in the same session before sourcing; runtime fixture account needs SELECT and INSERT.
 USE `handmade_sepay_test`;
 DELIMITER //
@@ -18,23 +18,29 @@ BEGIN NOT ATOMIC
 
     START TRANSACTION;
 
-    IF @@port <> 13307
+    IF CURRENT_USER() <> 'sepay_test_app@127.0.0.1'
+       OR @@port <> 13308
        OR BINARY DATABASE() <> BINARY 'handmade_sepay_test'
        OR LOWER(TRIM(TRAILING '/' FROM REPLACE(@@datadir, CHAR(92), '/')))
-          <> 'd:/handmadeshop_sepaytest/instance_20261122/data' THEN
+          <> 'd:/handmadeshop_sepaytest/instance_20261203_v2/data' THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SePay scenario fixture blocked: wrong port, database, or datadir.';
     END IF;
 
     SELECT COUNT(*) INTO v_fixture_tables
       FROM information_schema.TABLES
      WHERE TABLE_SCHEMA = 'handmade_sepay_test'
-       AND TABLE_NAME IN ('users','orders','payments','payment_provider_events') AND ENGINE = 'InnoDB';
-    IF v_fixture_tables <> 4 THEN
+       AND TABLE_NAME IN ('users','custom_requests','products','orders','order_items','product_images','reviews','payments','payment_provider_events') AND ENGINE = 'InnoDB';
+    IF v_fixture_tables <> 9 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SePay scenario fixture blocked: required tables missing or not InnoDB.';
     END IF;
 
     SELECT (SELECT COUNT(*) FROM users)
+         + (SELECT COUNT(*) FROM custom_requests)
+         + (SELECT COUNT(*) FROM products)
          + (SELECT COUNT(*) FROM orders)
+         + (SELECT COUNT(*) FROM order_items)
+         + (SELECT COUNT(*) FROM product_images)
+         + (SELECT COUNT(*) FROM reviews)
          + (SELECT COUNT(*) FROM payments)
          + (SELECT COUNT(*) FROM payment_provider_events)
       INTO v_fixture_rows;
@@ -45,6 +51,12 @@ BEGIN NOT ATOMIC
     INSERT INTO users (id, email, full_name, password_hash, role, status) VALUES
         (9001, 'sepay.customer.9001@example.invalid', 'Fixture Customer One', NULL, 'customer', 'active'),
         (9002, 'sepay.admin.9002@example.invalid', 'Fixture Admin One', NULL, 'admin', 'active');
+
+    INSERT INTO products (id, name, stock_quantity, is_active) VALUES
+        (920001, 'Fixture Crochet Flower', 5, 1),
+        (920002, 'Fixture Yarn Animal', 5, 1),
+        (920003, 'Fixture Handmade Bag', 5, 1),
+        (920004, 'Fixture Yarn Accessory', 5, 1);
 
     INSERT INTO orders (
         id, user_id, custom_request_id, order_code, receiver_name, receiver_phone, shipping_address,
@@ -64,6 +76,12 @@ BEGIN NOT ATOMIC
         (910002, 900002, 'bank_transfer', 180000.00, 'pending', NULL, 'full', NULL, NULL, NULL),
         (910003, 900003, 'bank_transfer', 180000.00, 'pending', NULL, 'full', NULL, NULL, NULL),
         (910004, 900004, 'bank_transfer', 99000.00, 'pending', NULL, 'full', NULL, NULL, NULL);
+
+    INSERT INTO order_items (id, order_id, product_id, product_name, price, quantity, subtotal) VALUES
+        (930001, 900001, 920001, 'Fixture Crochet Flower', 220000.00, 1, 220000.00),
+        (930002, 900002, 920002, 'Fixture Yarn Animal', 175000.00, 1, 175000.00),
+        (930003, 900003, 920003, 'Fixture Handmade Bag', 175000.00, 1, 175000.00),
+        (930004, 900004, 920004, 'Fixture Yarn Accessory', 99000.00, 1, 99000.00);
 
     INSERT INTO payment_provider_events (
         provider, environment, transaction_id, payment_id, order_id_snapshot, order_code_snapshot,

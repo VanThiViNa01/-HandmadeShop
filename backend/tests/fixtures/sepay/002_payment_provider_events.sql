@@ -1,5 +1,5 @@
 -- TEST-ONLY event/audit table. Requires 001_base.sql.
--- MariaDB mysql client only; connect explicitly to 127.0.0.1:13307, use --abort-source-on-error, never use --force.
+-- MariaDB mysql client only; connect explicitly to 127.0.0.1:13308, use --abort-source-on-error, never use --force.
 -- Verify CURRENT_USER() and SHOW GRANTS in the same session before sourcing; schema admin needs CREATE and FK privileges.
 USE `handmade_sepay_test`;
 DELIMITER //
@@ -7,10 +7,10 @@ BEGIN NOT ATOMIC
     DECLARE v_base_tables INT DEFAULT 0;
     DECLARE v_event_tables INT DEFAULT 0;
 
-    IF @@port <> 13307
+    IF @@port <> 13308
        OR BINARY DATABASE() <> BINARY 'handmade_sepay_test'
        OR LOWER(TRIM(TRAILING '/' FROM REPLACE(@@datadir, CHAR(92), '/')))
-          <> 'd:/handmadeshop_sepaytest/instance_20261122/data' THEN
+          <> 'd:/handmadeshop_sepaytest/instance_20261203_v2/data' THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SePay event fixture blocked: wrong port, database, or datadir.';
     END IF;
 

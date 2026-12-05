@@ -217,6 +217,9 @@ function AdminOrderDetail() {
 
   const isSimulatedTransfer = order?.transfer_report?.report?.status === 'confirmed'
     && order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:')
+  const sepayReconciledReport = order?.transfer_report?.report?.reconciliation_source === 'sepay'
+  const sepayEvents = order?.sepay_events?.events || []
+  const isBankTransferOrder = order?.payment_method === 'bank_transfer'
 
   return (
     <section className="admin-page admin-order-detail-page">
@@ -349,15 +352,15 @@ function AdminOrderDetail() {
                     </div>
                   ) : <p className="admin-order-empty-state">Chưa có khoản thanh toán nào được ghi nhận.</p>}
 
-                  {!order.custom_request_id && order.payment_method === 'bank_transfer' && (
+                  {isBankTransferOrder && (
                     <div className="admin-transfer-confirmation-heading">
-                      {!isSimulatedTransfer && <span className="section-eyebrow">ĐỐI SOÁT THỦ CÔNG</span>}
+                      {!isSimulatedTransfer && <span className="section-eyebrow">{sepayEvents.some((event) => event.processing_status === 'matched') ? 'ĐỐI SOÁT SEPAY' : 'ĐỐI SOÁT THỦ CÔNG'}</span>}
                       <h3>Thông tin giao dịch</h3>
                     </div>
                   )}
                   {!order.custom_request_id && order.payment_method === 'bank_transfer' && order.transfer_report?.report && (
                     <div className={`admin-transfer-report-status is-${order.transfer_report.report.status}`} role="status">
-                      <div><strong>{order.transfer_report.report.status === 'reported' ? 'Khách đã báo chuyển khoản' : order.transfer_report.report.status === 'not_received' ? 'Chưa nhận được tiền' : order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:') ? 'Đã xác nhận' : 'Đã xác nhận nhận tiền'}</strong>
+                      <div><strong>{sepayReconciledReport ? 'Đã đối soát tự động qua SePay' : order.transfer_report.report.status === 'reported' ? 'Khách đã báo chuyển khoản' : order.transfer_report.report.status === 'not_received' ? 'Chưa nhận được tiền' : order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:') ? 'Đã xác nhận' : 'Đã xác nhận nhận tiền'}</strong>
                         {order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:') ? (
                           <>
                             <small className="admin-transfer-simulation-meta"><span>Số tiền</span><strong>{formatCurrency(order.transfer_report.report.amount_snapshot)}</strong><span>Xác nhận lúc</span><strong>{formatDate(order.transfer_report.report.reviewed_at)}</strong></small>
@@ -365,11 +368,30 @@ function AdminOrderDetail() {
                         ) : (
                           <small>Báo lúc {formatDate(order.transfer_report.report.reported_at)} · {formatCurrency(order.transfer_report.report.amount_snapshot)}</small>
                         )}</div>
-                      {order.transfer_report.report.status === 'reported' && (
+                      {order.transfer_report.report.status === 'reported' && !sepayReconciledReport && (
                         <button className="btn btn-outline-custom" type="button" onClick={markTransferNotReceived} disabled={isConfirmingPayment}>
                           Chưa nhận được tiền
                         </button>
                       )}
+                    </div>
+                  )}
+
+                  {isBankTransferOrder && order.sepay_events?.available && sepayEvents.length > 0 && (
+                    <div className="admin-sepay-event-list" aria-label="Lịch sử xác nhận SePay">
+                      <h3>Lịch sử SePay</h3>
+                      {sepayEvents.map((event) => (
+                        <article className="admin-sepay-event" key={event.id}>
+                          <div>
+                            <strong>{event.processing_status === 'matched' ? 'Đã tự động xác nhận' : event.processing_status === 'needs_review' ? 'Cần đối soát' : event.processing_status === 'ignored' ? 'Đã bỏ qua' : 'Đang xử lý'}</strong>
+                            <small>{event.provider === 'sepay' ? 'SePay' : event.provider} · {event.environment === 'live' ? 'Live' : 'Test'} · {event.payment_stage_snapshot === 'deposit' ? 'Đặt cọc' : event.payment_stage_snapshot === 'balance' ? 'Phần còn lại' : event.payment_stage_snapshot === 'full' ? 'Toàn bộ' : 'Chưa phân loại'} · Mã đối soát: {event.payment_code || 'Không có'}</small>
+                          </div>
+                          <dl>
+                            <div><dt>Mã giao dịch</dt><dd>{event.transaction_id}</dd></div>
+                            <div><dt>Số tiền</dt><dd>{formatCurrency(event.transfer_amount)}</dd></div>
+                            <div><dt>Thời điểm</dt><dd>{formatDate(event.processed_at || event.received_at)}</dd></div>
+                          </dl>
+                        </article>
+                      ))}
                     </div>
                   )}
 

@@ -1,9 +1,13 @@
 'use strict'
 
 const crypto = require('node:crypto')
+const { paymentState, cents, decimal, confirmPaymentInTransaction } = require('./paymentService')
+const { createHandmadeDepositIntentService } = require('./handmadeDepositIntentService')
 
 const SEPAY_CLOCK_TOLERANCE_SECONDS = 300
 const MAX_RAW_BODY_BYTES = 64 * 1024
+const VALID_ORDER_CODE = /^DH\d{6,30}$/
+const VALID_DEPOSIT_REFERENCE = /^HMDEP[A-F0-9]{20}$/
 
 function webhookError(status, code) {
   return Object.assign(new Error(code), { status, code })
@@ -104,12 +108,24 @@ function reviewSnapshot(payload) {
   })
 }
 
-async function processSePayEvent({ db, payload: unvalidatedPayload, rawBody, expectedAccountNumber, environment = 'sandbox' }) {
+async function processSePayEvent({ db, payload: unvalidatedPayload, rawBody, expectedAccountNumber, environment = 'sandbox',
+  livePaymentScope = 'trial', allowedOrderCode = null, handmadeLiveEnabled = false,
+  handmadePaymentScope = 'trial', handmadeTrialIntentId = null, handmadeDepositService = null }) {
   const payload = validatePayload(unvalidatedPayload)
   if (!['sandbox', 'live'].includes(environment)) throw webhookError(503, 'WEBHOOK_ENVIRONMENT_INVALID')
   if (!Buffer.isBuffer(rawBody)) throw webhookError(400, 'RAW_BODY_REQUIRED')
   if (typeof expectedAccountNumber !== 'string' || !/^\d{6,19}$/.test(expectedAccountNumber)) {
     throw webhookError(503, 'TEST_BANK_ACCOUNT_CONFIG_MISSING')
+  }
+  if (environment === 'live' && !['trial', 'ready_made'].includes(livePaymentScope)) {
+    throw webhookError(503, 'LIVE_PAYMENT_SCOPE_INVALID')
+  }
+  if (environment === 'live' && livePaymentScope === 'trial'
+      && (typeof allowedOrderCode !== 'string' || !VALID_ORDER_CODE.test(allowedOrderCode))) {
+    throw webhookError(503, 'LIVE_TRIAL_ORDER_CODE_MISSING')
+  }
+  if (environment === 'live' && !['trial', 'all'].includes(handmadePaymentScope)) {
+    throw webhookError(503, 'LIVE_HANDMADE_SCOPE_INVALID')
   }
 
   const connection = await db.getConnection()
@@ -162,18 +178,87 @@ async function processSePayEvent({ db, payload: unvalidatedPayload, rawBody, exp
       return { outcome: 'ignored_outgoing', eventId }
     }
     if (payload.accountNumber !== expectedAccountNumber) return await needsReview('ACCOUNT_MISMATCH')
-    if (typeof payload.code !== 'string' || !/^DH\d{6,30}$/.test(payload.code)) {
-      return await needsReview('INVALID_OR_MISSING_CODE')
+    if (typeof payload.code !== 'string' || (!VALID_ORDER_CODE.test(payload.code) && !VALID_DEPOSIT_REFERENCE.test(payload.code))) return await needsReview('INVALID_OR_MISSING_CODE')
+    const confirmationKey = `sp_${crypto.createHash('sha256').update(`${environment}:${payload.id}`).digest('base64url').slice(0, 40)}`
+
+    if (VALID_DEPOSIT_REFERENCE.test(payload.code)) {
+      if (environment !== 'live' || handmadeLiveEnabled !== true) return await needsReview('HANDMADE_AUTOMATION_DISABLED')
+      if (handmadePaymentScope === 'trial' && !/^\d{1,18}$/.test(String(handmadeTrialIntentId || ''))) {
+        return await needsReview('HANDMADE_TRIAL_INTENT_NOT_CONFIGURED')
+      }
+      if (!handmadeDepositService || typeof handmadeDepositService.sepaySchemaReady !== 'function'
+          || typeof handmadeDepositService.confirmSePayInTransaction !== 'function'
+          || !await handmadeDepositService.sepaySchemaReady()) return await needsReview('HANDMADE_SCHEMA_NOT_READY')
+      const [intents] = await connection.execute(`SELECT id FROM handmade_deposit_intents
+        WHERE qr_reference = ? LIMIT 2`, [payload.code])
+      if (intents.length !== 1) return await needsReview(intents.length ? 'AMBIGUOUS_DEPOSIT_REFERENCE' : 'DEPOSIT_REFERENCE_NOT_FOUND')
+      if (handmadePaymentScope === 'trial' && String(intents[0].id) !== String(handmadeTrialIntentId)) {
+        return await needsReview('HANDMADE_TRIAL_INTENT_MISMATCH')
+      }
+      let result
+      try {
+        result = await handmadeDepositService.confirmSePayInTransaction({ connection, intentId: intents[0].id,
+          amount: String(payload.transferAmount), bankTransactionCode: payload.id, confirmationKey })
+      } catch (error) {
+        if (error?.code === 'ER_DUP_ENTRY') return await needsReview('BANK_TRANSACTION_ALREADY_USED')
+        if (error?.status === 404 || error?.status === 409) return await needsReview(/^[A-Z0-9_]{1,64}$/.test(error.code || '') ? error.code : 'DEPOSIT_NOT_ELIGIBLE')
+        throw error
+      }
+      if (!result?.order?.id || !result?.intent?.payment_id || !result?.order?.order_code) {
+        throw new Error('SEPAY_HANDMADE_DEPOSIT_LINK_INCOMPLETE')
+      }
+      await setEvent('matched', 'not_required', null, result.order, { id: result.intent.payment_id, payment_stage: 'deposit' }, reviewSnapshot(payload))
+      await connection.commit()
+      committed = true
+      return { outcome: result.replayed ? 'matched_reconciled' : 'matched', eventId, orderId: result.order.id, paymentId: result.intent.payment_id }
+    }
+    if (environment === 'live' && livePaymentScope === 'trial' && payload.code !== allowedOrderCode) {
+      return await needsReview('LIVE_TRIAL_ORDER_CODE_MISMATCH')
     }
 
     const [orders] = await connection.execute(`SELECT * FROM orders
       WHERE order_code = ? LIMIT 2 FOR UPDATE`, [payload.code])
     if (orders.length !== 1) return await needsReview(orders.length ? 'AMBIGUOUS_ORDER_CODE' : 'ORDER_NOT_FOUND')
     const order = orders[0]
-    if (order.custom_request_id != null) return await needsReview('HANDMADE_NOT_SUPPORTED', order)
+    if (order.custom_request_id != null) {
+      if (environment !== 'live' || handmadeLiveEnabled !== true) return await needsReview('HANDMADE_AUTOMATION_DISABLED', order)
+      if (handmadePaymentScope === 'trial' && !/^\d{1,18}$/.test(String(handmadeTrialIntentId || ''))) {
+        return await needsReview('HANDMADE_TRIAL_INTENT_NOT_CONFIGURED', order)
+      }
+      const [intents] = await connection.execute(`SELECT id, status, order_id FROM handmade_deposit_intents
+        WHERE order_id = ? LIMIT 2`, [order.id])
+      if (intents.length !== 1 || intents[0].status !== 'confirmed' || String(intents[0].order_id) !== String(order.id)) {
+        return await needsReview('HANDMADE_DEPOSIT_NOT_CONFIRMED', order)
+      }
+      if (handmadePaymentScope === 'trial' && String(intents[0].id) !== String(handmadeTrialIntentId)) {
+        return await needsReview('HANDMADE_TRIAL_INTENT_MISMATCH', order)
+      }
+      if (!['bank_transfer'].includes(order.payment_method)) return await needsReview('PAYMENT_METHOD_MISMATCH', order)
+      if (['cancelled','canceled','completed'].includes(order.order_status) || order.cancel_request_status === 'pending') {
+        return await needsReview('ORDER_CANCELLED_OR_CANCEL_PENDING', order)
+      }
+      const [payments] = await connection.execute('SELECT * FROM payments WHERE order_id = ? ORDER BY id FOR UPDATE', [order.id])
+      let state
+      try { state = paymentState(order, payments) } catch { return await needsReview('HANDMADE_PAYMENT_STATE_INVALID', order) }
+      if (state.stage !== 'balance' || state.paid !== state.deposit || state.amount <= 0n || state.pending && !['pending','unpaid'].includes(state.pending.status)) {
+        return await needsReview('HANDMADE_BALANCE_NOT_DUE', order)
+      }
+      const transferCents = BigInt(payload.transferAmount) * 100n
+      if (transferCents !== state.amount) return await needsReview('AMOUNT_MISMATCH', order, state.pending)
+      const confirmation = await confirmPaymentInTransaction(connection, { orderId: order.id, actorId: null,
+        confirmationSource: 'sepay', schemaReady: true,
+        body: { payment_scope: 'balance', amount: decimal(state.amount), expected_paid_amount: decimal(state.paid), confirmation_key: confirmationKey } })
+      const [confirmed] = await connection.execute('SELECT id, payment_stage FROM payments WHERE confirmation_key = ? AND order_id = ? LIMIT 1', [confirmationKey, order.id])
+      if (!confirmed.length || confirmed[0].payment_stage !== 'balance') throw new Error('SEPAY_HANDMADE_BALANCE_READBACK_FAILED')
+      await setEvent('matched', 'not_required', null, order, confirmed[0], reviewSnapshot(payload))
+      await connection.commit()
+      committed = true
+      return { outcome: confirmation.replayed ? 'matched_reconciled' : 'matched', eventId, orderId: order.id, paymentId: confirmed[0].id }
+    }
     if (order.payment_method !== 'bank_transfer') return await needsReview('NOT_BANK_TRANSFER', order)
-    if (order.order_status === 'cancelled' || order.order_status === 'canceled'
+    if (order.order_status === 'cancelled' || order.order_status === 'canceled' || order.order_status === 'completed'
         || order.cancel_request_status === 'pending') return await needsReview('ORDER_CANCELLED_OR_CANCEL_PENDING', order)
+    if (order.order_status !== 'pending') return await needsReview('ORDER_NOT_AWAITING_PAYMENT', order)
     if (!['pending', 'unpaid'].includes(order.payment_status)) return await needsReview('ORDER_NOT_AWAITING_PAYMENT', order)
 
     const [payments] = await connection.execute(`SELECT * FROM payments
@@ -204,7 +289,7 @@ async function processSePayEvent({ db, payload: unvalidatedPayload, rawBody, exp
     const [orderResult] = await connection.execute(`UPDATE orders SET payment_status = 'paid',
       order_status = CASE WHEN order_status = 'pending' THEN 'confirmed' ELSE order_status END
       WHERE id = ? AND payment_status IN ('pending','unpaid') AND order_status NOT IN ('cancelled','canceled')
-        AND cancel_request_status <> 'pending'`, [order.id])
+        AND COALESCE(cancel_request_status, '') <> 'pending'`, [order.id])
     if (orderResult.affectedRows !== 1) throw new Error('SEPAY_ORDER_CHANGED_DURING_PROCESSING')
 
     await setEvent('matched', 'not_required', null, order, { ...payment, payment_stage: payment.payment_stage || 'full' }, reviewSnapshot(payload))
@@ -225,17 +310,30 @@ function resolveWebhookConfig(mode, env) {
   const prefix = mode === 'live' ? 'SEPAY_LIVE' : 'SEPAY_TEST'
   const secret = env[`${prefix}_WEBHOOK_SECRET`]
   const expectedAccountNumber = env[`${prefix}_BANK_ACCOUNT_NUMBER`]
+  // Trial remains the fail-safe default. Expanding beyond one explicit order requires
+  // the operator to set SEPAY_LIVE_PAYMENT_SCOPE=ready_made after approval.
+  const livePaymentScope = mode === 'live' ? (env.SEPAY_LIVE_PAYMENT_SCOPE || 'trial') : null
+  // Trial remains the fail-safe default. Expanding Handmade requires an explicit all scope.
+  const handmadePaymentScope = mode === 'live' ? (env.SEPAY_LIVE_HANDMADE_SCOPE || 'trial') : null
+  const trialOrderCode = mode === 'live' && livePaymentScope === 'trial' ? env.SEPAY_LIVE_TRIAL_ORDER_CODE : null
   if (mode === 'live' && env.SEPAY_LIVE_MODE !== '1') return null
+  if (mode === 'live' && !['trial', 'ready_made'].includes(livePaymentScope)) return null
+  if (mode === 'live' && !['trial', 'all'].includes(handmadePaymentScope)) return null
   if (typeof secret !== 'string' || secret.length < 16
-      || typeof expectedAccountNumber !== 'string' || !/^\d{6,19}$/.test(expectedAccountNumber)) return null
-  return { secret, expectedAccountNumber }
+      || typeof expectedAccountNumber !== 'string' || !/^\d{6,19}$/.test(expectedAccountNumber)
+      || (mode === 'live' && livePaymentScope === 'trial'
+        && (typeof trialOrderCode !== 'string' || !VALID_ORDER_CODE.test(trialOrderCode)))) return null
+  const handmadeLiveEnabled = mode === 'live' && env.SEPAY_LIVE_HANDMADE_ENABLED === '1'
+  const handmadeTrialIntentId = mode === 'live' ? env.SEPAY_LIVE_HANDMADE_TRIAL_INTENT_ID || null : null
+  return { secret, expectedAccountNumber, trialOrderCode, livePaymentScope, handmadeLiveEnabled,
+    handmadePaymentScope, handmadeTrialIntentId }
 }
 
 function isSepayLiveWebhookEnabled(env = process.env) {
   return resolveWebhookConfig('live', env) !== null
 }
 
-function createSepayWebhookHandler({ db, mode, isTestMode, isGuardVerified, env = process.env, nowSeconds = () => Math.floor(Date.now() / 1000) }) {
+function createSepayWebhookHandler({ db, mode, isTestMode, isGuardVerified, env = process.env, nowSeconds = () => Math.floor(Date.now() / 1000), handmadeDepositService = null }) {
   const environment = mode === 'live' ? 'live' : 'sandbox'
   return async function sepayWebhookHandler(req, res) {
     if (mode === 'live' && !isSepayLiveWebhookEnabled(env)) return res.status(404).json({ success: false })
@@ -254,7 +352,12 @@ function createSepayWebhookHandler({ db, mode, isTestMode, isGuardVerified, env 
         headers: req.headers, rawBody: req.body, secret: config.secret, nowSeconds: nowSeconds(),
       }))
       stage = 'database_event_processing'
-      await processSePayEvent({ db, payload, rawBody: req.body, expectedAccountNumber: config.expectedAccountNumber, environment })
+      const depositService = handmadeDepositService || (environment === 'live' && config.handmadeLiveEnabled
+        ? createHandmadeDepositIntentService({ pool: db, env }) : null)
+      await processSePayEvent({ db, payload, rawBody: req.body, expectedAccountNumber: config.expectedAccountNumber,
+        environment, livePaymentScope: config.livePaymentScope || 'trial', allowedOrderCode: config.trialOrderCode,
+        handmadeLiveEnabled: config.handmadeLiveEnabled, handmadePaymentScope: config.handmadePaymentScope || 'trial',
+        handmadeTrialIntentId: config.handmadeTrialIntentId, handmadeDepositService: depositService })
       return res.status(200).json({ success: true })
     } catch (error) {
       logWebhookFailure(environment, stage, error)

@@ -97,7 +97,7 @@ export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent,
       {intent.status === 'confirmed' && <div className="handmade-deposit-success" role="status">
         <span className="handmade-deposit-success__icon" aria-hidden="true">✓</span>
         <div><strong>Đặt cọc thành công</strong>
-          <p>{isSimulation ? 'Khoản cọc đã được xác nhận trong chế độ trình diễn.' : 'Cửa hàng đã xác nhận tiền cọc và tạo đơn Handmade.'}</p>
+          <p>{isSimulation ? 'Khoản cọc đã được xác nhận trong chế độ trình diễn.' : intent.confirmation_source === 'sepay' ? 'SePay đã xác nhận tiền cọc và tạo đơn Handmade.' : 'Cửa hàng đã xác nhận tiền cọc và tạo đơn Handmade.'}</p>
           {isSimulation && <small className="handmade-deposit-demo-badge">Demo</small>}
           <small>Thời gian xác nhận: {formatConfirmationTime(intent.confirmed_at)}</small>
         </div>
@@ -200,6 +200,7 @@ export function AdminHandmadeDepositPanel({ intent, onConfirmed }) {
       {intent.status === 'confirmed' && <>
         <div><dt>Số tiền còn lại</dt><dd>{remaining}</dd></div>
         <div><dt>Thời gian xác nhận</dt><dd>{formatConfirmationTime(intent.confirmed_at)}</dd></div>
+        {intent.confirmation_source === 'sepay' && <div><dt>Nguồn xác nhận</dt><dd>SePay · Mã giao dịch {intent.bank_transaction_code}</dd></div>}
       </>}
       <div><dt>Người nhận</dt><dd>{value(intent.recipient_name)} · {value(intent.recipient_phone)}</dd></div>
       <div><dt>Địa chỉ</dt><dd>{value(intent.shipping_address)}</dd></div>
@@ -216,8 +217,9 @@ export function AdminHandmadeDepositPanel({ intent, onConfirmed }) {
     {intent.status === 'confirmed' && <div className="handmade-deposit-success" role="status">
       <span className="handmade-deposit-success__icon" aria-hidden="true">✓</span>
       <div><strong>{isSimulation ? 'Đặt cọc thành công' : 'Đã xác nhận tiền cọc'}</strong>
-        <p>{isSimulation ? 'Khoản cọc đã được xác nhận trong chế độ trình diễn.' : 'Khoản cọc đã được cửa hàng đối soát.'}</p>
+        <p>{isSimulation ? 'Khoản cọc đã được xác nhận trong chế độ trình diễn.' : intent.confirmation_source === 'sepay' ? 'SePay đã xác nhận khoản cọc tự động.' : 'Khoản cọc đã được cửa hàng đối soát.'}</p>
         {isSimulation && <small className="handmade-deposit-demo-badge">Demo</small>}
+        {intent.confirmation_source === 'sepay' && <small>SePay · Mã giao dịch {intent.bank_transaction_code}</small>}
         {intent.order_id && <a href={`/admin/orders/${intent.order_id}`}>Xem đơn hàng</a>}
       </div>
     </div>}

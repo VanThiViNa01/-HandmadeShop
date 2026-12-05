@@ -633,6 +633,17 @@
 .admin-order-reconcile-hint { margin: 8px 0; color: #8c682b; font-size: .7rem; }
 .admin-order-confirm-payment { width: 100%; margin-top: 9px; }
 
+.admin-sepay-event-list { display: grid; gap: 10px; margin: 16px 0; }
+.admin-sepay-event-list > h3 { margin: 0; font-size: 1rem; }
+.admin-sepay-event { display: grid; gap: 10px; padding: 13px 15px; border: 1px solid #dfe7dc; border-radius: 12px; background: #f8faf6; }
+.admin-sepay-event > div:first-child { display: grid; gap: 3px; }
+.admin-sepay-event small { color: #617164; }
+.admin-sepay-event dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.admin-sepay-event dl div { min-width: 0; display: grid; gap: 3px; }
+.admin-sepay-event dt { color: #68766a; font-size: .78rem; }
+.admin-sepay-event dd { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
+@media (max-width: 600px) { .admin-sepay-event dl { grid-template-columns: 1fr; } }
+
 .admin-transfer-confirmation-heading { margin-top: 14px; padding-top: 12px; border-top: 1px solid #e8eee6; }
 .admin-transfer-confirmation-heading .section-eyebrow { color: #829087; font-size: .64rem; font-weight: 850; letter-spacing: .1em; }
 .admin-transfer-confirmation-heading h3 { margin: 3px 0 0; color: #2a4634; font-size: .88rem; font-weight: 850; }

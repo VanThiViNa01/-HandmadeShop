@@ -50,6 +50,7 @@ function createHarness({ products = null, fail = false } = {}) {
       onMessage(response.data.message)
     },
   }
+  globalThis.__fvRecommendation = { recordRecommendationInteraction() {} }
   globalThis.localStorage = { getItem: (key) => key === 'token' ? 'mock-jwt' : null }
   globalThis.window = { dispatchEvent() {} }
   globalThis.Event ||= class Event { constructor(type) { this.type = type } }
@@ -72,6 +73,7 @@ async function loadComponent() {
     .replace("import api from '../services/api'", 'const api=globalThis.__fvApi')
     .replace("import { getImageSrc } from '../utils/imageUrl'", 'const getImageSrc=globalThis.__fvImage')
     .replace("import { getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'", 'const {getProductBadge,getProductRatingText,toggleProductFavorite}=globalThis.__fvProductHelpers')
+    .replace("import { recordRecommendationInteraction } from '../utils/recommendationContext'", 'const {recordRecommendationInteraction}=globalThis.__fvRecommendation')
     .replace("import './Favorites.css'", '')
   const transformed = await transformWithOxc(source, 'Favorites.jsx', { jsx: { runtime: 'classic' } })
   const reactUrl = pathToFileURL(require.resolve('react')).href
@@ -84,7 +86,7 @@ function render(Component, harness) {
   return Component()
 }
 
-function cleanGlobals() { for (const key of ['__fvHooks', '__fvRouter', '__fvConfirmDialog', '__fvApi', '__fvImage', '__fvProductHelpers', 'localStorage', 'window']) delete globalThis[key] }
+function cleanGlobals() { for (const key of ['__fvHooks', '__fvRouter', '__fvConfirmDialog', '__fvApi', '__fvImage', '__fvProductHelpers', '__fvRecommendation', 'localStorage', 'window']) delete globalThis[key] }
 
 test('favorites page shows API products and preserves detail, add-to-cart and confirmed removal actions', async () => {
   const harness = createHarness()

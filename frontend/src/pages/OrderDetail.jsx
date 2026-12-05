@@ -8,6 +8,7 @@ import { getImageSrc } from '../utils/imageUrl'
 import { canReviewOrder, getHandmadeOrderProgress, getOrdinaryOrderProgress, getOrderActions } from '../utils/orderActions'
 import { getCategoryAwareRecommendations } from '../utils/recommendProducts'
 import { notifyOrderCompleted } from '../utils/recommendationEvents'
+import { recordRecommendationInteraction } from '../utils/recommendationContext'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
 import './OrderDetail.css'
 import {
@@ -38,7 +39,7 @@ const getTimelineMessage = (order) => {
   if (order.order_status === 'confirmed') return 'Đơn đã được xác nhận và đang chờ bàn giao cho đơn vị vận chuyển.'
   if (!order.custom_request_id && order.order_status === 'pending' && order.payment_method === 'bank_transfer'
     && ['pending', 'unpaid'].includes(order.payment_status)) {
-    return 'Vui lòng chuyển khoản theo thông tin thanh toán. Đơn hàng sẽ được xử lý sau khi cửa hàng xác nhận đã nhận đủ tiền.'
+    return 'Sau khi chuyển khoản, trạng thái sẽ tự cập nhật khi giao dịch được đối soát; nếu chưa cập nhật, cửa hàng sẽ kiểm tra thủ công.'
   }
   return 'Shop đã nhận đơn và đang chờ xác nhận.'
 }
@@ -68,33 +69,60 @@ function BankTransferGuide({ order, onReportTransfer, isReportingTransfer }) {
   const paymentAmount = legacy ? legacy.amount : order.next_payment_amount
   const report = order.transfer_report
   const isAwaitingShop = report?.report?.status === 'reported'
+  const paymentHeading = order.next_payment_stage === 'deposit'
+    ? 'Thanh toán tiền cọc'
+    : order.next_payment_stage === 'balance'
+      ? 'Thanh toán phần còn lại'
+      : 'Thanh toán đơn hàng'
 
   return (
-    <section className="order-detail-transfer-process" aria-labelledby="order-transfer-title">
-      <header className="order-detail-transfer-process__header">
-        <div>
-          <span className="section-eyebrow">THANH TOÁN</span>
-          <h2 id="order-transfer-title">Chuyển khoản đơn hàng</h2>
-          <p>{isAwaitingShop
-            ? 'Thông báo chuyển khoản của bạn đã được gửi. Cửa hàng đang kiểm tra và sẽ cập nhật trạng thái đơn tại đây.'
-            : 'Quét mã QR bên dưới. Shop sẽ xác nhận sau khi đối soát.'}</p>
+    <section className="od-vietqr" aria-labelledby="order-transfer-title">
+      <header className="od-vietqr__header">
+        <div className="od-vietqr__heading">
+          <span className="od-vietqr__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="M3 10h18M7 15h3" />
+            </svg>
+          </span>
+          <div>
+            <span className="section-eyebrow">THANH TOÁN CHUYỂN KHOẢN</span>
+            <h2 id="order-transfer-title">{paymentHeading}</h2>
+            <p>{isAwaitingShop
+              ? 'Cửa hàng đã nhận thông báo và đang kiểm tra giao dịch.'
+              : 'Sau khi nhận giao dịch hợp lệ, trạng thái sẽ tự cập nhật. Nếu chưa cập nhật, cửa hàng sẽ hỗ trợ kiểm tra thủ công.'}</p>
+          </div>
         </div>
-        <strong className="order-detail-transfer-process__amount">{formatCurrency(paymentAmount)}</strong>
+        <div className="od-vietqr__summary">
+          <span>Số tiền cần thanh toán</span>
+          <strong>{formatCurrency(paymentAmount)}</strong>
+        </div>
+        <div className="od-vietqr__statuses" aria-label="Trạng thái đơn hàng và thanh toán">
+          <span className={`od-vietqr__status ${getOrderStatusClass(order.order_status)}`}>
+            <small>Đơn hàng</small><strong>{order.order_status_label || 'Đang xử lý'}</strong>
+          </span>
+          <span className="od-vietqr__status is-payment">
+            <small>Thanh toán</small><strong>{order.payment_status_label || 'Chờ thanh toán'}</strong>
+          </span>
+        </div>
       </header>
       {isAwaitingShop ? (
-        <div className="order-transfer-report-status" role="status">
-          <strong>Đang chờ cửa hàng xác nhận</strong>
-          <span>Đã gửi thông báo chuyển khoản. Vui lòng chờ cửa hàng xác nhận.</span>
-          <small>Thời gian gửi: {formatDate(report.report.reported_at)} · {formatTime(report.report.reported_at)}</small>
+        <div className="od-vietqr__awaiting" role="status">
+          <span className="od-vietqr__awaiting-icon" aria-hidden="true">✓</span>
+          <span className="od-vietqr__awaiting-copy">
+            <strong>Đang chờ cửa hàng xác nhận</strong>
+            <span>Đã gửi thông báo chuyển khoản. Vui lòng chờ cửa hàng xác nhận.</span>
+            <small>Thời gian gửi: {formatDate(report.report.reported_at)} · {formatTime(report.report.reported_at)}</small>
+          </span>
         </div>
       ) : (
         <>
           {report?.report?.status === 'not_received' && <p className="alert alert-warning order-transfer-report-warning" role="status">Cửa hàng chưa xác nhận nhận được tiền. Bạn có thể kiểm tra lại giao dịch rồi gửi thông báo lần nữa.</p>}
-          <div className="payment-guide order-detail-bank-guide">
-            <BankTransferQr amount={paymentAmount} content={order.order_code} config={order.bank_transfer_config} />
+          <div className="od-vietqr__body">
+            <BankTransferQr amount={paymentAmount} content={order.order_code} config={order.bank_transfer_config} enableCopy />
           </div>
           {report?.available ? (
-            <button className="btn btn-primary-custom order-transfer-report-button" type="button"
+            <button className="btn btn-primary-custom od-vietqr__report" type="button"
               onClick={onReportTransfer} disabled={!report.can_report || isReportingTransfer}>
               {isReportingTransfer ? 'Đang gửi thông báo…' : 'Tôi đã chuyển khoản'}
             </button>
@@ -123,11 +151,16 @@ function OrderDetail() {
   const [favoritingProductId, setFavoritingProductId] = useState(null)
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false)
   const [contactDialogOpen, setContactDialogOpen] = useState(false)
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false)
+  const [isReordering, setIsReordering] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [isCancellingOrder, setIsCancellingOrder] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [toast, setToast] = useState(null)
   const lastOrderStatusRef = useRef(null)
+  const printModalRef = useRef(null)
+  const reviewModalRef = useRef(null)
 
   const loadOrder = useCallback(async () => {
     const response = await api.get(`/orders/${id}`)
@@ -159,6 +192,14 @@ function OrderDetail() {
       setIsReportingTransfer(false)
     }
   }
+
+  const showToast = (text, tone = 'success') => setToast({ text, tone })
+
+  useEffect(() => {
+    if (!toast) return undefined
+    const timer = window.setTimeout(() => setToast(null), 3200)
+    return () => window.clearTimeout(timer)
+  }, [toast])
 
   useEffect(() => {
     if (!localStorage.getItem('token')) {
@@ -273,14 +314,179 @@ function OrderDetail() {
     try {
       setAddingProductId(product.id)
       await api.post('/cart/items', { product_id: product.id, quantity: 1 })
+      recordRecommendationInteraction('cart', product.id, { notify: false })
       window.dispatchEvent(new Event('cartChanged'))
-      setMessage('Đã thêm sản phẩm vào giỏ hàng.')
+      showToast('Đã thêm sản phẩm vào giỏ hàng.')
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Không thể thêm sản phẩm vào giỏ hàng.')
+      showToast(requestError.response?.data?.message || 'Không thể thêm sản phẩm vào giỏ hàng.', 'error')
     } finally {
       setAddingProductId(null)
     }
   }
+
+  const copyOrderValue = async (label, value) => {
+    if (value == null || String(value).trim() === '') return
+    setError('')
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(String(value))
+      } else {
+        const input = document.createElement('textarea')
+        input.value = String(value)
+        input.setAttribute('readonly', '')
+        input.style.position = 'fixed'
+        input.style.opacity = '0'
+        document.body.appendChild(input)
+        input.select()
+        const copied = document.execCommand('copy')
+        input.remove()
+        if (!copied) throw new Error('clipboard_unavailable')
+      }
+      showToast(`Đã sao chép ${label}.`)
+    } catch {
+      showToast(`Không thể sao chép ${label}. Vui lòng thử lại.`, 'error')
+    }
+  }
+
+  const handleBuyAgain = async (items = []) => {
+    if (!order || !items.length || isReordering) return
+    setError('')
+    setMessage('')
+    setIsReordering(true)
+    try {
+      const response = await api.get('/products')
+      const currentProducts = response.data.data || []
+      const results = []
+      for (const item of items) {
+        const product = currentProducts.find((candidate) => Number(candidate.id) === Number(item.product_id))
+        const requestedQuantity = Math.max(1, Number(item.quantity) || 1)
+        if (!product || product.status !== 'active' || Number(product.stock_quantity || 0) < requestedQuantity) {
+          results.push(false)
+          continue
+        }
+        try {
+          await api.post('/cart/items', { product_id: product.id, quantity: requestedQuantity })
+          recordRecommendationInteraction('cart', product.id, { notify: false })
+          results.push(true)
+        } catch {
+          results.push(false)
+        }
+      }
+      const addedCount = results.filter(Boolean).length
+      if (addedCount > 0) {
+        window.dispatchEvent(new Event('cartChanged'))
+        showToast(`${addedCount} sản phẩm còn kinh doanh đã được thêm vào giỏ hàng.`)
+      }
+      if (addedCount < items.length) {
+        setError(addedCount > 0
+          ? `${items.length - addedCount} sản phẩm không thể thêm do đã ngừng kinh doanh, hết hàng hoặc có lỗi. Các sản phẩm thêm thành công vẫn ở trong giỏ.`
+          : 'Các sản phẩm này không còn kinh doanh hoặc đã hết hàng. Không có sản phẩm nào được thêm.')
+        showToast(addedCount > 0 ? 'Một số sản phẩm không thể mua lại; xem thông báo để biết chi tiết.' : 'Không có sản phẩm nào được thêm vào giỏ hàng.', 'error')
+      }
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Không thể kiểm tra tình trạng sản phẩm để mua lại.')
+      showToast('Không thể kiểm tra tình trạng sản phẩm để mua lại.', 'error')
+    } finally {
+      setIsReordering(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!printPreviewOpen) return undefined
+    const previousFocus = document.activeElement
+    document.body.classList.add('order-print-preview-open')
+    const modal = printModalRef.current
+    const selector = 'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    modal?.querySelector(selector)?.focus()
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setPrintPreviewOpen(false)
+        return
+      }
+      if (event.key !== 'Tab' || !modal) return
+      const focusable = [...modal.querySelectorAll(selector)]
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.classList.remove('order-print-preview-open')
+      document.removeEventListener('keydown', handleKeyDown)
+      previousFocus?.focus?.()
+    }
+  }, [printPreviewOpen])
+
+  useEffect(() => {
+    if (!reviewTarget) return undefined
+    const previousFocus = document.activeElement
+    const modal = reviewModalRef.current
+    const selector = 'button:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    modal?.querySelector(selector)?.focus()
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setReviewTarget(null)
+        return
+      }
+      if (event.key !== 'Tab' || !modal) return
+      const focusable = [...modal.querySelectorAll(selector)]
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      previousFocus?.focus?.()
+    }
+  }, [reviewTarget])
+
+  useEffect(() => {
+    if (!contactDialogOpen && !cancelConfirmOpen) return undefined
+    const previousFocus = document.activeElement
+    const modal = document.querySelector(contactDialogOpen ? '.order-contact-dialog' : '.confirm-dialog')
+    const selector = 'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    modal?.querySelector(selector)?.focus()
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !isCancellingOrder) {
+        if (contactDialogOpen) setContactDialogOpen(false)
+        else setCancelConfirmOpen(false)
+        return
+      }
+      if (event.key !== 'Tab' || !modal) return
+      const focusable = [...modal.querySelectorAll(selector)]
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      previousFocus?.focus?.()
+    }
+  }, [contactDialogOpen, cancelConfirmOpen, isCancellingOrder])
 
   const handleToggleFavorite = async (event, product) => {
     event.preventDefault()
@@ -348,84 +554,72 @@ function OrderDetail() {
   const showSimulationSuccess = Boolean(simulatedTransferConfirmed || simulatedHandmadeBalance)
 
   return (
-    <section className="orders-page order-detail-polished-page order-detail-readable-page order-detail-customer-modern">
-      <div className="container order-detail-polished-container">
+    <section className="order-detail-page">
+      <div className="order-detail-container">
         {isLoading && <div className="alert alert-light">Đang tải đơn hàng...</div>}
-        {error && <div className="alert alert-danger">{error}</div>}
-        {message && !showSimulationSuccess && <div className="alert alert-success">{message}</div>}
-        {showSimulationSuccess && <div className="order-transfer-simulation-notice" role="status">
-          <span className="order-transfer-simulation-notice__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" focusable="false"><path d="M20 6 9 17l-5-5" /></svg>
-          </span>
-          <div className="order-transfer-simulation-notice__content">
-            <div className="order-transfer-simulation-notice__heading">
-              <strong>Thanh toán thành công</strong>
-            </div>
-            <p>Cảm ơn bạn! Đơn hàng đang được chuẩn bị để giao đến bạn.</p>
-            {simulatedHandmadeBalance ? (
-              <small className="order-transfer-simulation-notice__payment-summary">
-                <span>Đã cọc</span><strong>{formatCurrency(order.deposit_amount)}</strong>
-                <span>Thanh toán còn lại</span><strong>{formatCurrency(simulatedHandmadeBalance.amount)}</strong>
-                <span>Tổng đã thanh toán</span><strong>{formatCurrency(order.paid_amount)}</strong>
-                <span>Xác nhận lúc</span><strong>{formatDate(simulatedHandmadeBalance.paid_at)} · {formatTime(simulatedHandmadeBalance.paid_at)}</strong>
-              </small>
-            ) : (
-              <small><span>Số tiền</span><strong>{formatCurrency(order.transfer_report.report.amount_snapshot)}</strong><span className="order-transfer-simulation-notice__separator">·</span><span>Xác nhận lúc</span><strong>{formatDate(order.transfer_report.report.reviewed_at)} · {formatTime(order.transfer_report.report.reviewed_at)}</strong></small>
-            )}
-          </div>
-        </div>}
+        {!order && error && <div className="alert alert-danger" role="alert">{error}</div>}
+        {!order && message && !showSimulationSuccess && <div className="alert alert-success" role="status" aria-live="polite">{message}</div>}
+        {toast && <div className={`order-detail-toast is-${toast.tone}`} role={toast.tone === 'error' ? 'alert' : 'status'} aria-live="polite">{toast.text}</div>}
 
         {order && (
           <>
-            <nav className="orders-breadcrumb order-detail-breadcrumb" aria-label="breadcrumb">
-              <Link to="/">Trang chủ</Link>
-              <span>/</span>
-              <Link to="/orders">Đơn hàng của tôi</Link>
-              <span>/</span>
-              <strong>{order.order_code}</strong>
+            <div className="order-detail-shell">
+            <nav className="od-breadcrumb" aria-label="breadcrumb">
+              <Link to="/">Trang chủ</Link><span aria-hidden="true">/</span><Link to="/orders" className="od-back-link">Đơn hàng của tôi</Link><span aria-hidden="true">/</span><span aria-current="page">Chi tiết đơn hàng</span>
             </nav>
 
-            <div className="order-detail-hero">
+            {error && <div className="od-inline-feedback is-error" role="alert">{error}</div>}
+            {message && !showSimulationSuccess && <div className="od-inline-feedback" role="status" aria-live="polite">{message}</div>}
+            {showSimulationSuccess && <div className="od-inline-feedback is-success" role="status">
+              <strong>Thanh toán thành công</strong>
+              <span>Cảm ơn bạn! Đơn hàng đang được chuẩn bị để giao đến bạn.</span>
+              {simulatedHandmadeBalance ? (
+                <small>Đã cọc {formatCurrency(order.deposit_amount)} · Phần còn lại {formatCurrency(simulatedHandmadeBalance.amount)} · Đã thanh toán {formatCurrency(order.paid_amount)} · {formatDate(simulatedHandmadeBalance.paid_at)} {formatTime(simulatedHandmadeBalance.paid_at)}</small>
+              ) : (
+                <small>Số tiền {formatCurrency(order.transfer_report.report.amount_snapshot)} · Xác nhận {formatDate(order.transfer_report.report.reviewed_at)} {formatTime(order.transfer_report.report.reviewed_at)}</small>
+              )}
+            </div>}
+
+            <div className="od-header">
               <div>
-                <span className="section-eyebrow">CHI TIẾT ĐƠN HÀNG</span>
-                <h1>Chi tiết đơn hàng {order.order_code}</h1>
-                <p className="order-detail-code-line">Ngày đặt {formatDate(order.created_at)} · {formatTime(order.created_at)}</p>
+                <h1>Chi tiết đơn hàng</h1>
+                <p className="od-meta"><strong>{order.order_code}</strong><button type="button" className="od-copy-code" onClick={() => copyOrderValue('mã đơn hàng', order.order_code)} aria-label={`Sao chép mã đơn hàng ${order.order_code}`}><svg aria-hidden="true" viewBox="0 0 16 16" fill="none"><rect x="5" y="5" width="8" height="9" rx="1"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v7A1.5 1.5 0 0 0 3.5 12H5"/></svg><span>Sao chép mã</span></button><span>Đặt ngày {formatDate(order.created_at)} · {formatTime(order.created_at)}</span></p>
               </div>
-              <aside className={`order-detail-status-pill ${getOrderStatusClass(order.order_status)}`}>
+              <aside className={`od-status ${getOrderStatusClass(order.order_status)}`}>
                 <span>Trạng thái đơn hàng</span>
                 <strong>{order.order_status_label}</strong>
               </aside>
             </div>
 
             {order.custom_request_id && (
-              <div className="custom-order-source order-detail-handmade-source">
+              <div className="od-handmade-reference">
                 <span>Đơn hàng từ yêu cầu Handmade {order.custom_request_code}</span>
-                <Link className="text-action" to={`/custom-requests/${order.custom_request_id}`}>Xem yêu cầu Handmade</Link>
+              <Link className="od-inline-link" to={`/custom-requests/${order.custom_request_id}`}>Xem yêu cầu Handmade</Link>
               </div>
             )}
 
-                <section className={`order-tracking-card order-detail-customer-tracking ${['cancelled', 'canceled'].includes(order.order_status) ? 'is-cancelled' : ''}`}>
-              <div className="order-detail-card-head">
+            <section className={`od-progress ${['cancelled', 'canceled'].includes(order.order_status) ? 'is-cancelled' : ''}`}>
+              <div className="od-section-heading">
                 <div>
-                  <span className="section-eyebrow">THEO DÕI ĐƠN</span>
+                  <span className="od-eyebrow">THEO DÕI ĐƠN</span>
                   <h2>{['cancelled', 'canceled'].includes(order.order_status) ? 'Đơn hàng đã hủy' : 'Hành trình đơn hàng'}</h2>
                 </div>
               </div>
               {handmadeProgress?.cancelled ? (
-                <div className="order-detail-cancelled-banner" role="status">
+                <div className="od-cancelled-banner" role="status">
                   <span aria-hidden="true">×</span>
                   <div><strong>Đơn hàng handmade đã hủy</strong><small>Tiến độ sản xuất đã dừng.</small></div>
                 </div>
               ) : ['cancelled', 'canceled'].includes(order.order_status) ? (
-                <div className="order-detail-cancelled-banner" role="status">
+                <div className="od-cancelled-banner" role="status">
                   <span aria-hidden="true">×</span>
                   <div><strong>Đơn hàng này đã được hủy</strong><small>{getTimelineMessage(order)}</small></div>
                 </div>
               ) : handmadeProgress ? (
                 <>
-                  <div className="order-tracking-steps order-detail-handmade-steps">
+                  <div className="od-progress-steps is-handmade">
                     {handmadeProgress.steps.map((step, index) => (
-                      <div className={`order-tracking-step ${step.isDone ? 'is-done' : ''} ${step.isCurrent ? 'is-current' : ''}`} key={step.key}>
+                      <div className={`od-progress-step ${step.isDone ? 'is-done' : ''} ${step.isCurrent ? 'is-current' : ''}`} key={step.key}>
                         <b><OrderProgressIcon stepKey={step.key} /></b>
                         <span>{step.label}</span>
                         {index === 0 && <small>{formatDate(order.created_at)} · {formatTime(order.created_at)}</small>}
@@ -435,9 +629,9 @@ function OrderDetail() {
                 </>
               ) : (
                 <>
-                  <div className="order-tracking-steps">
+                  <div className="od-progress-steps">
                     {ordinaryProgress?.steps.map((step, index) => (
-                      <div className={`order-tracking-step ${step.isDone ? 'is-done' : ''} ${step.isCurrent ? 'is-current' : ''}`} key={step.key}>
+                      <div className={`od-progress-step ${step.isDone ? 'is-done' : ''} ${step.isCurrent ? 'is-current' : ''}`} key={step.key}>
                         <b><OrderProgressIcon stepKey={step.key} /></b>
                         <span>{step.label}</span>
                         {index === 0 && <small>{formatDate(order.created_at)} · {formatTime(order.created_at)}</small>}
@@ -446,31 +640,31 @@ function OrderDetail() {
                   </div>
                 </>
               )}
-                </section>
+            </section>
 
-            <BankTransferGuide order={order} onReportTransfer={reportTransfer} isReportingTransfer={isReportingTransfer} />
-
-            <div className="order-detail-polished-grid order-detail-ticket-grid order-detail-main-grid">
-              <div className="order-detail-main-column order-detail-main-column--details">
-              <div className="order-detail-card order-detail-products-card">
-                <div className="order-detail-card-head">
-                  <span className="order-detail-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8h14l1 13H4L5 8Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></svg></span>
+            <div className="order-detail-main">
+              <div className="order-detail-left">
+              <section className="od-section od-products-section">
+                <div className="od-section-heading">
                   <div>
-                    <span className="section-eyebrow">Sản phẩm</span>
+                    <span className="od-eyebrow">SẢN PHẨM</span>
                     <h2>Sản phẩm trong đơn</h2>
                   </div>
                   <strong>{order.items?.length || 0} món</strong>
                 </div>
 
-                <div className="order-detail-product-list">
+                <div className="od-product-list">
                   {order.items.map((item) => (
-                    <div className="order-item-row order-item-review-row order-detail-product-row" key={item.id}>
-                      <Link className="order-item-image" to={item.product_id ? `/products/${item.product_id}` : `/orders/${order.id}`}>
+                    <div className="od-product-row" key={item.id}>
+                      <Link className="od-product-image" to={item.product_id ? `/products/${item.product_id}` : `/orders/${order.id}`}>
                         {item.image_url ? <img src={getImageSrc(item.image_url)} alt={item.product_name} /> : <span>LH</span>}
                       </Link>
-                      <div className="order-detail-product-info">
+                      <div className="od-product-info">
                         <strong>{item.product_name}</strong>
                         <span>{item.quantity} × {formatCurrency(item.price)} <small>đơn giá</small></span>
+                        {item.variant_name && <span>Phân loại: {item.variant_name}</span>}
+                        {item.variant_label && <span>{item.variant_label}</span>}
+                        {item.product_id && <button className="od-buy-again-item" type="button" disabled={isReordering || addingProductId === item.product_id} onClick={() => handleBuyAgain([item])}>{isReordering ? 'Đang kiểm tra…' : 'Mua lại sản phẩm'}</button>}
                         {item.review ? (
                           <div className="order-review-done">
                             <b>{renderStars(item.review.rating)}</b>
@@ -483,107 +677,102 @@ function OrderDetail() {
                           </button>
                         ) : null}
                       </div>
-                      <strong className="order-detail-item-subtotal"><small>Thành tiền</small>{formatCurrency(item.subtotal)}</strong>
+                      <strong className="od-product-subtotal"><small>Thành tiền</small>{formatCurrency(item.subtotal)}</strong>
                     </div>
                   ))}
                 </div>
-                {customerOrderNote && (
-                  <div className="order-detail-order-note">
-                    <strong>Ghi chú đơn hàng</strong>
-                    <p>{customerOrderNote}</p>
-                  </div>
-                )}
-              </div>
+              </section>
 
-              <section className="order-detail-card order-detail-summary-card">
-                <div className="order-detail-card-head">
-                  <span className="order-detail-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" /><circle cx="12" cy="9" r="2.3" /></svg></span>
+              <section className="od-section">
+                <div className="od-section-heading">
                   <div>
-                    <span className="section-eyebrow">GIAO HÀNG</span>
+                    <span className="od-eyebrow">GIAO HÀNG</span>
                     <h2>Thông tin giao hàng</h2>
                   </div>
                 </div>
-                <div className="order-detail-info-list">
+                <div className="od-info-list">
                   <p><strong>Người nhận</strong><span>{order.receiver_name}</span></p>
                   <p><strong>Số điện thoại</strong><span>{order.receiver_phone}</span></p>
                   <p><strong>Địa chỉ</strong><span>{order.shipping_address}</span></p>
                 </div>
               </section>
 
-              <section className="order-detail-card order-detail-shipping-update-card">
-                <div className="order-detail-card-head">
-                  <span className="order-detail-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z" /><circle cx="7.5" cy="18" r="1.7" /><circle cx="18" cy="18" r="1.7" /></svg></span>
+              <section className="od-section od-financial-section">
+                <div className="od-section-heading">
                   <div>
-                    <span className="section-eyebrow">VẬN CHUYỂN</span>
+                    <span className="od-eyebrow">TỔNG KẾT</span>
+                    <h2>Tóm tắt chi phí</h2>
+                  </div>
+                </div>
+                <div className="od-summary-list">
+                  <div className="od-summary-line"><span>Tạm tính</span><strong>{formatCurrency(order.subtotal)}</strong></div>
+                  {Number(order.discount_amount) > 0 && <div className="od-summary-line"><span>Giảm giá{order.voucher_code ? ` · ${order.voucher_code}` : ''}</span><strong>−{formatCurrency(order.discount_amount)}</strong></div>}
+                  <div className="od-summary-line"><span>Phí vận chuyển</span><strong>{formatCurrency(order.shipping_fee)}</strong></div>
+                  {Number(order.shipping_discount_amount) > 0 && <div className="od-summary-line"><span>Giảm phí vận chuyển</span><strong>−{formatCurrency(order.shipping_discount_amount)}</strong></div>}
+                  <div className="od-summary-line is-total"><span>Tổng thanh toán</span><strong>{formatCurrency(order.total_amount)}</strong></div>
+                  {(Number(order.loyalty_points?.earned || 0) > 0 || (order.order_status !== 'completed' && order.payment_fully_paid && Number(order.loyalty_points?.estimated || 0) > 0)) && <div className="od-summary-line"><span>{Number(order.loyalty_points?.earned || 0) > 0 ? 'Điểm đã tích lũy' : 'Điểm dự kiến khi hoàn tất'}</span><strong>{Number(order.loyalty_points?.earned || order.loyalty_points?.estimated).toLocaleString('vi-VN')} điểm</strong></div>}
+                </div>
+              </section>
+
+              <section className="od-section">
+                <div className="od-section-heading">
+                  <div>
+                    <span className="od-eyebrow">VẬN CHUYỂN</span>
                     <h2>Cập nhật vận chuyển</h2>
                   </div>
                 </div>
                 {['shipping', 'delivering', 'delivered', 'completed'].includes(order.order_status) ? (
-                  <div className="order-detail-shipping-current" role="status">
-                    <span className="order-detail-shipping-current__marker" aria-hidden="true"><OrderProgressIcon stepKey={order.order_status === 'delivering' ? 'shipping' : order.order_status} /></span>
+                  <div className="od-shipping-current" role="status">
+                    <span className="od-shipping-marker" aria-hidden="true"><OrderProgressIcon stepKey={order.order_status === 'delivering' ? 'shipping' : order.order_status} /></span>
                     <div>
                       <strong>{order.order_status_label}</strong>
                       <p>{getTimelineMessage(order)}</p>
                     </div>
                   </div>
                 ) : ['cancelled', 'canceled'].includes(order.order_status) ? (
-                  <p className="order-detail-shipping-empty">Đơn đã hủy nên không có cập nhật vận chuyển.</p>
+                  <p className="od-shipping-empty">Đơn đã hủy nên không có cập nhật vận chuyển.</p>
                 ) : (
-                  <p className="order-detail-shipping-empty">Cập nhật vận chuyển sẽ xuất hiện sau khi đơn được bàn giao.</p>
+                  <p className="od-shipping-empty">Cập nhật vận chuyển sẽ xuất hiện sau khi đơn được bàn giao.</p>
+                )}
+                {((order.tracking_number || order.shipping_code || order.carrier) || (Array.isArray(order.shipping_history) && order.shipping_history.length > 0)) && (
+                  <details className="od-shipping-history">
+                    <summary>Chi tiết vận chuyển{Array.isArray(order.shipping_history) && order.shipping_history.length > 0 ? ` · ${order.shipping_history.length} cập nhật` : ''}</summary>
+                    {(order.tracking_number || order.shipping_code || order.carrier) && <div className="od-shipping-metadata">
+                      {order.carrier && <p><strong>Đơn vị vận chuyển</strong><span>{order.carrier}</span></p>}
+                      {(order.tracking_number || order.shipping_code) && <p><strong>Mã vận đơn</strong><span>{order.tracking_number || order.shipping_code}<button type="button" onClick={() => copyOrderValue('mã vận đơn', order.tracking_number || order.shipping_code)}>Sao chép</button></span></p>}
+                    </div>}
+                    {Array.isArray(order.shipping_history) && order.shipping_history.map((entry, index) => <p key={entry.id || `${entry.created_at}-${index}`}><strong>{entry.status_label || entry.status}</strong><span>{entry.description || entry.note}</span><small>{formatDate(entry.created_at)} · {formatTime(entry.created_at)}</small></p>)}
+                  </details>
                 )}
               </section>
+              {customerOrderNote && <details className="od-section od-order-note"><summary>Ghi chú đơn hàng</summary><p>{customerOrderNote}</p></details>}
               </div>
 
-              <div className="order-detail-main-column order-detail-main-column--payment">
-              <section className="order-detail-card order-detail-total-card">
-                <div className="order-detail-card-head">
-                  <span className="order-detail-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h3" /></svg></span>
+              <div className="order-detail-right">
+              <section className="od-section od-payment-section">
+                <div className="od-section-heading">
                   <div>
-                    <span className="section-eyebrow">TỔNG KẾT</span>
-                    <h2>Thông tin thanh toán</h2>
-                  </div>
-                </div>
-                <div className="order-detail-total-box">
-                  <div className="summary-line"><span>Tạm tính</span><strong>{formatCurrency(order.subtotal)}</strong></div>
-                  <div className="summary-line"><span>Phí vận chuyển</span><strong>{formatCurrency(order.shipping_fee)}</strong></div>
-                  {Number(order.discount_amount) > 0 && <div className="summary-line"><span>Giảm giá{order.voucher_code ? ` · ${order.voucher_code}` : ''}</span><strong>−{formatCurrency(order.discount_amount)}</strong></div>}
-                  {Number(order.shipping_discount_amount) > 0 && <div className="summary-line"><span>Giảm phí vận chuyển</span><strong>−{formatCurrency(order.shipping_discount_amount)}</strong></div>}
-                  <div className="summary-line total"><span>Tổng thanh toán</span><strong>{formatCurrency(order.total_amount)}</strong></div>
-                  {(Number(order.loyalty_points?.earned || 0) > 0 || (order.order_status !== 'completed' && order.payment_fully_paid && Number(order.loyalty_points?.estimated || 0) > 0)) && <div className="summary-line loyalty-order-points"><span>{Number(order.loyalty_points?.earned || 0) > 0 ? 'Điểm đã tích lũy' : 'Điểm dự kiến khi hoàn tất'}</span><strong>{Number(order.loyalty_points?.earned || order.loyalty_points?.estimated).toLocaleString('vi-VN')} điểm</strong></div>}
-                </div>
-
-                {cancellationReason && <p className="payment-muted" role="status">{cancellationReason}</p>}
-                {(canDirectCancel || canRequestCancel) && (
-                  <button className="btn btn-outline-custom w-100" type="button" onClick={() => setCancelConfirmOpen(true)}>
-                    {canRequestCancel ? 'Gửi yêu cầu hủy đơn' : 'Hủy đơn hàng'}
-                  </button>
-                )}
-              </section>
-              <section className="order-detail-card payment-section order-detail-payment-card">
-                <div className="order-detail-card-head">
-                  <span className="order-detail-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v5c0 1.7 3.6 3 8 3 1.2 0 2.4-.1 3.4-.4M4 11v5c0 1.7 3.6 3 8 3 1 0 2-.1 2.9-.3" /><path d="M17 14v6M20 17h-6" /></svg></span>
-                  <div>
-                    <span className="section-eyebrow">THANH TOÁN</span>
+                    <span className="od-eyebrow">THANH TOÁN</span>
                     <h2>Tình trạng thanh toán</h2>
                   </div>
                 </div>
                 {order.payment_method ? (
                   <>
-                    <div className="payment-info-grid order-detail-payment-grid">
+                    <div className="od-payment-info">
                       <span>Phương thức</span><strong>{order.payment_method_label || PAYMENT_METHOD_LABELS[order.payment_method] || order.payment_method}</strong>
-                      {order.next_payment_stage && <><span>{order.payment_method === 'cod' ? 'Thu khi nhận hàng' : 'Khoản cần thanh toán'}</span><strong>{formatCurrency(order.next_payment_amount)}</strong></>}
+                      {order.next_payment_stage && <><span className={order.payment_method === 'bank_transfer' && !order.payment_blocked_reason ? 'od-payment-duplicate' : ''}>{order.payment_method === 'cod' ? 'Thu khi nhận hàng' : 'Khoản cần thanh toán'}</span><strong className={order.payment_method === 'bank_transfer' && !order.payment_blocked_reason ? 'od-payment-duplicate' : ''}>{formatCurrency(order.next_payment_amount)}</strong></>}
                       {order.payment_status_label && <><span>Trạng thái thanh toán</span><strong>{order.payment_status_label}</strong></>}
                       <span>Đã xác nhận</span><strong>{formatCurrency(order.paid_amount)}</strong>
                       <span>Còn phải trả</span><strong>{formatCurrency(order.remaining_amount)}</strong>
                     </div>
                     {order.deposit_required && (
-                      <div className="order-deposit-note">
+                      <div className="od-payment-note">
                         <span>Tiền cọc handmade</span>
                         <strong>{formatCurrency(order.deposit_amount)} · {order.deposit_paid ? 'Đã xác nhận' : 'Chưa xác nhận'}</strong>
                       </div>
                     )}
                     {order.cancel_request_status && order.cancel_request_status !== 'none' && (
-                      <div className={`order-cancel-request-note is-${order.cancel_request_status}`}>
+                      <div className={`od-payment-note is-${order.cancel_request_status}`}>
                         <span>Yêu cầu hủy đơn</span>
                         <strong>{order.cancel_request_status_label}</strong>
                         {order.cancel_request_reason && <p>Lý do: {order.cancel_request_reason}</p>}
@@ -591,58 +780,60 @@ function OrderDetail() {
                       </div>
                     )}
 
-                    {order.payments?.length > 0 && (
-                      <details className="payment-history order-detail-payment-history">
-                        <summary>Lịch sử thanh toán ({order.payments.length})</summary>
-                        {order.payments.map((payment) => (
-                          <p key={payment.id}>
-                            {payment.payment_stage === 'deposit' ? 'Cọc' : payment.payment_stage === 'balance' ? 'Phần còn lại' : payment.payment_stage === 'full' ? 'Toàn bộ' : 'Khoản lịch sử'}: {formatCurrency(payment.amount)} — {payment.status_label}
-                          </p>
-                        ))}
-                      </details>
-                    )}
                   </>
                 ) : canSelectPayment ? (
-                  <div className="payment-choice-panel order-detail-payment-choice">
+                  <div className="od-payment-choice">
                     <p>{order.deposit_required ? 'Đơn Handmade đặt cọc 50% tiền hàng bằng chuyển khoản. Phí vận chuyển được thu cùng phần còn lại.' : 'Chọn phương thức thanh toán cho đơn hàng.'}</p>
-                    <div className="payment-method-grid">
-                      {paymentMethods.includes('cod') && <label className={`payment-method-card ${selectedPaymentMethod === 'cod' ? 'is-selected' : ''}`}>
+                    <div className="od-payment-methods">
+                      {paymentMethods.includes('cod') && <label className={`od-payment-method ${selectedPaymentMethod === 'cod' ? 'is-selected' : ''}`}>
                         <input type="radio" name="order_payment_method" value="cod" checked={selectedPaymentMethod === 'cod'} onChange={(event) => setPaymentMethod(event.target.value)} />
-                        <span className="payment-method-title">{PAYMENT_METHOD_LABELS.cod}</span>
+                        <span className="od-payment-method-title">{PAYMENT_METHOD_LABELS.cod}</span>
                         <span>Thanh toán khi nhận sản phẩm.</span>
                       </label>}
-                      <label className={`payment-method-card ${selectedPaymentMethod === 'bank_transfer' ? 'is-selected' : ''}`}>
+                      <label className={`od-payment-method ${selectedPaymentMethod === 'bank_transfer' ? 'is-selected' : ''}`}>
                         <input type="radio" name="order_payment_method" value="bank_transfer" checked={selectedPaymentMethod === 'bank_transfer'} onChange={(event) => setPaymentMethod(event.target.value)} />
-                        <span className="payment-method-title">{PAYMENT_METHOD_LABELS.bank_transfer}</span>
+                        <span className="od-payment-method-title">{PAYMENT_METHOD_LABELS.bank_transfer}</span>
                         <span>Chuyển khoản theo hướng dẫn của cửa hàng.</span>
                       </label>
                     </div>
-                    <button className="btn btn-primary-custom w-100" type="button" onClick={savePaymentMethod} disabled={isSavingPayment}>
+                    <button className="btn btn-primary-custom" type="button" onClick={savePaymentMethod} disabled={isSavingPayment}>
                       {isSavingPayment ? 'Đang lưu...' : 'Lưu phương thức thanh toán'}
                     </button>
                   </div>
                 ) : null}
                 {paymentReason && <p className="alert alert-warning" role="status">{paymentReason}</p>}
               </section>
-              <section className="order-detail-card order-detail-support-card">
-                <span className="order-detail-support-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13v-2a8 8 0 0 1 16 0v2" /><path d="M4 12H3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h3v-7H4ZM20 12h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3v-7h2ZM17 20a5 5 0 0 1-5 2" /></svg></span>
-                <span className="section-eyebrow">CẦN HỖ TRỢ?</span>
-                <h2>Shop luôn sẵn sàng hỗ trợ</h2>
-                <p>Nếu cần trao đổi thêm về đơn hàng, xem thông tin liên hệ của cửa hàng.</p>
-                <button type="button" className="order-detail-support-link" onClick={() => setContactDialogOpen(true)}>Thông tin liên hệ <span aria-hidden="true">→</span></button>
-              </section>
+              <BankTransferGuide order={order} onReportTransfer={reportTransfer} isReportingTransfer={isReportingTransfer} />
+              {order.payments?.length > 0 && <details className="od-section od-payment-history"><summary>Lịch sử thanh toán ({order.payments.length})</summary>{order.payments.map((payment) => <p key={payment.id}>{payment.payment_stage === 'deposit' ? 'Cọc' : payment.payment_stage === 'balance' ? 'Phần còn lại' : payment.payment_stage === 'full' ? 'Toàn bộ' : 'Khoản lịch sử'}: {formatCurrency(payment.amount)} — {payment.status_label}</p>)}</details>}
               </div>
             </div>
+
+            <div className="od-footer">
+              <div className="od-footer-actions">
+                <button className="btn btn-outline-custom" type="button" onClick={() => setPrintPreviewOpen(true)}>In thông tin</button>
+                <button className="btn btn-outline-custom" type="button" onClick={() => setContactDialogOpen(true)}>Hỗ trợ</button>
+                <button className="btn btn-outline-custom" type="button" disabled={isReordering || !order.items?.some((item) => item.product_id)} onClick={() => handleBuyAgain(order.items || [])}>
+                  {isReordering ? 'Đang kiểm tra sản phẩm…' : 'Mua lại đơn hàng'}
+                </button>
+                {cancellationReason && <p role="status">{cancellationReason}</p>}
+                {(canDirectCancel || canRequestCancel) && (
+                  <button className="btn btn-outline-custom" type="button" onClick={() => setCancelConfirmOpen(true)}>
+                    {canRequestCancel ? 'Gửi yêu cầu hủy đơn' : 'Hủy đơn hàng'}
+                  </button>
+                )}
+              </div>
+            </div>
+            </div>
             {recommendedProducts.length > 0 && (
-              <section className="cart-recommend-section order-detail-recommend-section">
-                <div className="home-section-head split order-detail-recommend-head">
+              <section className="od-recommendations">
+                <div className="od-recommendations-heading">
                   <div>
-                    <span>Sản phẩm gợi ý</span>
-                    <h2>Bạn có thể cũng thích</h2>
+                    <span className="od-eyebrow">GỢI Ý CHO BẠN</span>
+                    <h2>Có thể bạn sẽ thích</h2>
                   </div>
-                  <Link to="/products">Xem thêm sản phẩm</Link>
+                  <Link className="od-inline-link" to="/products">Xem thêm sản phẩm</Link>
                 </div>
-                <div className="order-detail-recommend-grid">
+                <div className="od-recommendation-grid">
                   {recommendedProducts.slice(0, 5).map((product) => {
                     const badge = getProductBadge(product)
 
@@ -673,7 +864,7 @@ function OrderDetail() {
                           <strong>{formatCurrency(product.price)}</strong>
                           <span>{getProductRatingText(product)}</span>
                         </div>
-                        <div className="home-product-action-row order-detail-recommend-actions">
+                        <div className="home-product-action-row od-recommendation-actions">
                           <button
                             className="home-cart-button"
                             type="button"
@@ -693,15 +884,26 @@ function OrderDetail() {
 
             {reviewTarget && (
               <div className="review-modal-backdrop">
-                <form className="review-modal" onSubmit={submitReview}>
-                  <h2>Đánh giá của bạn</h2>
+                <form className="review-modal" onSubmit={submitReview} role="dialog" aria-modal="true" aria-labelledby="order-review-title" ref={reviewModalRef}>
+                  <h2 id="order-review-title">Đánh giá của bạn</h2>
                   <p>{reviewTarget.product_name}</p>
-                  <div className="review-star-picker" role="radiogroup" aria-label="Chọn số sao">
+                  <div className="review-star-picker" role="radiogroup" aria-label="Chọn số sao" onKeyDown={(event) => {
+                    if (!['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp'].includes(event.key)) return
+                    event.preventDefault()
+                    const direction = ['ArrowRight', 'ArrowUp'].includes(event.key) ? 1 : -1
+                    const nextRating = Math.min(5, Math.max(1, Number(reviewForm.rating) + direction))
+                    setReviewForm((current) => ({ ...current, rating: nextRating }))
+                    reviewModalRef.current?.querySelector(`[data-rating="${nextRating}"]`)?.focus()
+                  }}>
                     {[1, 2, 3, 4, 5].map((value) => (
                       <button
                         className={Number(reviewForm.rating) >= value ? 'active' : ''}
                         key={value}
                         type="button"
+                        role="radio"
+                        aria-checked={Number(reviewForm.rating) === value}
+                        tabIndex={Number(reviewForm.rating) === value ? 0 : -1}
+                        data-rating={value}
                         onClick={() => setReviewForm((current) => ({ ...current, rating: value }))}
                       >
                         ★
@@ -725,6 +927,29 @@ function OrderDetail() {
                     </button>
                   </div>
                 </form>
+              </div>
+            )}
+
+            {printPreviewOpen && (
+              <div className="order-print-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPrintPreviewOpen(false) }}>
+                <section className="order-print-modal" role="dialog" aria-modal="true" aria-labelledby="order-print-title" ref={printModalRef}>
+                  <div className="order-print-modal-actions">
+                    <button type="button" onClick={() => setPrintPreviewOpen(false)}>Đóng</button>
+                    <button type="button" className="is-primary" onClick={() => window.print()}>In / Lưu PDF</button>
+                  </div>
+                  <article className="order-print-sheet" id="order-print-sheet">
+                    <img className="order-print-logo" src="/images/logo-len-nha-minh.png" alt="Len Nhà Mình · Handmade with love" />
+                    <p className="order-print-brand">LEN NHÀ MÌNH · HANDMADE</p>
+                    <h2 id="order-print-title">Thông tin đơn hàng</h2>
+                    <div className="order-print-meta"><p><strong>Mã đơn</strong><span>{order.order_code}</span></p><p><strong>Ngày đặt</strong><span>{formatDate(order.created_at)} · {formatTime(order.created_at)}</span></p><p><strong>Trạng thái đơn hàng</strong><span>{order.order_status_label}</span></p><p><strong>Phương thức thanh toán</strong><span>{order.payment_method_label || PAYMENT_METHOD_LABELS[order.payment_method] || 'Chưa chọn'}</span></p><p><strong>Trạng thái thanh toán</strong><span>{order.payment_status_label || 'Chưa cập nhật'}</span></p></div>
+                    <h3>Sản phẩm</h3>
+                    <table><thead><tr><th>Sản phẩm</th><th>Số lượng</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead><tbody>{order.items.map((item) => <tr key={item.id}><td>{item.product_name}</td><td>{item.quantity}</td><td>{formatCurrency(item.price)}</td><td>{formatCurrency(item.subtotal)}</td></tr>)}</tbody></table>
+                    <h3>Người nhận</h3>
+                    <p>{order.receiver_name} · {order.receiver_phone}</p><p>{order.shipping_address}</p>
+                    <div className="order-print-totals"><p><span>Tạm tính</span><strong>{formatCurrency(order.subtotal)}</strong></p><p><span>Phí vận chuyển</span><strong>{formatCurrency(order.shipping_fee)}</strong></p>{Number(order.discount_amount) > 0 && <p><span>Giảm giá{order.voucher_code ? ` · ${order.voucher_code}` : ''}</span><strong>−{formatCurrency(order.discount_amount)}</strong></p>}{Number(order.shipping_discount_amount) > 0 && <p><span>Giảm phí vận chuyển</span><strong>−{formatCurrency(order.shipping_discount_amount)}</strong></p>}<p className="is-total"><span>Tổng thanh toán</span><strong>{formatCurrency(order.total_amount)}</strong></p><p><span>Đã thanh toán</span><strong>{formatCurrency(order.paid_amount)}</strong></p><p><span>Còn phải trả</span><strong>{formatCurrency(order.remaining_amount)}</strong></p></div>
+                    <p className="order-print-disclaimer">Phiếu thông tin đơn hàng · Không phải hóa đơn VAT</p>
+                  </article>
+                </section>
               </div>
             )}
 

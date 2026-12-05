@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
+import { recordRecommendationInteraction } from '../utils/recommendationContext'
 import './Products.css'
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
@@ -133,6 +134,7 @@ function Products() {
         product_id: product.id,
         quantity: 1,
       })
+      recordRecommendationInteraction('cart', product.id, { notify: false })
       window.dispatchEvent(new Event('cartChanged'))
 
       if (redirectToCart) {

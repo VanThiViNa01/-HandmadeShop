@@ -33,13 +33,14 @@ test('actual QR component keeps demo visibly disabled and renders live beneficia
  const source=fs.readFileSync(path.join(root,'src/components/BankTransferQr.jsx'),'utf8').replace(/^import .*$/gm,'').replace('export default BankTransferQr','');
  const render=await compile(source,{...c,useEffect:React.useEffect,useMemo:React.useMemo,useState:React.useState,QRCode:{toDataURL(){throw Error('SSR must never send or generate a payment');}}},'BankTransferQr');
  const demo=render({amount:'230000.00',content:'DH000100',config:{mode:'demo',bankName:'TEST BANK'}});assert.match(demo,/QR thông tin DEMO/);assert.match(demo,/không chuyển tiền thật/);assert.match(demo,/DH000100/);assert.match(demo,/Chỉ hiển thị khi bật QR thật/);assert.doesNotMatch(demo,/0000000000/);
- const live=render({amount:'230000.00',content:'DH000100',config:{mode:'live',bankName:'TEST BANK',bankBin:'999999',accountName:'TEST ONLY ACCOUNT',accountNumber:'0000000000'}});assert.match(live,/QR VietQR chuyển khoản/);assert.match(live,/TEST ONLY ACCOUNT/);assert.match(live,/0000000000/);assert.match(live,/Sau khi chuyển khoản, shop sẽ kiểm tra/);
+ const live=render({amount:'230000.00',content:'DH000100',config:{mode:'live',bankName:'TEST BANK',bankBin:'999999',accountName:'TEST ONLY ACCOUNT',accountNumber:'0000000000'}});assert.match(live,/QR VietQR chuyển khoản/);assert.match(live,/TEST ONLY ACCOUNT/);assert.match(live,/0000000000/);assert.match(live,/Trạng thái sẽ tự cập nhật khi giao dịch được đối soát/);
 });
 test('actual order detail guide shows only valid transfer amount and hides QR for COD, paid, cancelled or blocked orders',async()=>{
  const React=require(path.join(root,'node_modules/react'));const c=await constants;
  const source=fs.readFileSync(path.join(root,'src/pages/OrderDetail.jsx'),'utf8');
  const start=source.indexOf('function BankTransferGuide');const end=source.indexOf('function OrderDetail()',start);
- const render=await compile(source.slice(start,end),{...c,formatCurrency:value=>String(value),BankTransferQr:props=>React.createElement('aside',{'data-amount':props.amount,'data-code':props.content,'data-mode':props.config?.mode})},'BankTransferGuide');
+ const getOrderStatusClass=status=>['completed','delivered'].includes(status)?'is-success':['cancelled','canceled'].includes(status)?'is-danger':['shipping','delivering','processing','ready'].includes(status)?'is-progress':'is-pending';
+ const render=await compile(source.slice(start,end),{...c,formatCurrency:value=>String(value),getOrderStatusClass,BankTransferQr:props=>React.createElement('aside',{'data-amount':props.amount,'data-code':props.content,'data-mode':props.config?.mode})},'BankTransferGuide');
  const order={order_status:'pending',payment_method:'bank_transfer',order_code:'DH000100',bank_transfer_config:{mode:'demo'},total_amount:'1.00',ordinary_transfer:{mode:'legacy',can_pay:true,amount:'230000.00'}};
  const html=render({order});assert.match(html,/data-amount="230000.00"/);assert.match(html,/data-code="DH000100"/);assert.match(html,/data-mode="demo"/);
  for(const patch of [

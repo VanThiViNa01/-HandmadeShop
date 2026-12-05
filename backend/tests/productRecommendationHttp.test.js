@@ -33,10 +33,12 @@ test('public for-you endpoint works for guests and only returns public product f
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.mode, 'popular');
-    assert.deepEqual(body.meta, { source: 'popular', personalized: false, strategy: 'popular_fallback', allocation: { recent_demand: 0, long_term: 0, discovery: 0 }, interest_categories: [] });
+    assert.deepEqual(body.meta, { source: 'popular', personalized: false, strategy: 'popular_fallback', allocation: { by_category: [], popular_fallback: 0 }, interest_categories: [] });
     assert.deepEqual(body.interest_categories, []);
     assert.ok(body.data[0].reason);
     assert.ok(body.data.length > 0);
+    assert.ok(body.data.length <= 5);
+    assert.ok(body.data.every((product) => product.is_favorited === false));
     assert.equal('email' in body.data[0], false);
     assert.equal('user_id' in body.data[0], false);
     assert.equal(app.calls.some((call) => call.sql.includes('activity.signal_strength')), false);

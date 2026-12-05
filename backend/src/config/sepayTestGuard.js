@@ -2,10 +2,10 @@
 
 const EXPECTED = Object.freeze({
     host: '127.0.0.1',
-    port: 13307,
+    port: 13308,
     database: 'handmade_sepay_test',
     user: 'sepay_test_app',
-    datadir: 'd:/handmadeshop_sepaytest/instance_20261122/data',
+    datadir: 'd:/handmadeshop_sepaytest/instance_20261203_v2/data',
     httpPort: 13000,
     bindHost: '127.0.0.1'
 });
@@ -71,12 +71,12 @@ function isAllowedGrant(grantText) {
 
 function assertIdentity(identity) {
     const currentUser = String(identity?.current_user || '');
-    const actualAccount = currentUser.split('@')[0].replace(/^['`]|['`]$/g, '');
+    const actualAccount = currentUser.replace(/[`']/g, '').toLowerCase();
     const actualRole = String(identity?.current_role ?? 'NONE').toUpperCase();
     if (Number(identity?.port) !== EXPECTED.port
         || String(identity?.database_name || '') !== EXPECTED.database
         || normalizeDatadir(identity?.datadir) !== EXPECTED.datadir
-        || actualAccount !== EXPECTED.user
+        || actualAccount !== `${EXPECTED.user}@${EXPECTED.host}`
         || !['NONE', 'NULL', ''].includes(actualRole)) {
         throw failure('SEPAY_TEST_IDENTITY_MISMATCH');
     }

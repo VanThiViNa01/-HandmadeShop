@@ -94,6 +94,12 @@ test('maps quota, capacity, auth, plan, rate limit, input, timeout and provider 
     assert.equal(classifyCloudflareError({ status: 429, codes: [3036] }).code, 'AI_QUOTA_EXHAUSTED');
     assert.equal(classifyCloudflareError({ status: 429, codes: [3040] }).code, 'AI_PROVIDER_BUSY');
     assert.equal(classifyCloudflareError({ status: 401 }).code, 'AI_PROVIDER_AUTH_FAILED');
+    const tokenRejected = classifyCloudflareError({ status: 401, codes: [1000] });
+    assert.equal(tokenRejected.code, 'AI_PROVIDER_AUTH_FAILED');
+    assert.equal(tokenRejected.diagnosticCode, 'CLOUDFLARE_AUTH_FAILED');
+    const tokenScope = classifyCloudflareError({ status: 401, codes: [10000] });
+    assert.equal(tokenScope.code, 'AI_ACCESS_DENIED');
+    assert.equal(tokenScope.diagnosticCode, 'CLOUDFLARE_TOKEN_SCOPE_REQUIRED');
     assert.equal(classifyCloudflareError({ status: 403, codes: [5035] }).code, 'AI_MODEL_PLAN_REQUIRED');
     assert.equal(classifyCloudflareError({ status: 403 }).code, 'AI_ACCESS_DENIED');
     assert.equal(classifyCloudflareError({ status: 429 }).code, 'AI_RATE_LIMITED');

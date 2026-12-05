@@ -106,6 +106,7 @@ function createHarness(productOverrides = {}, reviewOverrides = {}) {
       onMessage?.(response.data.message)
     },
   }
+  globalThis.__pdRecommendationContext = { recordRecommendationInteraction() {} }
 
   return { hooks, calls, navigations, api }
 }
@@ -130,6 +131,7 @@ async function loadComponent() {
     .replace("import { startBuyNow } from '../utils/buyNow'", 'const startBuyNow=globalThis.__pdStartBuyNow')
     .replace("import { getCategoryAwareRecommendations } from '../utils/recommendProducts'", 'const getCategoryAwareRecommendations=globalThis.__pdRecommendations')
     .replace("import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'", 'const {applyFavoriteChange,getProductBadge,getProductRatingText,toggleProductFavorite}=globalThis.__pdFavoriteHelpers')
+    .replace("import { recordRecommendationInteraction } from '../utils/recommendationContext'", 'const {recordRecommendationInteraction}=globalThis.__pdRecommendationContext')
     .replace("import './ProductDetail.css'", '')
   const transformed = await transformWithOxc(source, 'ProductDetail.jsx', { jsx: { runtime: 'classic' } })
   const reactUrl = pathToFileURL(require.resolve('react')).href
@@ -143,7 +145,7 @@ function render(Component, harness) {
 }
 
 function clearGlobals() {
-  for (const key of ['__pdHooks', '__pdRouter', '__pdApi', '__pdGetImageSrc', '__pdStartBuyNow', '__pdRecommendations', '__pdFavoriteHelpers']) delete globalThis[key]
+  for (const key of ['__pdHooks', '__pdRouter', '__pdApi', '__pdGetImageSrc', '__pdStartBuyNow', '__pdRecommendations', '__pdFavoriteHelpers', '__pdRecommendationContext']) delete globalThis[key]
 }
 
 test('product detail uses real gallery data and preserves purchase, favorite, review and custom-request actions', async () => {

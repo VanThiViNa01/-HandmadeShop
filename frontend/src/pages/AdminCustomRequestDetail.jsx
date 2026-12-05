@@ -94,17 +94,31 @@ function AdminCustomRequestDetail() {
     setDepositFlow((current) => current.intent && String(current.intent.custom_request_id) === String(request.id)
       ? { ...current, checking: true, error: '' }
       : { enabled: false, available: null, checking: true, intent: null, error: '' })
-    api.get(`/custom-requests/admin/${request.id}/deposit-intent-capability`)
-      .then(async (capability) => {
+    let inFlight = false
+    const refresh = async () => {
+      if (!active || inFlight || document.visibilityState !== 'visible') return
+      inFlight = true
+      try {
+        const capability = await api.get(`/custom-requests/admin/${request.id}/deposit-intent-capability`)
         if (!active) return
         if (!capability.data?.data?.enabled) { setDepositFlow({ enabled: false, available: false, checking: false, intent: null, error: '' }); return }
         const current = await api.get(`/custom-requests/admin/${request.id}/deposit-intent`)
         const intent = readAdminDepositIntent(current, request.id)
         if (active) setDepositFlow({ enabled: true, available: true, checking: false, intent, error: '' })
-      })
-      .catch(() => { if (active) setDepositFlow({ enabled: false, available: null, checking: false, intent: null,
-        error: 'Không kiểm tra được trạng thái khoản cọc. Tải lại trang trước khi cập nhật yêu cầu.' }) })
-    return () => { active = false }
+        if (intent?.status === 'confirmed' && request.status !== 'converted_to_order') {
+          const latest = await api.get(`/custom-requests/admin/${request.id}`)
+          if (active) setRequest(latest.data.data)
+        }
+      } catch {
+        if (active) setDepositFlow((current) => ({ ...current, checking: false,
+          error: 'Không kiểm tra được trạng thái khoản cọc. Tải lại trang nếu trạng thái chưa cập nhật.' }))
+      } finally { inFlight = false }
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 20000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
   }, [request?.id, request?.status, request?.order])
 
   useEffect(() => {

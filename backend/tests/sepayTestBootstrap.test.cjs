@@ -12,10 +12,10 @@ const {
 } = require('../src/config/sepayTestGuard');
 
 const baseIdentity = {
-    port: 13307,
-    datadir: 'D:\\HandmadeShop_SePayTest\\instance_20261122\\data\\',
+    port: 13308,
+    datadir: 'D:\\HandmadeShop_SePayTest\\instance_20261203_v2\\data\\',
     database_name: 'handmade_sepay_test',
-    current_user: 'sepay_test_app@localhost',
+    current_user: 'sepay_test_app@127.0.0.1',
     current_role: 'NONE'
 };
 
@@ -32,7 +32,7 @@ test('pins all DB and HTTP targets to SePay Test and consumes the dedicated pass
     configureSepayTestEnvironment(env);
     assert.equal(env.SEPAY_TEST_MODE, '1');
     assert.equal(env.DB_HOST, '127.0.0.1');
-    assert.equal(env.DB_PORT, '13307');
+    assert.equal(env.DB_PORT, '13308');
     assert.equal(env.DB_NAME, 'handmade_sepay_test');
     assert.equal(env.DB_USER, 'sepay_test_app');
     assert.equal(env.DB_PASSWORD, 'test-only-fake-password');
@@ -48,13 +48,15 @@ test('requires the dedicated test password and rejects incomplete/mismatched pro
 });
 
 test('normalizes the expected Windows datadir without accepting another instance', () => {
-    assert.equal(normalizeDatadir(baseIdentity.datadir), 'd:/handmadeshop_sepaytest/instance_20261122/data');
+    assert.equal(normalizeDatadir(baseIdentity.datadir), 'd:/handmadeshop_sepaytest/instance_20261203_v2/data');
     assert.doesNotThrow(() => assertIdentity(baseIdentity));
     for (const patch of [
         { port: 3306 },
         { database_name: 'handmade_shop' },
         { datadir: 'D:\\other\\data' },
         { current_user: 'root@localhost' },
+        { current_user: 'sepay_test_app@localhost' },
+        { current_user: 'sepay_test_app@%' },
         { current_role: 'admin_role' }
     ]) {
         assert.throws(() => assertIdentity({ ...baseIdentity, ...patch }), { code: 'SEPAY_TEST_IDENTITY_MISMATCH' });

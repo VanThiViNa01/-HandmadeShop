@@ -5,7 +5,7 @@ const ADMIN_EVENT_LIMIT = 20
 async function listSePayEventsForOrder(db, { orderId, orderCode }) {
   try {
     const [rows] = await db.execute(`SELECT id, provider, environment, transaction_id,
-      transfer_type, transfer_amount, payment_code, processing_status, review_status,
+      transfer_type, transfer_amount, payment_code, payment_stage_snapshot, processing_status, review_status,
       review_reason, received_at, processed_at
       FROM payment_provider_events
       WHERE order_id_snapshot = ? OR order_code_snapshot = ? OR payment_code = ?

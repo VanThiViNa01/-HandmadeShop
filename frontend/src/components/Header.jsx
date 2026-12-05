@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { buildProductSearchUrl } from '../utils/productSearch'
+import { recordRecommendationSearch } from '../utils/recommendationContext'
 import NotificationBell from './NotificationBell'
 import AccountMenu from './AccountMenu'
 import './Header.css'
@@ -80,6 +81,7 @@ function Header() {
 
   const handleProductSearch = (event) => {
     event.preventDefault()
+    recordRecommendationSearch(productSearch)
     navigate(buildProductSearchUrl(productSearch))
   }
 

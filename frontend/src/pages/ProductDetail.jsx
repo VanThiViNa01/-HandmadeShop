@@ -4,6 +4,7 @@ import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
 import { startBuyNow } from '../utils/buyNow'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
+import { recordRecommendationInteraction } from '../utils/recommendationContext'
 import './ProductDetail.css'
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
@@ -22,6 +23,7 @@ const VIEW_REQUEST_COOLDOWN_MS = 30 * 60 * 1000
 
 const recordProductView = (productId) => {
   const token = localStorage.getItem('token')
+  recordRecommendationInteraction('view', productId, { notify: !token })
   if (!token) return
 
   let user = null
@@ -174,6 +176,7 @@ function ProductDetail() {
     try {
       setAddingRelatedProductId(item.id)
       await api.post('/cart/items', { product_id: item.id, quantity: 1 })
+      recordRecommendationInteraction('cart', item.id, { notify: false })
       window.dispatchEvent(new Event('cartChanged'))
       setMessage('Đã thêm sản phẩm gợi ý vào giỏ hàng.')
     } catch (requestError) {
@@ -199,6 +202,7 @@ function ProductDetail() {
     try {
       setIsAdding(true)
       const response = await api.post('/cart/items', { product_id: product.id, quantity: safeQuantity })
+      recordRecommendationInteraction('cart', product.id, { notify: false })
       window.dispatchEvent(new Event('cartChanged'))
       setMessage(response.data.message || 'Đã thêm sản phẩm vào giỏ hàng.')
     } catch (requestError) {

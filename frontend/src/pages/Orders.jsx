@@ -4,6 +4,7 @@ import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
 import { getCategoryAwareRecommendations } from '../utils/recommendProducts'
 import { notifyOrderCompleted } from '../utils/recommendationEvents'
+import { recordRecommendationInteraction } from '../utils/recommendationContext'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
 import './Orders.css'
 
@@ -212,6 +213,7 @@ function Orders() {
     try {
       setAddingProductId(product.id)
       await api.post('/cart/items', { product_id: product.id, quantity: 1 })
+      recordRecommendationInteraction('cart', product.id, { notify: false })
       window.dispatchEvent(new Event('cartChanged'))
       setMessage('Đã thêm sản phẩm vào giỏ hàng.')
     } catch (requestError) {

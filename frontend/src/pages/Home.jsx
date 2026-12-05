@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
 import { startBuyNow } from '../utils/buyNow'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
+import { formatVoucherExpiry, formatVoucherOffer, formatVoucherVnd, getVoucherProgramLabel } from '../utils/voucherDisplay'
+import { getRecommendationContext, recordRecommendationInteraction } from '../utils/recommendationContext'
 import './HomeCategories.css'
 import './HomeVouchers.css'
 import './HomeRecommendations.css'
@@ -127,9 +129,15 @@ const getRecommendationIdentity = () => {
   }
 }
 
-const getVoucherOfferText = (voucher) => voucher.discount_type === 'percent'
-  ? `Giảm ${Number(voucher.discount_value)}%`
-  : `Giảm ${formatCurrency(voucher.discount_value)}`
+const VoucherTypeIcon = ({ type }) => {
+  if (type === 'free_shipping') {
+    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z"/><circle cx="7.5" cy="18" r="1.5"/><circle cx="18" cy="18" r="1.5"/></svg>
+  }
+  if (type === 'percent') {
+    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 16 8-8M8.3 8.4h.1M15.6 15.7h.1" strokeWidth="2.7"/></svg>
+  }
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.6 13.2 13.2 20.6a2 2 0 0 1-2.8 0L3.4 13.6a2 2 0 0 1 0-2.8l7.4-7.4a2 2 0 0 1 1.4-.6h6.4a2 2 0 0 1 2 2v6.4a2 2 0 0 1 0 2Z"/><circle cx="16.5" cy="7.5" r="1"/></svg>
+}
 
 const getRecommendationIcon = (reasonCode = '') => {
   if (reasonCode.includes('favorite')) return 'favorite'
@@ -164,8 +172,6 @@ function Home() {
   const [recommendationProducts, setRecommendationProducts] = useState([])
   const [recommendationMode, setRecommendationMode] = useState(null)
   const [recommendationInterests, setRecommendationInterests] = useState([])
-  const recommendationTrackRef = useRef(null)
-  const [recommendationScroll, setRecommendationScroll] = useState({ canGoBack: false, canGoForward: false })
   const [publicVouchers, setPublicVouchers] = useState([])
   const [copiedVoucherCode, setCopiedVoucherCode] = useState('')
   const [homeCategories, setHomeCategories] = useState(fallbackCategories)
@@ -218,15 +224,15 @@ function Home() {
       setRecommendationMode(null)
       setRecommendationInterests([])
 
-      api.get('/recommendations/for-you')
+      api.get('/recommendations/for-you', { params: { context: JSON.stringify(getRecommendationContext()) } })
         .then((response) => {
           if (!active || currentRequestId !== requestId || identity !== getRecommendationIdentity()) return
           const data = Array.isArray(response.data?.data) ? response.data.data : []
           const source = response.data?.meta?.source || response.data?.mode
-          setRecommendationProducts(data.slice(0, 6))
+          setRecommendationProducts(data.slice(0, 5))
           setRecommendationMode(source === 'personalized' ? 'personalized' : 'popular')
           setRecommendationInterests(source === 'personalized' && Array.isArray(response.data?.interest_categories)
-            ? response.data.interest_categories.slice(0, 3)
+            ? response.data.interest_categories.slice(0, 10)
             : [])
         })
         .catch(() => {
@@ -264,35 +270,6 @@ function Home() {
     }
   }, [])
 
-  useEffect(() => {
-    const track = recommendationTrackRef.current
-    if (!track) return undefined
-
-    const updateScrollControls = () => {
-      const maxScrollLeft = Math.max(0, track.scrollWidth - track.clientWidth)
-      setRecommendationScroll({
-        canGoBack: track.scrollLeft > 2,
-        canGoForward: maxScrollLeft - track.scrollLeft > 2,
-      })
-    }
-
-    updateScrollControls()
-    track.addEventListener('scroll', updateScrollControls, { passive: true })
-    window.addEventListener('resize', updateScrollControls)
-    return () => {
-      track.removeEventListener('scroll', updateScrollControls)
-      window.removeEventListener('resize', updateScrollControls)
-    }
-  }, [recommendationProducts.length, recommendationMode])
-
-  const scrollRecommendations = (direction) => {
-    const track = recommendationTrackRef.current
-    const firstCard = track?.querySelector('.home-recommendations__card')
-    if (!track || !firstCard) return
-    const gap = Number.parseFloat(window.getComputedStyle(track).columnGap) || 0
-    track.scrollBy({ left: direction * (firstCard.getBoundingClientRect().width + gap), behavior: 'smooth' })
-  }
-
   const handleAddToCart = async (product) => {
     setMessage('')
     setError('')
@@ -313,6 +290,7 @@ function Home() {
         product_id: product.id,
         quantity: 1,
       })
+      recordRecommendationInteraction('cart', product.id, { notify: false })
       window.dispatchEvent(new Event('cartChanged'))
 
       setMessage('Đã thêm sản phẩm vào giỏ hàng.')
@@ -352,7 +330,10 @@ function Home() {
         product,
         api,
         navigate,
-        onSuccess: (favorite) => setFeaturedProducts((current) => applyFavoriteChange(current, favorite)),
+        onSuccess: (favorite) => {
+          setFeaturedProducts((current) => applyFavoriteChange(current, favorite))
+          setRecommendationProducts((current) => applyFavoriteChange(current, favorite))
+        },
         onMessage: setMessage,
         onError: setError,
       })
@@ -441,6 +422,54 @@ function Home() {
         </div>
       </section>
 
+      {recommendationProducts.length > 0 && recommendationMode && <section className="home-recommendations" aria-labelledby="home-recommendations-title">
+        <div className="home-shell">
+          <div className="home-section-head split home-recommendations__head">
+            <div>
+              <h2 id="home-recommendations-title">{recommendationMode === 'personalized' ? 'Gợi ý dành riêng cho bạn' : 'Có thể bạn sẽ thích'}</h2>
+              <p>{recommendationMode === 'personalized'
+                ? 'Những món len phù hợp với sở thích của bạn.'
+                : 'Một vài món len được nhiều khách hàng yêu thích.'}</p>
+              {recommendationMode === 'personalized' && recommendationInterests.length > 0 && <div className="home-recommendations__interests" aria-label="Danh mục bạn quan tâm">
+                {recommendationInterests.map((category) => <span className="home-recommendations__interest-chip" key={category.category_id}>{category.category_name}</span>)}
+              </div>}
+            </div>
+            <Link className="home-recommendations__explore" to="/products">Khám phá thêm</Link>
+          </div>
+          <div className="home-product-grid home-recommendations__grid" role="region" aria-label="Danh sách sản phẩm gợi ý">
+            {recommendationProducts.slice(0, 5).map((product) => {
+              const badge = getProductBadge(product)
+              return (
+              <article className="home-product-card home-product-card-new" key={product.id}>
+                <Link className="home-product-image home-product-image-new" to={`/products/${product.id}`} aria-label={`Xem ${product.name}`}>
+                  {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} loading="lazy" /> : <span>Len Handmade</span>}
+                  <button className={`home-product-favorite ${product.is_favorited ? 'is-favorited' : ''}`} type="button" disabled={favoritingProductId === product.id} onClick={(event) => handleToggleFavorite(event, product)}>{product.is_favorited ? '♥ Đã thích' : '♡ Yêu thích'}</button>
+                  {badge && <span className="home-product-soldout">{badge}</span>}
+                </Link>
+                <div className="home-product-info home-product-info-new">
+                  <small>{product.category_name || 'Len Handmade'}</small>
+                  <h3>{product.name}</h3>
+                  <p className="home-recommendations__reason"><span><RecommendationReasonIcon reasonCode={product.reason_code} /></span>{product.reason || 'Sản phẩm được cửa hàng giới thiệu'}</p>
+                  <div className="home-product-price-row">
+                    <strong>{formatCurrency(product.price)}</strong>
+                    <span>{getProductRatingText(product)}</span>
+                  </div>
+                  <div className="home-product-action-row">
+                    <button className="home-cart-button" type="button" disabled={addingProductId === product.id || Number(product.stock_quantity || 0) < 1} onClick={() => handleAddToCart(product)}>
+                      {addingProductId === product.id ? 'Đang thêm…' : 'Thêm giỏ'}
+                    </button>
+                    <button className="home-buy-button" type="button" disabled={addingProductId === product.id || buyingProductId === product.id || Number(product.stock_quantity || 0) < 1} onClick={() => handleBuyNow(product)}>
+                      {buyingProductId === product.id ? 'Đang chuyển…' : 'Mua ngay'}
+                    </button>
+                  </div>
+                </div>
+              </article>
+              )
+            })}
+          </div>
+        </div>
+      </section>}
+
       <section className="home-products">
         <div className="home-shell">
           <div className="home-section-head split">
@@ -513,19 +542,33 @@ function Home() {
           </div>
           <div className={`home-voucher-grid ${publicVouchers.length === 1 ? 'is-single' : ''}`}>
             {publicVouchers.map((voucher) => (
-              <article className="home-voucher-card" key={voucher.code}>
-                <div className="home-voucher-card__topline">
-                  <span className="home-voucher-card__tag">Ưu đãi Len Nhà Mình</span>
-                  <span className="home-voucher-card__amount">{getVoucherOfferText(voucher)}</span>
+              <article className={`home-voucher-card home-voucher-card--${voucher.discount_type}`} key={voucher.code}>
+                <div className="home-voucher-card__top">
+                  <div className="home-voucher-card__program">
+                    <span className="home-voucher-card__icon"><VoucherTypeIcon type={voucher.discount_type} /></span>
+                    <span>{getVoucherProgramLabel(voucher.discount_type)}</span>
+                  </div>
+                  <strong className="home-voucher-card__amount">{formatVoucherOffer(voucher)}</strong>
+                  <p>{voucher.discount_type === 'free_shipping' ? 'Ưu đãi phí giao hàng cho đơn hàng của bạn.' : 'Áp dụng theo điều kiện của chương trình.'}</p>
                 </div>
+
+                <span className="home-voucher-card__perforation" aria-hidden="true" />
+
                 <div className="home-voucher-card__details">
-                  {voucher.discount_type === 'percent' && Number(voucher.max_discount_amount) > 0 && <span>Giảm tối đa {formatCurrency(voucher.max_discount_amount)}</span>}
-                  <span>Đơn tối thiểu {formatCurrency(voucher.min_order_amount)}</span>
+                  <div className="home-voucher-card__conditions">
+                    <span><small>Đơn tối thiểu</small><strong>{formatVoucherVnd(voucher.min_order_amount)}</strong></span>
+                    {Number(voucher.max_discount_amount) > 0 && <span><small>{voucher.discount_type === 'free_shipping' ? 'Phí ship tối đa' : 'Giảm tối đa'}</small><strong>{formatVoucherVnd(voucher.max_discount_amount)}</strong></span>}
+                    {voucher.expires_at && <span className="home-voucher-card__expiry"><small>Hạn dùng đến</small><strong>{formatVoucherExpiry(voucher.expires_at)}</strong></span>}
+                  </div>
+                  <div className="home-voucher-card__code-row">
+                    <span>Mã ưu đãi</span>
+                    <code>{voucher.code}</code>
+                  </div>
                   <div className="home-voucher-card__actions">
                     <button type="button" onClick={() => handleCopyVoucherCode(voucher.code)} aria-label={`Sao chép mã ${voucher.code}`}>
-                      <code>{voucher.code}</code><span>{copiedVoucherCode === voucher.code ? 'Đã sao chép' : 'Sao chép mã'}</span>
+                      {copiedVoucherCode === voucher.code ? 'Đã sao chép' : 'Sao chép mã'}
                     </button>
-                    <Link to="/products">Dùng ngay <span aria-hidden="true">→</span></Link>
+                    <Link to="/products">Dùng ngay <span aria-hidden="true">↗</span></Link>
                   </div>
                 </div>
               </article>
@@ -688,61 +731,7 @@ function Home() {
         </div>
       </section>
 
-      {recommendationProducts.length > 0 && recommendationMode && <section className="home-recommendations" aria-labelledby="home-recommendations-title">
-        <div className="home-shell">
-          <div className="home-recommendations__head">
-            <div className="home-recommendations__intro">
-              <span className="home-recommendations__eyebrow">
-                <i aria-hidden="true">✳</i>
-                {recommendationMode === 'personalized' ? 'ĐƯỢC CHỌN THEO SỞ THÍCH' : 'ĐƯỢC KHÁCH HÀNG YÊU THÍCH'}
-              </span>
-              <h2 id="home-recommendations-title">{recommendationMode === 'personalized' ? 'Gợi ý dành riêng cho bạn' : 'Có thể bạn sẽ thích'}</h2>
-              <p>{recommendationMode === 'personalized'
-                ? 'Những món len gần với điều bạn đã quan tâm.'
-                : 'Một vài món len được nhiều khách hàng yêu thích.'}</p>
-              {recommendationMode === 'personalized' && recommendationInterests.length > 0 && <div className="home-recommendations__interests" aria-label="Danh mục bạn quan tâm">
-                <span>Bạn quan tâm</span>
-                {recommendationInterests.map((category) => <span className="home-recommendations__interest-chip" key={category.category_id}>{category.category_name}</span>)}
-              </div>}
-            </div>
-            <div className="home-recommendations__actions">
-              <div className="home-recommendations__arrows" role="group" aria-label="Điều hướng sản phẩm gợi ý">
-                {recommendationScroll.canGoBack && <button type="button" aria-label="Xem sản phẩm trước" onClick={() => scrollRecommendations(-1)}>‹</button>}
-                {recommendationScroll.canGoForward && <button type="button" aria-label="Xem sản phẩm tiếp theo" onClick={() => scrollRecommendations(1)}>›</button>}
-              </div>
-              <Link className="home-recommendations__explore" to="/products">
-                <span>Khám phá thêm</span>
-                <i aria-hidden="true">↗</i>
-              </Link>
-            </div>
-          </div>
-          <div ref={recommendationTrackRef} className="home-recommendations__grid" role="region" aria-label="Danh sách sản phẩm gợi ý" tabIndex={0}>
-            {recommendationProducts.map((product, index) => (
-              <article className={`home-recommendations__card home-product-card home-product-card-new${index === 0 ? ' is-featured' : ''}`} key={product.id}>
-                <Link className="home-recommendations__image home-product-image home-product-image-new" to={`/products/${product.id}`} aria-label={`Xem ${product.name}`}>
-                  {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} loading="lazy" /> : <span>Len Handmade</span>}
-                </Link>
-                <div className="home-recommendations__details home-product-info home-product-info-new">
-                  <small>{product.category_name || 'Len Handmade'}</small>
-                  <h3><Link className="home-recommendations__name" to={`/products/${product.id}`}>{product.name}</Link></h3>
-                  <p className="home-recommendations__reason"><span><RecommendationReasonIcon reasonCode={product.reason_code} /></span>{product.reason || 'Sản phẩm được cửa hàng giới thiệu'}</p>
-                  <div className="home-product-price-row home-recommendations__price-row">
-                    <strong>{formatCurrency(product.price)}</strong>
-                  </div>
-                  <div className="home-product-action-row home-recommendations__action-row">
-                    <button className="home-cart-button" type="button" disabled={addingProductId === product.id || Number(product.stock_quantity || 0) < 1} onClick={() => handleAddToCart(product)}>
-                      {addingProductId === product.id ? 'Đang thêm…' : 'Thêm giỏ'}
-                    </button>
-                    <button className="home-buy-button" type="button" disabled={addingProductId === product.id || buyingProductId === product.id || Number(product.stock_quantity || 0) < 1} onClick={() => handleBuyNow(product)}>
-                      {buyingProductId === product.id ? 'Đang chuyển…' : 'Mua ngay'}
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>}
+
     </main>
   )
 }

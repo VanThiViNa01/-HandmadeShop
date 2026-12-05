@@ -44,13 +44,30 @@ test('recommendation behavior query uses only the user id in a verified JWT', as
         assert.match(viewHistory.sql, /LEAST\(GREATEST\(history\.view_count - 1, 0\), 2\) \* 0\.25/);
         assert.match(viewHistory.sql, /history\.last_viewed_at AS event_at/);
         assert.equal(res.body.mode, 'personalized');
-        assert.equal(res.body.meta.strategy, 'hybrid');
-        assert.deepEqual(res.body.meta.allocation, { recent_demand: 1, long_term: 0, discovery: 0 });
+        assert.equal(res.body.meta.strategy, 'accumulated_multi_interest');
+        assert.equal(res.body.meta.allocation.by_category.length, 1);
+        assert.equal(res.body.meta.allocation.by_category[0].count, 1);
+        assert.equal(res.body.meta.allocation.popular_fallback, 0);
         assert.deepEqual(res.body.interest_categories, [{ category_id: 1, category_name: 'Thú bông' }]);
+        assert.ok(res.body.data.length <= 5);
+        assert.equal(typeof res.body.data[0].is_favorited, 'boolean');
         assert.ok(res.body.data[0].reason);
         assert.equal('user_id' in res.body.data[0], false);
         assert.equal('email' in res.body.data[0], false);
     });
+});
+
+test('for-you marks favorites only from the current user signal rows', async () => {
+    const product = { id: 2, category_id: 1, category_name: 'Thú len', name: 'Gấu len', description: 'Thú bông len', price: 120000, stock_quantity: 3, status: 'active', favorite_count: 2, total_sold: 1 };
+    const database = { async execute(sql) {
+        if (sql.includes('activity.signal_strength')) return [[{ ...product, signal_strength: 5, behavior_type: 'favorite', event_at: new Date() }]];
+        if (sql.includes('product_view_history')) return [[]];
+        return [[product]];
+    } };
+    const controller = createRecommendationController({ database, readUserId: () => 7 });
+    const res = responseRecorder();
+    await controller.getForYou({ headers: {}, query: {} }, res);
+    assert.equal(res.body.data[0].is_favorited, true);
 });
 
 test('a newly registered customer without interactions gets popular fallback', async () => {
@@ -123,6 +140,36 @@ test('two verified accounts rank from their own category signals', async () => {
         assert.equal(second.body.mode, 'personalized');
         assert.equal(first.body.data[0].id, 2);
         assert.equal(second.body.data[0].id, 4);
+    });
+});
+
+test('client recommendation context contributes only catalog-validated signals and searches', async () => {
+    await withJwtSecret(async () => {
+        const calls = [];
+        const database = { async execute(sql, params = []) {
+            calls.push({ sql, params });
+            if (sql.includes('activity.signal_strength') || sql.includes('product_view_history')) return [[]];
+            return [[
+                { id: 2, category_id: 1, category_name: 'Thú len', name: 'Gấu len', description: 'Thú len móc', price: 100000, stock_quantity: 2, status: 'active', favorite_count: 0, total_sold: 0 },
+                { id: 3, category_id: 2, category_name: 'Hoa len', name: 'Hoa len', description: 'Bó hoa móc', price: 400000, stock_quantity: 2, status: 'active', favorite_count: 0, total_sold: 0 },
+            ]];
+        } };
+        const controller = createRecommendationController({ database });
+        const res = responseRecorder();
+        const now = Date.now();
+        const context = JSON.stringify({
+            interactions: [
+                { product_id: 2, behavior_type: 'view', event_at: new Date(now - 1000).toISOString() },
+                { product_id: 99999, behavior_type: 'favorite', event_at: new Date(now - 1000).toISOString() },
+                { product_id: 3, behavior_type: 'order', event_at: new Date(now - 1000).toISOString() },
+            ],
+            searches: [{ query: 'hoa len', event_at: new Date(now - 1000).toISOString() }],
+        });
+        await controller.getForYou({ headers: {}, query: { context } }, res);
+        assert.equal(res.body.mode, 'personalized');
+        assert.deepEqual(new Set(res.body.interest_categories.map((entry) => entry.category_id)), new Set([1, 2]));
+        assert.equal(res.body.data.some((entry) => entry.id === 99999), false);
+        assert.equal(calls.some((call) => call.sql.includes('activity.signal_strength')), false);
     });
 });
 

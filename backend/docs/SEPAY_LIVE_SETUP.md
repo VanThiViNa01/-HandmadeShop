@@ -9,12 +9,14 @@ Backend thường nạp cấu hình từ môi trường của tiến trình; `se
 | Tên biến | Cách source sử dụng | Điều kiện |
 |---|---|---|
 | `SEPAY_LIVE_MODE` | Route Live chỉ được mount nếu giá trị đúng là `1` và cấu hình Live hợp lệ tại lúc backend khởi động. | Để tắt: không đặt thành `1` (nên dùng `0` để thể hiện rõ). Chỉ bật sau một phê duyệt riêng. |
+| `SEPAY_LIVE_PAYMENT_SCOPE` | Phạm vi xác nhận: `trial` (mặc định an toàn, cần mã allowlist) hoặc `ready_made` (mọi đơn bán sẵn đủ điều kiện). | Chỉ chuyển sang `ready_made` sau khi được phê duyệt; không có giá trị này thì source giữ `trial`. Handmade luôn bị từ chối tự động. |
 | `SEPAY_LIVE_WEBHOOK_SECRET` | Khóa bí mật HMAC-SHA256 dùng để xác thực chữ ký SePay trên raw request body. | Ít nhất 16 ký tự theo kiểm tra source; nên tạo tối thiểu 32 byte ngẫu nhiên mật mã học. |
 | `SEPAY_LIVE_BANK_ACCOUNT_NUMBER` | Tài khoản nhận kỳ vọng; phải khớp chính xác `accountNumber` trong giao dịch webhook. | Chỉ chữ số, dài 6–19 ký tự theo kiểm tra source. Không ghi số tài khoản vào tài liệu, log hoặc báo cáo. |
+| `SEPAY_LIVE_TRIAL_ORDER_CODE` | Chỉ dùng ở scope `trial`: mã đơn duy nhất được phép tự động xác nhận. | Phải là mã đơn bán sẵn chính xác dạng `DH` + 6–30 chữ số. Thiếu hoặc sai định dạng sẽ khóa route Live ở scope trial. |
 
 Source xác thực `X-SePay-Timestamp` và `X-SePay-Signature`, kiểm tra timestamp trong khoảng ±5 phút, rồi tính HMAC-SHA256 trên `{timestamp}.{raw_body}` bằng so sánh constant-time. Route nhận raw JSON trước parser JSON toàn cục. Các quy tắc này phù hợp với [tài liệu xác thực webhook chính thức của SePay](https://developer.sepay.vn/vi/sepay-webhooks/xac-thuc).
 
-Live route chỉ được mount khi `SEPAY_LIVE_MODE=1`, `SEPAY_LIVE_WEBHOOK_SECRET` đạt độ dài tối thiểu và `SEPAY_LIVE_BANK_ACCOUNT_NUMBER` đúng định dạng. Thay biến môi trường sau khi tiến trình đã chạy không tự cập nhật route; backend cần được khởi động lại có kiểm soát để nạp cấu hình mới.
+Live route chỉ được mount khi `SEPAY_LIVE_MODE=1` và secret/account hợp lệ. Scope mặc định là `trial`, cần `SEPAY_LIVE_TRIAL_ORDER_CODE`; mở rộng chỉ xảy ra với giá trị tường minh `SEPAY_LIVE_PAYMENT_SCOPE=ready_made`. Dù ở scope nào, source chỉ nhận đơn bán sẵn đang pending, bank transfer, không có yêu cầu hủy, đúng một payment full chưa trả và số tiền khớp tuyệt đối. Handmade, COD và đơn đã xử lý không được tự xác nhận. Thay biến môi trường sau khi tiến trình đã chạy không tự cập nhật route; backend cần được khởi động lại có kiểm soát để nạp cấu hình mới.
 
 ## 2. Tạo và lưu secret an toàn
 

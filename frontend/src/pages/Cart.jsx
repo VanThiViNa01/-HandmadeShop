@@ -5,6 +5,7 @@ import CheckoutProgress from '../components/CheckoutProgress'
 import { getImageSrc } from '../utils/imageUrl'
 import { getCategoryAwareRecommendations } from '../utils/recommendProducts'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
+import { recordRecommendationInteraction } from '../utils/recommendationContext'
 import './CartRecommendations.css'
 import './CartRedesign.css'
 
@@ -213,6 +214,7 @@ function Cart() {
         product_id: product.id,
         quantity: 1,
       })
+      recordRecommendationInteraction('cart', product.id, { notify: false })
       await loadCart()
       setMessage('Đã thêm sản phẩm vào giỏ hàng.')
       window.dispatchEvent(new Event('cartChanged'))

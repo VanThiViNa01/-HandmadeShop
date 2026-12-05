@@ -1,6 +1,8 @@
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
+const crypto = require('node:crypto');
+const fs = require('node:fs');
 const sepayTestMode = process.env.SEPAY_TEST_MODE === '1';
 if (!sepayTestMode) require("dotenv").config();
 const localTransferSimulationDemo = process.env.NODE_ENV === 'development'
@@ -34,6 +36,8 @@ const { createCombinedSampleResolver } = require("./services/handmadeCombinedSam
 const { handleCombinedDesignSamplesUpload, handleCombinedRequestImagesUpload } = require("./middleware/uploadMiddleware");
 
 const app = express();
+let activeHttpServer = null;
+let shutdownStarted = false;
 let sepayTestGuardVerified = false;
 const sepayTestWebhookRoutes = sepayTestMode
     ? require('./routes/sepayWebhookRoutes').createSepayTestWebhookRoutes({
@@ -61,9 +65,13 @@ const combinedRouter = createCombinedProductionRouter({
 });
 
 app.use(cors());
+app.use('/api/webhooks/sepay', (req, res, next) => {
+    if (!sepayTestMode && isLiveKillSwitchActive()) return res.status(404).json({ success: false });
+    return next();
+});
 // The Test-only SePay webhook must capture signed bytes before the global JSON parser.
 if (sepayTestWebhookRoutes) app.use('/api/webhooks/sepay', sepayTestWebhookRoutes);
-// Live is mounted only when explicitly enabled and both Live credentials are valid.
+// Live stays disabled unless its explicit mode, credentials, and mode-specific scope are valid.
 if (sepayLiveWebhookRoutes) app.use('/api/webhooks/sepay', sepayLiveWebhookRoutes);
 app.use(express.json());
 app.use("/uploads", express.static(require("./config/uploadRoot")));
@@ -90,6 +98,82 @@ app.use('/api/admin/ai-image-tests', createHandmadeAdminAiTestRoutes());
 app.get("/", (req, res) => {
     res.json({
         message: "Backend Handmade Shop đang hoạt động"
+    });
+});
+
+function isLoopbackRequest(req) {
+    const address = String(req.socket?.remoteAddress || '').replace(/^::ffff:/i, '');
+    return address === '127.0.0.1' || address === '::1';
+}
+
+function isLiveKillSwitchActive() {
+    const configuredPath = process.env.HANDMADE_SEPAY_LIVE_KILL_SWITCH_PATH;
+    const localAppData = process.env.LOCALAPPDATA || (process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'AppData', 'Local') : '');
+    const killSwitchPath = configuredPath || (localAppData ? path.join(localAppData, 'HandmadeShop', 'sepay-live.disabled') : '');
+    if (!killSwitchPath) return false;
+    try { return fs.existsSync(killSwitchPath); } catch { return true; }
+}
+
+function getRuntimeControlToken() {
+    const fromEnvironment = process.env.HANDMADE_RUNTIME_CONTROL_TOKEN;
+    if (typeof fromEnvironment === 'string' && /^[a-f0-9]{64}$/.test(fromEnvironment)) return fromEnvironment;
+    const localAppData = process.env.LOCALAPPDATA;
+    if (!localAppData) return '';
+    try {
+        const statePath = path.join(localAppData, 'HandmadeShop', 'runtime-state.json');
+        const stateText = fs.readFileSync(statePath, 'utf8').replace(/^\uFEFF/, '');
+        const state = JSON.parse(stateText);
+        return typeof state.controlToken === 'string' && /^[a-f0-9]{64}$/.test(state.controlToken)
+            ? state.controlToken
+            : '';
+    } catch {
+        return '';
+    }
+}
+
+app.get('/api/internal/sepay-runtime-status', (req, res) => {
+    if (!isLoopbackRequest(req)) return res.status(404).json({ success: false });
+    res.set('Cache-Control', 'no-store');
+    const secret = process.env.SEPAY_LIVE_WEBHOOK_SECRET;
+    const account = process.env.SEPAY_LIVE_BANK_ACCOUNT_NUMBER;
+    res.json({
+        success: true,
+        pid: process.pid,
+        liveEnabled: process.env.SEPAY_LIVE_MODE === '1' && !isLiveKillSwitchActive(),
+        liveConfigured: process.env.SEPAY_LIVE_MODE === '1',
+        liveKillSwitchActive: isLiveKillSwitchActive(),
+        testEnabled: sepayTestMode,
+        liveWebhookMounted: Boolean(sepayLiveWebhookRoutes),
+        testWebhookMounted: Boolean(sepayTestWebhookRoutes),
+        secretConfigured: typeof secret === 'string' && secret.length >= 16,
+        receivingAccountConfigured: typeof account === 'string' && /^\d{6,19}$/.test(account),
+        paymentScope: process.env.SEPAY_LIVE_PAYMENT_SCOPE || 'trial',
+        handmadeEnabled: process.env.SEPAY_LIVE_HANDMADE_ENABLED === '1',
+        handmadeScope: process.env.SEPAY_LIVE_HANDMADE_SCOPE || 'trial',
+        shutdownControlReady: Boolean(getRuntimeControlToken()),
+    });
+});
+
+app.post('/api/internal/runtime/shutdown', (req, res) => {
+    const expected = getRuntimeControlToken();
+    const supplied = req.get('x-handmade-runtime-token') || '';
+    const expectedBytes = Buffer.from(typeof expected === 'string' ? expected : '', 'utf8');
+    const suppliedBytes = Buffer.from(supplied, 'utf8');
+    const tokenMatches = expectedBytes.length >= 32
+        && expectedBytes.length === suppliedBytes.length
+        && crypto.timingSafeEqual(expectedBytes, suppliedBytes);
+    expectedBytes.fill(0);
+    suppliedBytes.fill(0);
+    if (!isLoopbackRequest(req) || req.get('origin') || !tokenMatches || !activeHttpServer) {
+        return res.status(404).json({ success: false });
+    }
+    if (shutdownStarted) return res.status(202).json({ success: true });
+    shutdownStarted = true;
+    res.status(202).json({ success: true });
+    setImmediate(() => {
+        activeHttpServer.close(() => {
+            db.end().catch(() => {}).finally(() => process.exit(0));
+        });
     });
 });
 
@@ -124,6 +208,7 @@ async function startServer() {
     }
     return new Promise((resolve, reject) => {
         const server = app.listen(PORT, serverBindHost, () => {
+            activeHttpServer = server;
             console.log(`Server đang chạy tại http://${serverBindHost || 'localhost'}:${PORT}`);
             resolve(server);
         });
@@ -131,9 +216,26 @@ async function startServer() {
     });
 }
 
+function installGracefulShutdown(server) {
+    for (const signal of ['SIGINT', 'SIGTERM']) {
+        process.once(signal, () => {
+            if (shutdownStarted) return;
+            shutdownStarted = true;
+            const timeout = setTimeout(() => process.exit(1), 15000);
+            if (typeof timeout.unref === 'function') timeout.unref();
+            server.close(() => {
+                db.end().catch(() => {}).finally(() => {
+                    clearTimeout(timeout);
+                    process.exit(0);
+                });
+            });
+        });
+    }
+}
+
 if (sepayTestMode) {
     if (require.main === module) {
-        startServer().catch(async (error) => {
+        startServer().then(installGracefulShutdown).catch(async (error) => {
             console.error(`SEPAY_TEST_STARTUP_BLOCKED: ${error?.code || 'PREFLIGHT_FAILED'}`);
             try { await db.end(); } catch { /* keep startup failure output sanitized */ }
             process.exitCode = 1;
@@ -141,8 +243,11 @@ if (sepayTestMode) {
     }
 } else {
     // Preserve the historical behavior for scripts that require server.js.
-    app.listen(PORT, serverBindHost, () => {
-        console.log(`Server đang chạy tại http://${serverBindHost || 'localhost'}:${PORT}`);
+    startServer().then((server) => {
+        if (require.main === module) installGracefulShutdown(server);
+    }).catch((error) => {
+        console.error(`BACKEND_STARTUP_FAILED: ${error?.code || 'SERVER_LISTEN_FAILED'}`);
+        process.exitCode = 1;
     });
 }
 

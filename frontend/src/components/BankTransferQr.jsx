@@ -2,10 +2,27 @@ import { useEffect, useMemo, useState } from 'react'
 import QRCode from 'qrcode'
 import { buildBankTransferQrPayload } from '../constants/payment'
 
-function BankTransferQr({ amount, content, config, title = 'QR VietQR chuyển khoản' }) {
+function BankTransferQr({ amount, content, config, title = 'QR VietQR chuyển khoản', enableCopy = false }) {
   const [qrUrl, setQrUrl] = useState('')
+  const [copyFeedback, setCopyFeedback] = useState('')
   const isLive = config?.mode === 'live'
   const payload = useMemo(() => buildBankTransferQrPayload({ amount, content, config }), [amount, content, config])
+
+  const copyValue = async (label, value) => {
+    if (!enableCopy || value === undefined || value === null || String(value).trim() === '') return
+    try {
+      await navigator.clipboard.writeText(String(value))
+      setCopyFeedback(`Đã sao chép ${label}.`)
+    } catch {
+      setCopyFeedback(`Không thể sao chép ${label}. Vui lòng chọn và sao chép thủ công.`)
+    }
+  }
+
+  const copyButton = (label, value) => enableCopy && value ? (
+    <button className="bank-transfer-copy-button" type="button" onClick={() => copyValue(label, value)}>
+      Sao chép
+    </button>
+  ) : null
 
   useEffect(() => {
     let isMounted = true
@@ -48,15 +65,28 @@ function BankTransferQr({ amount, content, config, title = 'QR VietQR chuyển k
         <dl>
           <div><dt>Ngân hàng</dt><dd>{config?.bankName || 'Chưa bật QR thật'}</dd></div>
           <div><dt>Chủ tài khoản</dt><dd>{isLive ? config.accountName : 'Chỉ hiển thị khi bật QR thật'}</dd></div>
-          <div><dt>STK</dt><dd>{isLive ? config.accountNumber : 'Chỉ hiển thị khi bật QR thật'}</dd></div>
-          <div><dt>Số tiền</dt><dd>{Number(amount || 0).toLocaleString('vi-VN')}đ</dd></div>
-          <div><dt>Nội dung</dt><dd>{content}</dd></div>
+          <div>
+            <dt>Số tài khoản</dt>
+            <dd>{isLive ? config.accountNumber : 'Chỉ hiển thị khi bật QR thật'}</dd>
+            {copyButton('số tài khoản', isLive ? config.accountNumber : '')}
+          </div>
+          <div>
+            <dt>Số tiền</dt>
+            <dd>{Number(amount || 0).toLocaleString('vi-VN')}đ</dd>
+            {copyButton('số tiền', Number(amount || 0))}
+          </div>
+          <div>
+            <dt>Nội dung chuyển khoản</dt>
+            <dd>{content}</dd>
+            {copyButton('nội dung chuyển khoản', content)}
+          </div>
         </dl>
         <p className="order-detail-bank-transfer-notice" role="status">
           {!isLive
             ? 'Thông tin demo, không chuyển tiền thật. QR không xác nhận đã thanh toán.'
-            : 'Sau khi chuyển khoản, shop sẽ kiểm tra giao dịch và xác nhận đã nhận tiền.'}
+            : 'Trạng thái sẽ tự cập nhật khi giao dịch được đối soát. Nếu chưa cập nhật, bạn có thể báo cửa hàng để kiểm tra thủ công.'}
         </p>
+        {copyFeedback && <p className="bank-transfer-copy-feedback" role="status" aria-live="polite">{copyFeedback}</p>}
       </div>
     </div>
   )

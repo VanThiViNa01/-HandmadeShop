@@ -16,7 +16,38 @@ const { assertTierSchemaReady } = require('../src/services/loyaltyService');
     const expectedLoyaltyTables = ['loyalty_accounts','loyalty_point_transactions','loyalty_rewards','loyalty_redemptions','loyalty_settings','loyalty_membership_configs','loyalty_membership_tier_rules','loyalty_membership_config_history'];
     const tableNames = new Set(tables.map((table) => table.table_name));
     const missingLoyaltyTables = expectedLoyaltyTables.filter((name) => !tableNames.has(name));
-    const result = { identity, tableCount: tables.length, engines: [...new Set(tables.map((table) => table.engine))], missingLoyaltyTables, tierEnabled };
+    let sepayEventAudit = { available: false, errorCode: null, groups: [], unresolvedCount: null };
+    try {
+      const [eventGroups] = await connection.query(
+        `SELECT environment, processing_status, review_status, COUNT(*) AS event_count
+         FROM payment_provider_events
+         WHERE provider = ?
+         GROUP BY environment, processing_status, review_status`,
+        ['sepay'],
+      );
+      const groups = eventGroups.map((row) => ({
+        environment: row.environment,
+        processingStatus: row.processing_status,
+        reviewStatus: row.review_status,
+        count: Number(row.event_count),
+      }));
+      const unresolvedCount = groups.reduce((total, row) => {
+        const isUnresolved = row.reviewStatus === 'open'
+          || row.processingStatus === 'received'
+          || (row.processingStatus === 'needs_review' && row.reviewStatus !== 'resolved')
+          || row.processingStatus === 'failed';
+        return total + (isUnresolved ? row.count : 0);
+      }, 0);
+      sepayEventAudit = { available: true, errorCode: null, groups, unresolvedCount };
+    } catch (error) {
+      sepayEventAudit = {
+        available: false,
+        errorCode: error && error.code ? String(error.code) : 'SEPAY_EVENT_AUDIT_FAILED',
+        groups: [],
+        unresolvedCount: null,
+      };
+    }
+    const result = { identity, tableCount: tables.length, engines: [...new Set(tables.map((table) => table.engine))], missingLoyaltyTables, tierEnabled, sepayEventAudit };
     process.stdout.write(`${JSON.stringify(result)}\n`);
     if (identity.db_name !== 'handmade_shop' || Number(identity.db_port) !== 3310 || !String(identity.db_datadir).toLowerCase().includes('instance_3310') || tables.length !== 33 || missingLoyaltyTables.length > 0 || (tierEnabled && tables.some((table) => table.engine !== 'InnoDB'))) process.exitCode = 2;
   } finally {

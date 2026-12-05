@@ -262,6 +262,7 @@ async function listPendingTransferReports(pool = db, { limit = 100 } = {}) {
             FROM ordinary_transfer_reports r
             LEFT JOIN users u ON u.id = r.customer_user_id
             WHERE r.status = 'reported' AND r.order_id IS NOT NULL AND r.payment_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.id = r.payment_id AND p.status = 'paid')
             ORDER BY r.reported_at ASC, r.id ASC LIMIT ?`, [Math.min(Math.max(Number(limit) || 100, 1), 200)]);
         return rows;
     } catch (error) {

@@ -10,6 +10,13 @@ const conflict = (code = 'DEPOSIT_INTENT_CONFLICT', message = 'Khoản cọc đ�
 const enabledBy = (env) => String(env.HANDMADE_PREORDER_DEPOSIT_ENABLED || '').trim().toLowerCase() === 'true';
 const validId = (value) => /^[1-9]\d{0,18}$/.test(String(value ?? ''));
 const trimRequired = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max ? value.trim() : null;
+const normalizeColumnDefault = (value) => {
+    if (value == null) return null;
+    const text = String(value).trim();
+    return text.startsWith("'") && text.endsWith("'")
+        ? text.slice(1, -1).replace(/''/g, "'")
+        : text;
+};
 // Bank transfer memo has a 25-character VietQR limit after normalization.
 const makeQrReference = () => `HMDEP${crypto.randomBytes(10).toString('hex').toUpperCase()}`;
 const makeConfirmationKey = () => crypto.randomBytes(24).toString('base64url');
@@ -61,8 +68,8 @@ function createHandmadeDepositIntentService({ pool = db, env = process.env, now 
             if (!Object.entries(required).every(([table, names]) => names.every((name) => columns.some((column) => column.TABLE_NAME === table && column.COLUMN_NAME === name)))) return false;
             const [sourceColumns] = await pool.execute(`SELECT COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'handmade_deposit_intents' AND COLUMN_NAME = 'confirmation_source'`);
-            if (sourceColumns.length !== 1 || sourceColumns[0].COLUMN_TYPE !== "enum('manual','simulation')"
-                || sourceColumns[0].IS_NULLABLE !== 'NO' || sourceColumns[0].COLUMN_DEFAULT !== 'manual') return false;
+            if (sourceColumns.length !== 1 || !["enum('manual','simulation')", "enum('manual','simulation','sepay')"].includes(sourceColumns[0].COLUMN_TYPE)
+                || sourceColumns[0].IS_NULLABLE !== 'NO' || normalizeColumnDefault(sourceColumns[0].COLUMN_DEFAULT) !== 'manual') return false;
             const [auditChecks] = await pool.execute(`SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS
                 WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'chk_hdi_status_audit'`);
             const auditBranches = String(auditChecks[0]?.CHECK_CLAUSE || '').toLowerCase()
@@ -288,6 +295,66 @@ function createHandmadeDepositIntentService({ pool = db, env = process.env, now 
         });
     }
 
+    async function sepaySchemaReady() {
+        if (!await schemaReady()) return false;
+        try {
+            const [sourceColumns] = await pool.execute(`SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'handmade_deposit_intents' AND COLUMN_NAME = 'confirmation_source'`);
+            const [checks] = await pool.execute(`SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS
+                WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'chk_hdi_status_audit'`);
+            const branches = String(checks[0]?.CHECK_CLAUSE || '').toLowerCase().replace(/`/g, '')
+                .split(/\s+or\s+/).map(branch => branch.replace(/[\s()]/g, ''));
+            const expectedSepayBranch = "status='confirmed'andconfirmation_source='sepay'andbank_transaction_codeisnotnullandconfirmation_keyisnotnullandconfirmed_atisnotnullandconfirmed_byisnullandorder_idisnotnullandpayment_idisnotnull";
+            return sourceColumns.length === 1 && sourceColumns[0].COLUMN_TYPE === "enum('manual','simulation','sepay')"
+                && branches.length === 5 && branches.includes(expectedSepayBranch);
+        } catch { return false; }
+    }
+
+    // The webhook owns the outer transaction. This shares the same request/quote/intent
+    // locks and order-creation routine as manual confirmation, without nesting a transaction.
+    async function confirmSePayInTransaction({ connection, intentId, amount, bankTransactionCode, confirmationKey }) {
+        if (!validId(intentId) || !/^\d{1,80}$/.test(String(bankTransactionCode || ''))
+            || typeof confirmationKey !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(confirmationKey)) {
+            throw conflict('SEPAY_DEPOSIT_REFERENCE_INVALID');
+        }
+        const query = (sql, values = []) => connection.execute(sql, values);
+        const amountCents = cents(amount);
+        const [unlockedRows] = await query('SELECT * FROM handmade_deposit_intents WHERE id=? LIMIT 1', [intentId]);
+        const unlocked = unlockedRows[0];
+        if (!unlocked) throw failure(404, 'DEPOSIT_INTENT_NOT_FOUND', 'Không tìm thấy khoản cọc.');
+        const [requestRows] = await query('SELECT id,user_id,status,title,request_code FROM custom_requests WHERE id=? AND user_id=? LIMIT 1 FOR UPDATE',
+            [unlocked.custom_request_id, unlocked.customer_id]);
+        const request = requestRows[0];
+        if (!request) throw conflict('DEPOSIT_REQUEST_NOT_FOUND');
+        const [quoteRows] = await query(`SELECT id,custom_request_id,quotation_code,unit_price,quantity,shipping_fee,total_amount,status,confirmed_at
+            FROM quotations WHERE id=? AND custom_request_id=? LIMIT 1 FOR UPDATE`, [unlocked.quotation_id, unlocked.custom_request_id]);
+        const quote = quoteRows[0];
+        const [intentRows] = await query('SELECT * FROM handmade_deposit_intents WHERE id=? LIMIT 1 FOR UPDATE', [intentId]);
+        const intent = intentRows[0];
+        if (!intent || intent.status === 'cancelled') throw conflict('DEPOSIT_INTENT_INACTIVE');
+        if (intent.status === 'confirmed') {
+            if (intent.confirmation_source === 'manual' && intent.bank_transaction_code === bankTransactionCode
+                && cents(intent.deposit_amount) === amountCents && intent.order_id && intent.payment_id) {
+                const [orders] = await query('SELECT id,order_code,custom_request_id,total_amount,subtotal,shipping_fee,payment_status,order_status FROM orders WHERE id=? AND custom_request_id=? LIMIT 1',
+                    [intent.order_id, intent.custom_request_id]);
+                const [payments] = await query('SELECT id,amount,status,payment_stage,paid_at FROM payments WHERE id=? AND order_id=? LIMIT 1', [intent.payment_id, intent.order_id]);
+                if (orders[0] && payments[0]?.status === 'paid' && payments[0]?.payment_stage === 'deposit'
+                    && payments[0].paid_at && cents(payments[0].amount) === amountCents) {
+                    return { replayed: true, intent, order: orders[0], payment: payments[0] };
+                }
+            }
+            throw conflict('DEPOSIT_ALREADY_CONFIRMED');
+        }
+        if (intent.status !== 'pending' || request.status !== 'quotation_confirmed') throw conflict('DEPOSIT_NOT_ELIGIBLE');
+        if (cents(intent.deposit_amount) !== amountCents) throw conflict('DEPOSIT_AMOUNT_MISMATCH');
+        const amounts = normalizeQuote(quote);
+        if (String(quote.id) !== String(intent.quotation_id) || amounts.subtotal !== intent.subtotal_snapshot
+            || amounts.shipping !== intent.shipping_fee_snapshot || amounts.total !== intent.total_snapshot
+            || amounts.deposit !== intent.deposit_amount) throw conflict('QUOTE_SNAPSHOT_MISMATCH');
+        return persistDepositOrder({ query, connection, intent, request, quote, amounts, actorId: null,
+            confirmationKey, confirmationSource: 'sepay', bankTransactionCode });
+    }
+
     async function simulateAndCreateOrder({ requestId, customerId }) {
         if (!(await schemaReady())) throw failure(503, 'DEPOSIT_SCHEMA_NOT_READY', 'Thanh toán cọc chưa được bật hoặc schema chưa sẵn sàng.');
         if (!validId(requestId) || !validId(customerId)) throw failure(400, 'INVALID_ID', 'Yêu cầu không hợp lệ.');
@@ -342,7 +409,7 @@ function createHandmadeDepositIntentService({ pool = db, env = process.env, now 
         });
     }
 
-    return { enabledBy: () => enabledBy(env), schemaReady, coordinatesReady: () => deliveryCoordinateCapability(pool),
+    return { enabledBy: () => enabledBy(env), schemaReady, sepaySchemaReady, confirmSePayInTransaction, coordinatesReady: () => deliveryCoordinateCapability(pool),
         simulationMode: () => resolveManualTransferSimulation(env), createOrGet, getCustomerIntent, getAdminIntent,
         confirmAndCreateOrder, simulateAndCreateOrder };
 }
