@@ -76,59 +76,37 @@ function BankTransferGuide({ order, onReportTransfer, isReportingTransfer }) {
       : 'Thanh toán đơn hàng'
 
   return (
-    <section className="od-vietqr" aria-labelledby="order-transfer-title">
-      <header className="od-vietqr__header">
-        <div className="od-vietqr__heading">
-          <span className="od-vietqr__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="5" width="18" height="14" rx="2" />
-              <path d="M3 10h18M7 15h3" />
-            </svg>
-          </span>
-          <div>
-            <span className="section-eyebrow">THANH TOÁN CHUYỂN KHOẢN</span>
-            <h2 id="order-transfer-title">{paymentHeading}</h2>
-            <p>{isAwaitingShop
-              ? 'Cửa hàng đã nhận thông báo và đang kiểm tra giao dịch.'
-              : 'Sau khi nhận giao dịch hợp lệ, trạng thái sẽ tự cập nhật. Nếu chưa cập nhật, cửa hàng sẽ hỗ trợ kiểm tra thủ công.'}</p>
-          </div>
-        </div>
-        <div className="od-vietqr__summary">
-          <span>Số tiền cần thanh toán</span>
-          <strong>{formatCurrency(paymentAmount)}</strong>
-        </div>
-        <div className="od-vietqr__statuses" aria-label="Trạng thái đơn hàng và thanh toán">
-          <span className={`od-vietqr__status ${getOrderStatusClass(order.order_status)}`}>
-            <small>Đơn hàng</small><strong>{order.order_status_label || 'Đang xử lý'}</strong>
-          </span>
-          <span className="od-vietqr__status is-payment">
-            <small>Thanh toán</small><strong>{order.payment_status_label || 'Chờ thanh toán'}</strong>
-          </span>
-        </div>
-      </header>
+    <section className={`od-vietqr${isAwaitingShop ? ' is-awaiting' : ''}`} aria-labelledby="order-transfer-title">
       {isAwaitingShop ? (
         <div className="od-vietqr__awaiting" role="status">
-          <span className="od-vietqr__awaiting-icon" aria-hidden="true">✓</span>
           <span className="od-vietqr__awaiting-copy">
-            <strong>Đang chờ cửa hàng xác nhận</strong>
-            <span>Đã gửi thông báo chuyển khoản. Vui lòng chờ cửa hàng xác nhận.</span>
+            <strong id="order-transfer-title">Đang chờ cửa hàng xác nhận</strong>
+            <span>Đã gửi thông báo chuyển khoản. Trạng thái sẽ cập nhật khi cửa hàng xác nhận.</span>
             <small>Thời gian gửi: {formatDate(report.report.reported_at)} · {formatTime(report.report.reported_at)}</small>
           </span>
         </div>
       ) : (
         <>
-          {report?.report?.status === 'not_received' && <p className="alert alert-warning order-transfer-report-warning" role="status">Cửa hàng chưa xác nhận nhận được tiền. Bạn có thể kiểm tra lại giao dịch rồi gửi thông báo lần nữa.</p>}
           <div className="od-vietqr__body">
             <BankTransferQr amount={paymentAmount} content={order.order_code} config={order.bank_transfer_config} enableCopy />
           </div>
-          {report?.available ? (
-            <button className="btn btn-primary-custom od-vietqr__report" type="button"
-              onClick={onReportTransfer} disabled={!report.can_report || isReportingTransfer}>
-              {isReportingTransfer ? 'Đang gửi thông báo…' : 'Tôi đã chuyển khoản'}
-            </button>
-          ) : (
-            <p className="order-transfer-report-unavailable" role="status">Tính năng thông báo chuyển khoản đang chờ cửa hàng kích hoạt.</p>
-          )}
+          <div className="od-vietqr__action">
+            {report?.report?.status === 'not_received' && <p className="alert alert-warning order-transfer-report-warning" role="status">Cửa hàng chưa xác nhận nhận được tiền. Bạn có thể kiểm tra lại giao dịch rồi gửi thông báo lần nữa.</p>}
+            <h2 id="order-transfer-title">{paymentHeading}</h2>
+            <span>Số tiền cần thanh toán</span>
+            <strong className="od-vietqr__amount">{formatCurrency(paymentAmount)}</strong>
+            <p role="status">{order.bank_transfer_config?.mode === 'live'
+              ? 'Giao dịch hợp lệ sẽ được xác nhận tự động.'
+              : 'QR minh họa, không dùng để chuyển tiền thật.'}</p>
+            {report?.available ? (
+              <button className="btn btn-primary-custom od-vietqr__report" type="button"
+                onClick={onReportTransfer} disabled={!report.can_report || isReportingTransfer}>
+                {isReportingTransfer ? 'Đang gửi thông báo…' : 'Tôi đã chuyển khoản'}
+              </button>
+            ) : (
+              <p className="order-transfer-report-unavailable" role="status">Tính năng thông báo chưa sẵn sàng.</p>
+            )}
+          </div>
         </>
       )}
     </section>
@@ -601,7 +579,6 @@ function OrderDetail() {
             <section className={`od-progress ${['cancelled', 'canceled'].includes(order.order_status) ? 'is-cancelled' : ''}`}>
               <div className="od-section-heading">
                 <div>
-                  <span className="od-eyebrow">THEO DÕI ĐƠN</span>
                   <h2>{['cancelled', 'canceled'].includes(order.order_status) ? 'Đơn hàng đã hủy' : 'Hành trình đơn hàng'}</h2>
                 </div>
               </div>
@@ -642,12 +619,13 @@ function OrderDetail() {
               )}
             </section>
 
+            <BankTransferGuide order={order} onReportTransfer={reportTransfer} isReportingTransfer={isReportingTransfer} />
+
             <div className="order-detail-main">
               <div className="order-detail-left">
               <section className="od-section od-products-section">
                 <div className="od-section-heading">
                   <div>
-                    <span className="od-eyebrow">SẢN PHẨM</span>
                     <h2>Sản phẩm trong đơn</h2>
                   </div>
                   <strong>{order.items?.length || 0} món</strong>
@@ -686,7 +664,6 @@ function OrderDetail() {
               <section className="od-section">
                 <div className="od-section-heading">
                   <div>
-                    <span className="od-eyebrow">GIAO HÀNG</span>
                     <h2>Thông tin giao hàng</h2>
                   </div>
                 </div>
@@ -697,13 +674,12 @@ function OrderDetail() {
                 </div>
               </section>
 
+              {customerOrderNote && <details className="od-section od-order-note"><summary>Ghi chú đơn hàng</summary><p>{customerOrderNote}</p></details>}
+              </div>
+
+              <div className="order-detail-right">
               <section className="od-section od-financial-section">
-                <div className="od-section-heading">
-                  <div>
-                    <span className="od-eyebrow">TỔNG KẾT</span>
-                    <h2>Tóm tắt chi phí</h2>
-                  </div>
-                </div>
+                <div className="od-section-heading"><h2>Tổng kết chi phí</h2></div>
                 <div className="od-summary-list">
                   <div className="od-summary-line"><span>Tạm tính</span><strong>{formatCurrency(order.subtotal)}</strong></div>
                   {Number(order.discount_amount) > 0 && <div className="od-summary-line"><span>Giảm giá{order.voucher_code ? ` · ${order.voucher_code}` : ''}</span><strong>−{formatCurrency(order.discount_amount)}</strong></div>}
@@ -713,46 +689,9 @@ function OrderDetail() {
                   {(Number(order.loyalty_points?.earned || 0) > 0 || (order.order_status !== 'completed' && order.payment_fully_paid && Number(order.loyalty_points?.estimated || 0) > 0)) && <div className="od-summary-line"><span>{Number(order.loyalty_points?.earned || 0) > 0 ? 'Điểm đã tích lũy' : 'Điểm dự kiến khi hoàn tất'}</span><strong>{Number(order.loyalty_points?.earned || order.loyalty_points?.estimated).toLocaleString('vi-VN')} điểm</strong></div>}
                 </div>
               </section>
-
-              <section className="od-section">
-                <div className="od-section-heading">
-                  <div>
-                    <span className="od-eyebrow">VẬN CHUYỂN</span>
-                    <h2>Cập nhật vận chuyển</h2>
-                  </div>
-                </div>
-                {['shipping', 'delivering', 'delivered', 'completed'].includes(order.order_status) ? (
-                  <div className="od-shipping-current" role="status">
-                    <span className="od-shipping-marker" aria-hidden="true"><OrderProgressIcon stepKey={order.order_status === 'delivering' ? 'shipping' : order.order_status} /></span>
-                    <div>
-                      <strong>{order.order_status_label}</strong>
-                      <p>{getTimelineMessage(order)}</p>
-                    </div>
-                  </div>
-                ) : ['cancelled', 'canceled'].includes(order.order_status) ? (
-                  <p className="od-shipping-empty">Đơn đã hủy nên không có cập nhật vận chuyển.</p>
-                ) : (
-                  <p className="od-shipping-empty">Cập nhật vận chuyển sẽ xuất hiện sau khi đơn được bàn giao.</p>
-                )}
-                {((order.tracking_number || order.shipping_code || order.carrier) || (Array.isArray(order.shipping_history) && order.shipping_history.length > 0)) && (
-                  <details className="od-shipping-history">
-                    <summary>Chi tiết vận chuyển{Array.isArray(order.shipping_history) && order.shipping_history.length > 0 ? ` · ${order.shipping_history.length} cập nhật` : ''}</summary>
-                    {(order.tracking_number || order.shipping_code || order.carrier) && <div className="od-shipping-metadata">
-                      {order.carrier && <p><strong>Đơn vị vận chuyển</strong><span>{order.carrier}</span></p>}
-                      {(order.tracking_number || order.shipping_code) && <p><strong>Mã vận đơn</strong><span>{order.tracking_number || order.shipping_code}<button type="button" onClick={() => copyOrderValue('mã vận đơn', order.tracking_number || order.shipping_code)}>Sao chép</button></span></p>}
-                    </div>}
-                    {Array.isArray(order.shipping_history) && order.shipping_history.map((entry, index) => <p key={entry.id || `${entry.created_at}-${index}`}><strong>{entry.status_label || entry.status}</strong><span>{entry.description || entry.note}</span><small>{formatDate(entry.created_at)} · {formatTime(entry.created_at)}</small></p>)}
-                  </details>
-                )}
-              </section>
-              {customerOrderNote && <details className="od-section od-order-note"><summary>Ghi chú đơn hàng</summary><p>{customerOrderNote}</p></details>}
-              </div>
-
-              <div className="order-detail-right">
               <section className="od-section od-payment-section">
                 <div className="od-section-heading">
                   <div>
-                    <span className="od-eyebrow">THANH TOÁN</span>
                     <h2>Tình trạng thanh toán</h2>
                   </div>
                 </div>
@@ -803,8 +742,23 @@ function OrderDetail() {
                 ) : null}
                 {paymentReason && <p className="alert alert-warning" role="status">{paymentReason}</p>}
               </section>
-              <BankTransferGuide order={order} onReportTransfer={reportTransfer} isReportingTransfer={isReportingTransfer} />
               {order.payments?.length > 0 && <details className="od-section od-payment-history"><summary>Lịch sử thanh toán ({order.payments.length})</summary>{order.payments.map((payment) => <p key={payment.id}>{payment.payment_stage === 'deposit' ? 'Cọc' : payment.payment_stage === 'balance' ? 'Phần còn lại' : payment.payment_stage === 'full' ? 'Toàn bộ' : 'Khoản lịch sử'}: {formatCurrency(payment.amount)} — {payment.status_label}</p>)}</details>}
+              <details className="od-section od-shipping-history od-shipping-accordion">
+                <summary>Cập nhật vận chuyển</summary>
+                {['shipping', 'delivering', 'delivered', 'completed'].includes(order.order_status) ? (
+                  <div className="od-shipping-current" role="status">
+                    <span className="od-shipping-marker" aria-hidden="true"><OrderProgressIcon stepKey={order.order_status === 'delivering' ? 'shipping' : order.order_status} /></span>
+                    <div><strong>{order.order_status_label}</strong><p>{getTimelineMessage(order)}</p></div>
+                  </div>
+                ) : ['cancelled', 'canceled'].includes(order.order_status) ? (
+                  <p className="od-shipping-empty">Đơn đã hủy nên không có cập nhật vận chuyển.</p>
+                ) : <p className="od-shipping-empty">Cập nhật vận chuyển sẽ xuất hiện sau khi đơn được bàn giao.</p>}
+                {(order.tracking_number || order.shipping_code || order.carrier) && <div className="od-shipping-metadata">
+                  {order.carrier && <p><strong>Đơn vị vận chuyển</strong><span>{order.carrier}</span></p>}
+                  {(order.tracking_number || order.shipping_code) && <p><strong>Mã vận đơn</strong><span>{order.tracking_number || order.shipping_code}<button type="button" onClick={() => copyOrderValue('mã vận đơn', order.tracking_number || order.shipping_code)}>Sao chép</button></span></p>}
+                </div>}
+                {Array.isArray(order.shipping_history) && order.shipping_history.map((entry, index) => <p key={entry.id || `${entry.created_at}-${index}`}><strong>{entry.status_label || entry.status}</strong><span>{entry.description || entry.note}</span><small>{formatDate(entry.created_at)} · {formatTime(entry.created_at)}</small></p>)}
+              </details>
               </div>
             </div>
 
@@ -817,7 +771,7 @@ function OrderDetail() {
                 </button>
                 {cancellationReason && <p role="status">{cancellationReason}</p>}
                 {(canDirectCancel || canRequestCancel) && (
-                  <button className="btn btn-outline-custom" type="button" onClick={() => setCancelConfirmOpen(true)}>
+                  <button className="btn btn-outline-custom od-cancel-action" type="button" onClick={() => setCancelConfirmOpen(true)}>
                     {canRequestCancel ? 'Gửi yêu cầu hủy đơn' : 'Hủy đơn hàng'}
                   </button>
                 )}
@@ -828,7 +782,6 @@ function OrderDetail() {
               <section className="od-recommendations">
                 <div className="od-recommendations-heading">
                   <div>
-                    <span className="od-eyebrow">GỢI Ý CHO BẠN</span>
                     <h2>Có thể bạn sẽ thích</h2>
                   </div>
                   <Link className="od-inline-link" to="/products">Xem thêm sản phẩm</Link>
