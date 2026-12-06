@@ -5,9 +5,9 @@ const steps = [
   { number: 4, label: 'Hoàn tất' },
 ]
 
-function CheckoutProgress({ currentStep = 1 }) {
+function CheckoutProgress({ currentStep = 1, compact = false }) {
   return (
-    <div className="order-tracking-steps checkout-cart-progress" aria-label="Tiến trình đặt hàng" role="list">
+    <div className={`order-tracking-steps checkout-cart-progress${compact ? ' checkout-cart-progress--compact' : ''}`} aria-label="Tiến trình đặt hàng" role="list">
       {steps.map((step) => {
         const isDone = step.number < currentStep
         const isCurrent = step.number === currentStep
@@ -21,7 +21,7 @@ function CheckoutProgress({ currentStep = 1 }) {
           >
             <b>{isDone ? '✓' : step.number}</b>
             <span>{step.label}</span>
-            <small>{isDone ? 'Đã hoàn tất' : isCurrent ? 'Đang ở bước này' : 'Chưa đến bước này'}</small>
+            {!compact && <small>{isDone ? 'Đã hoàn tất' : isCurrent ? 'Đang ở bước này' : 'Chưa đến bước này'}</small>}
           </div>
         )
       })}

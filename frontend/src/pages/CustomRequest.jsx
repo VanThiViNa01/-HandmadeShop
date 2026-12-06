@@ -15,6 +15,15 @@ const productTypes = [
   'Phụ kiện len',
 ]
 
+const productTypeMarks = {
+  'Thú len': '♧',
+  'Móc khóa len': '⌑',
+  'Hoa len': '✿',
+  'Túi len': '▱',
+  'Đồ trang trí len': '❋',
+  'Phụ kiện len': '◌',
+}
+
 const initialForm = {
   product_type: 'Túi len',
   title: '',
@@ -42,9 +51,6 @@ function CustomRequest() {
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [aiQuota, setAiQuota] = useState(null)
-  const [needProducts, setNeedProducts] = useState([])
-  const [needLoading, setNeedLoading] = useState(false)
-  const [needMessage, setNeedMessage] = useState('')
   const submitLock = useRef(false)
   const aiImageLock = useRef(false)
   const aiDesignRevision = useRef(0)
@@ -79,28 +85,6 @@ function CustomRequest() {
     const { name, value } = event.target
     setFormData((current) => ({ ...current, [name]: value }))
     if (['product_type', 'description', 'color', 'size'].includes(name)) clearAiOptions()
-    if (['product_type', 'title', 'description', 'color', 'size', 'expected_budget'].includes(name)) {
-      setNeedProducts([])
-      setNeedMessage('')
-    }
-  }
-
-  const handleFindExistingProducts = async () => {
-    const query = [formData.product_type, formData.title, formData.description, formData.color, formData.size].filter(Boolean).join(' ').trim().slice(0, 500)
-    if (query.length < 2 || needLoading) return
-    setNeedLoading(true)
-    setNeedMessage('')
-    setNeedProducts([])
-    try {
-      const response = await api.get('/recommendations/by-need', { params: { query, budget: formData.expected_budget || undefined } })
-      const data = Array.isArray(response.data?.data) ? response.data.data : []
-      setNeedProducts(data)
-      setNeedMessage(data.length ? '' : 'Chưa tìm thấy sản phẩm có sẵn phù hợp. Bạn vẫn có thể gửi yêu cầu handmade riêng.')
-    } catch (requestError) {
-      setNeedMessage(requestError.response?.data?.message || 'Chưa thể tìm sản phẩm phù hợp lúc này. Bạn vẫn có thể gửi yêu cầu handmade riêng.')
-    } finally {
-      setNeedLoading(false)
-    }
   }
 
   const clearAiOptions = () => {
@@ -270,24 +254,28 @@ function CustomRequest() {
   }
 
   return (
-    <section className="custom-request-page custom-request-page--refined">
+    <section className="custom-request-page--refined">
       <div className="container">
-        <header className="custom-request-hero">
-          <span className="section-eyebrow">Len Nhà Mình · Đặt riêng</span>
+        <nav className="custom-request-breadcrumb" aria-label="Breadcrumb">
+          <Link to="/">Trang chủ</Link><span aria-hidden="true">/</span><span aria-current="page">Đặt riêng</span>
+        </nav>
+        <header className="lnm-custom-request-hero">
           <h1>Đặt handmade theo yêu cầu</h1>
-          <p>Chia sẻ điều bạn đang hình dung. Shop sẽ xem yêu cầu, gửi mẫu thiết kế và báo giá để bạn lựa chọn.</p>
+          <p>Biến ý tưởng của bạn thành món đồ len độc nhất.</p>
+          <span className="custom-request-title-rule" aria-hidden="true" />
         </header>
 
         {message && <div className="alert alert-success" role="status">{message}</div>}
         {error && <div className="alert alert-danger" role="alert">{error}</div>}
 
-        <div className="custom-request-layout custom-request-layout--refined">
-          <form id="custom-request-form" className="custom-request-form custom-request-form--refined" onSubmit={handleSubmit}>
-            <section className="request-form-section lnm-product-section">
-              <div className="form-section-title"><span>01</span><div><h2>Thông tin sản phẩm</h2><p>Cho shop biết món len bạn muốn đặt và những chi tiết cần giữ.</p></div></div>
+        <div className="lnm-custom-request-layout lnm-custom-request-layout--refined">
+          <form id="lnm-custom-request-form" className="lnm-custom-request-form lnm-custom-request-form--refined" onSubmit={handleSubmit}>
+            <section className="lnm-request-form-section lnm-product-section">
+              <div className="lnm-form-section-title"><span>01</span><div><h2>Thông tin sản phẩm</h2><p>Cho shop biết món len bạn muốn đặt và những chi tiết cần giữ.</p></div></div>
               <div className="lnm-category-grid">
                 {productTypes.map((type) => (
                   <button type="button" key={type} className={`lnm-category${formData.product_type === type ? ' selected' : ''}`} aria-pressed={formData.product_type === type} disabled={isGeneratingImages} onClick={() => { setFormData(value => ({ ...value, product_type: type })); clearAiOptions() }}>
+                    <span className="lnm-category-mark" aria-hidden="true">{productTypeMarks[type]}</span>
                     <strong>{type === 'Túi len' ? 'Túi xách' : type === 'Thú len' ? 'Thú bông' : type}</strong>
                     {formData.product_type === type && <span className="lnm-category-check" aria-hidden="true">✓</span>}
                   </button>
@@ -295,50 +283,37 @@ function CustomRequest() {
               </div>
 
               <div className="request-form-fields">
-                <label className="request-field" htmlFor="title">
+                <label className="lnm-request-field" htmlFor="title">
                   <span>Tên yêu cầu <b>*</b></span>
                   <input className="form-control" id="title" name="title" required value={formData.title} onChange={handleChange} placeholder="Ví dụ: Túi len hoa cúc" />
                 </label>
-                <label className="request-field" htmlFor="color">
+                <label className="lnm-request-field" htmlFor="color">
                   <span>Màu sắc mong muốn <b>*</b></span>
                   <input className="form-control" id="color" name="color" required value={formData.color} disabled={isGeneratingImages} onChange={handleChange} placeholder="Trắng kem, xanh sage" />
                 </label>
-                <label className="request-field" htmlFor="size">
+                <label className="lnm-request-field" htmlFor="size">
                   <span>Kích thước <b>*</b></span>
                   <input className="form-control" id="size" name="size" required value={formData.size} disabled={isGeneratingImages} onChange={handleChange} placeholder="Khoảng 20 × 15 cm" />
                 </label>
-                <label className="request-field" htmlFor="quantity">
+                <label className="lnm-request-field" htmlFor="quantity">
                   <span>Số lượng <b>*</b></span>
                   <input className="form-control" id="quantity" name="quantity" type="number" min="1" max="10000" step="1" required value={formData.quantity} onChange={handleChange} />
                 </label>
-                <label className="request-field request-field--wide" htmlFor="description">
+                <label className="lnm-request-field lnm-request-field--wide" htmlFor="description">
                   <span>Mô tả chi tiết <b>*</b></span>
                   <textarea className="form-control" id="description" name="description" required rows="4" value={formData.description} disabled={isGeneratingImages} onChange={handleChange} placeholder="Mô tả kiểu dáng, họa tiết, chất liệu hoặc cảm hứng bạn yêu thích…" />
                 </label>
-                <div className="request-field request-field--wide request-need-search">
-                  <button type="button" className="btn btn-outline-custom" onClick={handleFindExistingProducts} disabled={needLoading || !formData.description.trim()}>
-                    {needLoading ? 'Đang tìm sản phẩm…' : 'Tìm sản phẩm có sẵn phù hợp'}
-                  </button>
-                  {needMessage && <p role="status">{needMessage}</p>}
-                  {needProducts.length > 0 && <div className="request-need-results" aria-label="Sản phẩm có thể phù hợp với yêu cầu">
-                    {needProducts.slice(0, 4).map((product) => <Link to={`/products/${product.id}`} key={product.id}>
-                      {product.image_url ? <img src={getImageSrc(product.image_url)} alt="" loading="lazy" /> : <span className="request-need-placeholder">Len</span>}
-                      <span><strong>{product.name}</strong><small>{Number(product.price || 0).toLocaleString('vi-VN')}đ</small></span>
-                    </Link>)}
-                  </div>}
-                  {needProducts.length > 0 && <small className="request-need-note">Gợi ý từ sản phẩm đang bán. Mẫu thiết kế và báo giá handmade vẫn do shop gửi riêng.</small>}
-                </div>
               </div>
             </section>
 
-            <section className="request-form-section request-form-section--attachments lnm-reference-section">
-              <div className="form-section-title"><span>02</span><div><h2>Ảnh tham khảo <small>(không bắt buộc)</small></h2><p>Thêm tối đa 5 ảnh để shop hiểu rõ hình dung của bạn.</p></div></div>
-              <label className="request-upload-box" htmlFor="images">
-                <span className="request-upload-icon" aria-hidden="true">＋</span>
+            <section className="lnm-request-form-section lnm-request-form-section--attachments lnm-reference-section">
+              <div className="lnm-form-section-title"><span>02</span><div><h2>Ảnh tham khảo <small>(không bắt buộc)</small></h2><p>Thêm tối đa 5 ảnh để shop hiểu rõ hình dung của bạn.</p></div></div>
+              <label className="lnm-request-upload-box" htmlFor="images">
+                <span className="lnm-request-upload-icon" aria-hidden="true">＋</span>
                 <span><strong>Chọn ảnh từ thiết bị</strong><small>JPG, PNG hoặc WEBP · tối đa 5 ảnh · 5 MB mỗi ảnh</small></span>
                 <input id="images" name="images" type="file" multiple disabled={isGeneratingImages} accept=".jpg,.jpeg,.png,.webp" onChange={handleImages} />
               </label>
-              {previews.length > 0 && <div className="request-image-preview request-image-preview--refined">
+              {previews.length > 0 && <div className="lnm-request-image-preview lnm-request-image-preview--refined">
                 {previews.map((image) => <figure key={image.url}>
                   <img src={image.url} alt={image.name} />
                   <figcaption title={image.name}>{image.name}</figcaption>
@@ -351,8 +326,8 @@ function CustomRequest() {
               {images.length > 0 && <button type="button" className="lnm-reference-text-only" aria-pressed={selectedReferenceIndex === null} disabled={isGeneratingImages} onClick={() => { setSelectedReferenceIndex(null); clearAiOptions() }}>Tạo mẫu từ mô tả, không dùng ảnh</button>}
             </section>
 
-            <section className="request-form-section lnm-ai-section" aria-labelledby="customer-ai-title">
-              <div className="form-section-title"><span>03</span><div><h2 id="customer-ai-title">AI gợi ý thiết kế <small>(không bắt buộc)</small></h2></div></div>
+            <section className="lnm-request-form-section lnm-ai-section" aria-labelledby="customer-ai-title">
+              <div className="lnm-form-section-title"><span>03</span><div><h2 id="customer-ai-title"><span className="lnm-ai-sparkle" aria-hidden="true">✦</span> AI gợi ý thiết kế <small>(không bắt buộc)</small></h2></div></div>
               <div className="lnm-ai-create-row">
                 <span>{selectedReferenceIndex === null ? 'Đang tạo từ mô tả' : `Đang dùng ảnh tham khảo ${selectedReferenceIndex + 1}`}</span>
                 <span className={`lnm-ai-quota${aiQuota?.remaining === 0 ? ' is-empty' : ''}`} aria-live="polite">
@@ -377,26 +352,27 @@ function CustomRequest() {
               <small className="lnm-ai-privacy">Mẫu AI chỉ để tham khảo ý tưởng. Shop sẽ gửi mẫu thiết kế chính thức cùng báo giá để bạn xác nhận.</small>
             </section>
 
-            <details className="lnm-extra request-extra-details">
+            <details className="lnm-extra lnm-request-extra-details">
               <summary><span className="lnm-extra-number">+</span><span><strong>Thông tin thêm</strong><small>Ngân sách và ngày mong muốn</small></span></summary>
               <div className="request-form-fields request-form-fields--extra">
-                <label className="request-field" htmlFor="expected_budget"><span>Ngân sách dự kiến <small>(không bắt buộc)</small></span><input className="form-control" id="expected_budget" name="expected_budget" type="number" min="0" value={formData.expected_budget} onChange={handleChange} placeholder="200000" /></label>
-                <label className="request-field" htmlFor="desired_date"><span>Ngày mong muốn nhận <small>(không bắt buộc)</small></span><input className="form-control" id="desired_date" name="desired_date" type="date" value={formData.desired_date} onChange={handleChange} /></label>
+                <label className="lnm-request-field" htmlFor="expected_budget"><span>Ngân sách dự kiến <small>(không bắt buộc)</small></span><input className="form-control" id="expected_budget" name="expected_budget" type="number" min="0" value={formData.expected_budget} onChange={handleChange} placeholder="200000" /></label>
+                <label className="lnm-request-field" htmlFor="desired_date"><span>Ngày mong muốn nhận <small>(không bắt buộc)</small></span><input className="form-control" id="desired_date" name="desired_date" type="date" value={formData.desired_date} onChange={handleChange} /></label>
               </div>
             </details>
 
           </form>
 
-          <aside className="custom-request-note custom-request-note--refined lnm-request-review">
-            <span className="request-note-eyebrow">Trước khi gửi</span>
+          <aside className="lnm-custom-request-note lnm-custom-request-note--refined lnm-request-review">
             <h2>Tóm tắt yêu cầu</h2>
             <div className="request-summary-card">
-              <span>Sản phẩm</span>
-              <strong>{formData.product_type === 'Túi len' ? 'Túi xách' : formData.product_type === 'Thú len' ? 'Thú bông' : formData.product_type}</strong>
-              <small>{formData.title.trim() || 'Chưa đặt tên yêu cầu'}</small>
-              <small>{formData.color || 'Chưa chọn màu'} · {formData.size || 'Chưa chọn kích thước'}</small>
-              <small>Số lượng: {formData.quantity || 1}</small>
-              {formData.description && <p>{formData.description}</p>}
+              <div className="lnm-summary-row"><span>Sản phẩm</span><strong>{formData.product_type === 'Túi len' ? 'Túi xách' : formData.product_type === 'Thú len' ? 'Thú bông' : formData.product_type}</strong></div>
+              <div className="lnm-summary-row"><span>Tên yêu cầu</span><strong>{formData.title.trim() || 'Chưa nhập'}</strong></div>
+              <div className="lnm-summary-row"><span>Màu sắc</span><strong>{formData.color || 'Chưa nhập'}</strong></div>
+              <div className="lnm-summary-row"><span>Kích thước</span><strong>{formData.size || 'Chưa nhập'}</strong></div>
+              <div className="lnm-summary-row"><span>Số lượng</span><strong>{formData.quantity || 1}</strong></div>
+              {formData.expected_budget && <div className="lnm-summary-row"><span>Ngân sách</span><strong>{Number(formData.expected_budget).toLocaleString('vi-VN')}đ</strong></div>}
+              {formData.desired_date && <div className="lnm-summary-row"><span>Ngày mong muốn</span><strong>{formData.desired_date}</strong></div>}
+              {formData.description && <p className="lnm-summary-description">{formData.description}</p>}
               <div className="lnm-review-images">
                 {previews.map((image) => <img key={image.url} src={image.url} alt={`Ảnh tham khảo: ${image.name}`} title={image.name} />)}
                 {selectedAiOption && <img className="is-ai" src={getImageSrc(selectedAiOption.image_url)} alt={`Mẫu AI ${selectedAiOption.index + 1} đã chọn`} title={`Mẫu AI ${selectedAiOption.index + 1} đã chọn`} />}
@@ -405,7 +381,17 @@ function CustomRequest() {
               {selectedAiOption && <small>Đã chọn mẫu AI {selectedAiOption.index + 1} · ảnh sẽ được gửi kèm yêu cầu.</small>}
             </div>
             <p className="lnm-request-review-note">Shop sẽ xem yêu cầu và gửi mẫu thiết kế cùng báo giá để bạn xác nhận.</p>
-            <button className="btn btn-primary-custom lnm-request-submit" type="submit" form="custom-request-form" disabled={isSubmitting}>{isSubmitting ? 'Đang gửi yêu cầu…' : 'Gửi yêu cầu'}</button>
+            <div className="lnm-request-process" aria-label="Quy trình đặt riêng">
+              <h3>Quy trình đặt riêng</h3>
+              <ol>
+                <li><span>01</span><p>Gửi yêu cầu</p></li>
+                <li><span>02</span><p>Nhận mẫu và báo giá</p></li>
+                <li><span>03</span><p>Xác nhận thiết kế</p></li>
+                <li><span>04</span><p>Đặt cọc và thực hiện</p></li>
+              </ol>
+              <small>Thông tin tham khảo — yêu cầu của bạn chưa được gửi.</small>
+            </div>
+            <button className="btn btn-primary-custom lnm-request-submit" type="submit" form="lnm-custom-request-form" disabled={isSubmitting}>{isSubmitting ? 'Đang gửi yêu cầu…' : 'Gửi yêu cầu'}</button>
             <Link className="lnm-request-list-link" to="/my-custom-requests">Xem yêu cầu của tôi</Link>
           </aside>
         </div>

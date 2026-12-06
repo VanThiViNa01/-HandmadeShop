@@ -80,10 +80,6 @@ function Cart() {
     (sum, item) => sum + Number(item.subtotal || 0),
     0,
   )
-  const selectedQuantity = selectedItems.reduce(
-    (sum, item) => sum + Number(item.quantity || 0),
-    0,
-  )
   const selectedShippingFee = selectedItems.length > 0 ? SHIPPING_FEE : 0
   const selectedTotal = selectedSubtotal + selectedShippingFee
   const isAllSelected = cart.items.length > 0 && selectedItems.length === cart.items.length
@@ -257,21 +253,12 @@ function Cart() {
 
         <div className="cart-polished-heading">
           <div className="cart-polished-title">
-            <span className="cart-polished-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" focusable="false">
-                <path d="M5 8h14l1 12H4L5 8Z" />
-                <path d="M9 9V6a3 3 0 0 1 6 0v3" />
-              </svg>
-            </span>
-            <div>
-              <span className="cart-polished-eyebrow">LEN NHÀ MÌNH · GIỎ HÀNG</span>
-              <h1>Giỏ hàng của bạn</h1>
-              <p>Những món len xinh đang chờ về nhà cùng bạn</p>
-            </div>
+            <h1>Giỏ hàng của bạn</h1>
+            <p>Những món len xinh đang chờ về nhà cùng bạn</p>
           </div>
         </div>
 
-        <CheckoutProgress currentStep={1} />
+        <CheckoutProgress currentStep={1} compact />
 
         {isLoading && <div className="alert alert-light">Đang tải giỏ hàng...</div>}
         {error && <div className="alert alert-danger">{error}</div>}
@@ -377,28 +364,30 @@ function Cart() {
                         type="button"
                         onClick={() => removeItem(item.cart_item_id)}
                         aria-label={`Xóa ${item.name}`}
+                        title={`Xóa ${item.name}`}
                       >
-                        Xóa
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4.5h4V6m2 0-.7 10H6.7L6 6m2.5 3v4m3-4v4"/></svg>
                       </button>
                     </article>
                   )
                 })}
               </div>
+              <Link className="cart-continue-shopping" to="/products">← Tiếp tục mua sắm</Link>
             </section>
 
             <aside className="cart-polished-side">
               <div className="cart-polished-summary">
-                <h2>TÓM TẮT ĐƠN HÀNG</h2>
+                <h2>Tóm tắt đơn hàng</h2>
                 <div>
-                  <span>Tạm tính ({selectedQuantity} sản phẩm)</span>
+                  <span>Tạm tính ({selectedItems.length} sản phẩm)</span>
                   <strong>{formatCurrency(selectedSubtotal)}</strong>
                 </div>
                 <div>
                   <span>Phí vận chuyển</span>
-                  <strong>{selectedItems.length > 0 ? formatCurrency(SHIPPING_FEE) : '0đ'}</strong>
+                  <strong>{selectedItems.length > 0 ? formatCurrency(SHIPPING_FEE) : 'Tính ở bước tiếp theo'}</strong>
                 </div>
                 <div className="cart-polished-total">
-                  <span>TỔNG THANH TOÁN</span>
+                  <span>Tổng tạm tính</span>
                   <strong>{formatCurrency(selectedTotal)}</strong>
                 </div>
                 <button
@@ -406,9 +395,8 @@ function Cart() {
                   onClick={handleCheckoutSelected}
                   disabled={selectedCartItemIds.length === 0}
                 >
-                  THANH TOÁN →
+                  Thanh toán <span aria-hidden="true">→</span>
                 </button>
-                <Link to="/products">← Tiếp tục mua sắm</Link>
                 {selectedCartItemIds.length === 0 && (
                   <p>Chọn ít nhất một sản phẩm để thanh toán.</p>
                 )}

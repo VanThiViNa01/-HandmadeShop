@@ -9,6 +9,7 @@ import { getRecommendationContext, recordRecommendationInteraction } from '../ut
 import './HomeCategories.css'
 import './HomeVouchers.css'
 import './HomeRecommendations.css'
+import './HomeCustom.css'
 
 const heroImages = [
   '/images/home-hero-main-new.png',
@@ -577,28 +578,22 @@ function Home() {
         </div>
       </section>}
 
-      <section className="home-custom home-custom-spotlight">
-        <div className="home-shell home-custom-spotlight-panel">
-          <div className="home-custom-copy">
-            <span>Handmade dành riêng cho bạn</span>
-            <h2>Bạn có ý tưởng riêng? Chúng mình sẽ biến nó thành hiện thực</h2>
-            <p>
-              Chọn mẫu, màu sắc, kích thước và chi tiết cá nhân hóa theo sở thích.
-              Shop sẽ trao đổi, gửi mẫu thiết kế và báo giá rõ ràng trước khi làm.
-            </p>
-            <div className="home-custom-tags">
-              <small>Chọn mẫu</small>
-              <small>Chọn màu</small>
-              <small>Cá nhân hóa</small>
+      <section className="home-custom-order-spotlight">
+        <div className="home-shell">
+          <div className="home-custom-order-panel">
+            <div className="home-custom-order-copy">
+              <h2>Ý tưởng của bạn, đôi tay của chúng mình.</h2>
+              <p>Tự chọn kiểu dáng, màu sắc và những chi tiết mang dấu ấn riêng của bạn.</p>
+              <ul className="home-custom-order-features" aria-label="Điểm nổi bật khi đặt riêng">
+                <li><span aria-hidden="true">✓</span>Thiết kế riêng</li>
+                <li><span aria-hidden="true">✓</span>Báo giá trước</li>
+                <li><span aria-hidden="true">✓</span>Làm theo yêu cầu</li>
+              </ul>
+              <Link to="/custom-request">Đặt làm riêng <span aria-hidden="true">→</span></Link>
             </div>
-            <Link to="/custom-request">Gửi yêu cầu thiết kế</Link>
-          </div>
 
-          <div className="home-custom-visual-large">
-            <img src={heroImages[0]} alt="Sản phẩm len đang được làm theo yêu cầu" />
-            <div className="home-custom-note-card">
-              <strong>Làm theo yêu cầu</strong>
-              <span>Mỗi sản phẩm được hoàn thiện theo câu chuyện riêng.</span>
+            <div className="home-custom-order-visual">
+              <img src={heroImages[0]} alt="Sản phẩm len được làm thủ công theo yêu cầu" />
             </div>
           </div>
         </div>
