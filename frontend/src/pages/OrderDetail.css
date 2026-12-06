@@ -103,14 +103,16 @@
 
 .order-detail-main {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(340px, 1fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   align-items: start;
-  gap: 18px;
+  gap: 0;
   min-width: 0;
   padding-top: 8px;
 }
 
 .order-detail-left, .order-detail-right { display: flex; min-width: 0; flex-direction: column; gap: 0; }
+.order-detail-left { padding-right: 24px; border-right: 1px solid #DDE3DA; }
+.order-detail-right { padding-left: 24px; }
 .od-section, .od-vietqr { min-width: 0; padding: 10.5px 0; border: 0; border-bottom: 1px solid var(--od-line); border-radius: 0; background: transparent; box-shadow: none; }
 .od-section:last-child, .od-vietqr:last-child { border-bottom: 0; }
 .od-section .od-section-heading { margin-bottom: 10px; }
@@ -260,7 +262,7 @@
 @media (max-width: 1199px) {
   .order-detail-container { width: min(100% - 32px, 1200px); }
   .order-detail-shell { padding: 20px; }
-  .order-detail-main { gap: 18px; }
+  .order-detail-main { gap: 0; }
   .order-detail-page .order-detail-bank-transfer-visual { flex-basis: 160px; min-width: 150px; }
   .order-detail-page .bank-transfer-qr-image { width: min(100%, 160px); }
   .od-recommendation-grid { gap: 14px; }
@@ -268,7 +270,8 @@
 
 @media (max-width: 900px) {
   .order-detail-main { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .order-detail-left { border-bottom: 1px solid var(--od-line); }
+  .order-detail-left { padding-right: 0; padding-bottom: 16px; border-right: 0; border-bottom: 1px solid #DDE3DA; }
+  .order-detail-right { padding-top: 16px; padding-left: 0; }
   .od-progress-steps.is-handmade { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 16px; }
   .od-progress-steps.is-handmade .od-progress-step:nth-child(4)::after { display: none; }
   .od-recommendation-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -286,8 +289,8 @@
   .od-progress-step:nth-child(even)::after, .od-progress-step:last-child::after { display: none; }
   .od-progress-step > span { font-size: .72rem; }
   .od-section, .od-vietqr { padding: 10.5px 0; }
-  .order-detail-right { order: 1; }
-  .order-detail-left { order: 2; }
+  .order-detail-right { order: 1; padding-top: 0; padding-bottom: 16px; }
+  .order-detail-left { order: 2; padding-top: 16px; padding-bottom: 0; border-top: 1px solid #DDE3DA; border-bottom: 0; }
   .od-product-row { align-items: flex-start; gap: 10px; }
   .od-product-image { flex-basis: 58px; width: 58px; height: 58px; }
   .od-product-info > strong { font-size: .82rem; }

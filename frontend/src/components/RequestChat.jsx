@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import api from '../services/api'
 
 const POLLING_INTERVAL_MS = 5000
@@ -24,6 +24,19 @@ const formatDateTime = (value) => {
   })
 }
 
+const getDayKey = (value) => {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+}
+
+const formatDay = (value) => {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)
+}
+
 const normalizeMessages = (items = []) => {
   const uniqueById = new Map()
 
@@ -42,7 +55,8 @@ const normalizeMessages = (items = []) => {
   })
 }
 
-function RequestChat({ requestId, title = 'Trao đổi', adminView = false, compactWhenEmpty = false, onMessageSent }) {
+function RequestChat({ requestId, requestCode, title = 'Trao đổi', adminView = false, compactWhenEmpty = false, onMessageSent }) {
+  const customerConversation = Boolean(requestCode)
   const currentUser = getSavedUser()
   const [messages, setMessages] = useState([])
   const [message, setMessage] = useState('')
@@ -51,6 +65,7 @@ function RequestChat({ requestId, title = 'Trao đổi', adminView = false, comp
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isPolling, setIsPolling] = useState(false)
   const chatListRef = useRef(null)
+  const composerRef = useRef(null)
   const isRequestActiveRef = useRef(false)
   const isPollingRequestRef = useRef(false)
   const requestIdRef = useRef(requestId)
@@ -160,6 +175,17 @@ function RequestChat({ requestId, title = 'Trao đổi', adminView = false, comp
     }
   }, [isLoading, messages, scrollChatToBottom])
 
+  useEffect(() => {
+    const disclosure = chatListRef.current?.closest('details')
+    if (!disclosure) return undefined
+
+    const handleDisclosureToggle = () => {
+      if (disclosure.open) window.requestAnimationFrame(() => scrollChatToBottom('auto'))
+    }
+    disclosure.addEventListener('toggle', handleDisclosureToggle)
+    return () => disclosure.removeEventListener('toggle', handleDisclosureToggle)
+  }, [scrollChatToBottom])
+
   const getSenderLabel = (item) => {
     const isCurrentUser = Number(item.sender_id) === Number(currentUser?.id)
 
@@ -194,6 +220,10 @@ function RequestChat({ requestId, title = 'Trao đổi', adminView = false, comp
       shouldScrollAfterUpdateRef.current = true
       setMessages((current) => normalizeMessages([...current, response.data.data]))
       setMessage('')
+      if (customerConversation && composerRef.current) {
+        composerRef.current.style.height = '44px'
+        composerRef.current.style.overflowY = 'hidden'
+      }
 
       if (onMessageSent) {
         await onMessageSent()
@@ -205,48 +235,78 @@ function RequestChat({ requestId, title = 'Trao đổi', adminView = false, comp
     }
   }
 
+  const handleComposerChange = (event) => {
+    const textarea = event.currentTarget
+    setMessage(textarea.value)
+    if (!customerConversation) return
+    textarea.style.height = 'auto'
+    const nextHeight = Math.min(textarea.scrollHeight, 120)
+    textarea.style.height = `${nextHeight}px`
+    textarea.style.overflowY = textarea.scrollHeight > 120 ? 'auto' : 'hidden'
+  }
+
+  const handleComposerKeyDown = (event) => {
+    if (!customerConversation) return
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+    event.preventDefault()
+    if (message.trim() && !isSubmitting) event.currentTarget.form?.requestSubmit()
+  }
+
   return (
-    <section className="request-chat-card">
+    <section className={`request-chat-card${requestCode ? ' request-chat-card-customer' : ''}`}>
       <div className="request-chat-header">
-        <h2>{title}</h2>
-        {(isPolling || messages.length > 0) && <span>{isPolling ? 'Đang cập nhật...' : `${messages.length} tin nhắn`}</span>}
+        {requestCode ? <>
+          <span className="request-chat-brand-avatar" aria-hidden="true">LN</span>
+          <div className="request-chat-brand-copy"><strong>Len Nhà Mình</strong><span>{requestCode}</span></div>
+        </> : <h2>{title}</h2>}
+        {(isPolling || messages.length > 0) && <span className="request-chat-count">{isPolling ? 'Đang cập nhật...' : `${messages.length} tin nhắn`}</span>}
       </div>
 
-      {error && <div className="alert alert-danger">{error}</div>}
+      {error && <div className={customerConversation ? 'request-chat-error' : 'alert alert-danger'} role="alert">{error}</div>}
 
       <div className={`request-chat-list${compactWhenEmpty && !isLoading && messages.length === 0 ? ' request-chat-list--compact-empty' : ''}`} ref={chatListRef}>
         {isLoading && <p className="chat-empty">Đang tải trao đổi...</p>}
 
-        {!compactWhenEmpty && !isLoading && messages.length === 0 && (
-          <p className="chat-empty">Chưa có nội dung trao đổi nào.</p>
+        {requestCode && !isLoading && messages.length === 0 && (
+          <div className="request-chat-empty">
+            <span className="request-chat-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8.7 8.7 0 0 1-3.5-.7L4 20l1.4-3.6A7.2 7.2 0 0 1 4 12c0-4.1 3.6-7.5 8-7.5s8 3.1 8 7Z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg></span>
+            <strong>Bắt đầu cuộc trò chuyện</strong>
+            <p>Bạn có thể trao đổi với shop về mẫu thiết kế, tiến độ hoặc yêu cầu đặt làm.</p>
+          </div>
         )}
+        {!requestCode && !compactWhenEmpty && !isLoading && messages.length === 0 && <p className="chat-empty">Chưa có nội dung trao đổi nào.</p>}
 
-        {messages.map((item) => {
+        {messages.map((item, index) => {
           const isCurrentUser = Number(item.sender_id) === Number(currentUser?.id)
+          const dayKey = getDayKey(item.created_at)
+          const previousDayKey = getDayKey(messages[index - 1]?.created_at)
 
           return (
-            <article
-              className={isCurrentUser ? 'chat-message chat-message-own' : 'chat-message'}
-              key={item.id}
-            >
-              <strong>{getSenderLabel(item)}</strong>
-              <p>{item.message}</p>
-              <time>{formatDateTime(item.created_at)}</time>
-            </article>
+            <Fragment key={item.id}>
+              {customerConversation && dayKey && dayKey !== previousDayKey && <div className="request-chat-day"><span>{formatDay(item.created_at)}</span></div>}
+              <article className={isCurrentUser ? 'chat-message chat-message-own' : 'chat-message'}>
+                <strong>{getSenderLabel(item)}</strong>
+                <p>{item.message}</p>
+                <time>{formatDateTime(item.created_at)}</time>
+              </article>
+            </Fragment>
           )
         })}
       </div>
 
       <form className="request-chat-form" onSubmit={handleSubmit}>
         <textarea
-          className="form-control"
-          rows="3"
+          ref={composerRef}
+          className="form-control request-chat-composer"
+          rows={customerConversation ? '1' : '3'}
           value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          placeholder="Nhập nội dung trao đổi..."
+          onChange={handleComposerChange}
+          onKeyDown={handleComposerKeyDown}
+          placeholder={customerConversation ? 'Nhập tin nhắn của bạn...' : 'Nhập nội dung trao đổi...'}
+          aria-label={customerConversation ? 'Nhập tin nhắn của bạn' : 'Nhập nội dung trao đổi'}
         ></textarea>
-        <button className="btn btn-primary-custom" type="submit" disabled={isSubmitting}>
-          {isSubmitting ? 'Đang gửi...' : 'Gửi'}
+        <button className={`btn btn-primary-custom${customerConversation ? ' request-chat-send' : ''}`} type="submit" disabled={isSubmitting || (customerConversation && !message.trim())} aria-label={customerConversation ? 'Gửi tin nhắn' : undefined} title={customerConversation ? 'Gửi tin nhắn' : undefined}>
+          {customerConversation ? (isSubmitting ? <span className="request-chat-send-loading" aria-hidden="true">…</span> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.2 18-3.9-7.1L3 10l18-7Z"/><path d="M9.9 13.9 21 3"/></svg>) : (isSubmitting ? 'Đang gửi...' : 'Gửi')}
         </button>
       </form>
     </section>

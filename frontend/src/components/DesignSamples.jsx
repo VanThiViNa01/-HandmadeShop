@@ -16,7 +16,9 @@ const formatDateTime = (value) => {
   })
 }
 
-function DesignSamples({ requestId, requestStatus, adminView = false, onChanged, hideAdminUpload = false, heading = 'Mẫu thiết kế', combinedQuotation = null, refreshKey = 0 }) {
+const formatCurrency = (value) => `${Number(value || 0).toLocaleString('vi-VN')} đ`
+
+function DesignSamples({ requestId, requestStatus, adminView = false, customerDetailView = false, quotationHistory = [], onChanged, hideAdminUpload = false, heading = 'Mẫu thiết kế', combinedQuotation = null, refreshKey = 0 }) {
   const [samples, setSamples] = useState([])
   const [note, setNote] = useState('')
   const [image, setImage] = useState(null)
@@ -26,11 +28,15 @@ function DesignSamples({ requestId, requestStatus, adminView = false, onChanged,
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [displaySampleId, setDisplaySampleId] = useState('')
 
   const latestSample = useMemo(
     () => samples.length > 0 ? samples[samples.length - 1] : null,
     [samples],
   )
+  const displayedSample = samples.find((sample) => String(sample.id) === String(displaySampleId)) || latestSample
+  const samplesToDisplay = customerDetailView ? (displayedSample ? [displayedSample] : []) : samples
+  const quotationVersions = [combinedQuotation, ...quotationHistory].filter((quotation, index, list) => quotation && list.findIndex((item) => String(item.id) === String(quotation.id)) === index)
 
   const loadSamples = async () => {
     const response = await api.get(`/custom-requests/${requestId}/design-samples`)
@@ -184,11 +190,17 @@ function DesignSamples({ requestId, requestStatus, adminView = false, onChanged,
   )
 
   return (
-    <section className="design-samples-card legacy-sample-history">
+    <section className={`design-samples-card legacy-sample-history${customerDetailView ? ' customer-detail-design-samples' : ''}`}>
       <div className="request-chat-header">
         <h2>{combinedQuotation?.design_sample_id ? 'Mẫu thiết kế và báo giá' : heading}</h2>
         <span>{samples.length} mẫu</span>
       </div>
+
+      {customerDetailView && samples.length > 1 && <label className="customer-design-sample-selector" htmlFor={`customer-design-sample-${requestId}`}>Xem mẫu thiết kế
+        <select id={`customer-design-sample-${requestId}`} value={displayedSample?.id || ''} onChange={(event) => setDisplaySampleId(event.target.value)}>
+          {samples.map((sample, index) => <option key={sample.id} value={sample.id}>Mẫu #{sample.version}{index === samples.length - 1 ? ' · Mới nhất' : ''}</option>)}
+        </select>
+      </label>}
 
       {message && <div className="alert alert-success">{message}</div>}
       {error && <div className="alert alert-danger">{error}</div>}
@@ -228,36 +240,54 @@ function DesignSamples({ requestId, requestStatus, adminView = false, onChanged,
         <p className="chat-empty">Chưa có mẫu thiết kế nào.</p>
       )}
 
-      <div className="design-sample-list">
-        {samples.map((sample) => (
-          <article className="design-sample-item" key={sample.id}>
-            <div className="design-sample-image">
-              <img src={getImageSrc(sample.image_url)} alt={`Mẫu thiết kế #${sample.version}`} />
-            </div>
+      <div className={`design-sample-list${customerDetailView ? ' customer-detail-design-list' : ''}`}>
+        {samplesToDisplay.map((sample) => {
+          const quoteForSample = quotationVersions.find((quotation) => Number(quotation.design_sample_id) === Number(sample.id))
+          const quoteSubtotal = quoteForSample
+            ? Number(quoteForSample.subtotal ?? Number(quoteForSample.unit_price) * Number(quoteForSample.quantity))
+            : 0
+          return (
+          <article className={customerDetailView ? 'customer-design-sample-item' : 'design-sample-item'} key={sample.id}>
+            {customerDetailView ? <div className="customer-design-sample-info">
+              <div className="customer-design-sample-title">
+                <h3>Mẫu thiết kế #{sample.version}</h3>
+                <span className={`status-pill sample-status-${sample.status}`}>{sample.status_label}</span>
+              </div>
+              <a className="customer-design-sample-image" href={getImageSrc(sample.image_url)} target="_blank" rel="noreferrer" aria-label={`Mở ảnh mẫu thiết kế số ${sample.version}`}>
+                <img src={getImageSrc(sample.image_url)} alt={`Mẫu thiết kế #${sample.version}`} />
+              </a>
+              <div className="customer-design-sample-meta">
+                <p><strong>Ngày gửi</strong><span>{formatDateTime(sample.created_at)}</span></p>
+                <p><strong>Ghi chú</strong><span>{sample.note || 'Không có ghi chú.'}</span></p>
+              </div>
+            </div> : <div className="design-sample-image">
+              <a href={getImageSrc(sample.image_url)} target="_blank" rel="noreferrer" aria-label={`Mở ảnh mẫu thiết kế số ${sample.version}`}>
+                <img src={getImageSrc(sample.image_url)} alt={`Mẫu thiết kế #${sample.version}`} />
+              </a>
+            </div>}
 
             <div className="design-sample-content">
-              <div className="design-sample-title">
+              {!customerDetailView && <div className="design-sample-title">
                 <h3>Mẫu thiết kế #{sample.version}</h3>
                 <span className={`status-pill sample-status-${sample.status}`}>
                   {sample.status_label}
                 </span>
-              </div>
+              </div>}
 
-              <p><strong>Ghi chú:</strong> {sample.note || 'Không có ghi chú.'}</p>
-              <p><strong>Ngày gửi:</strong> {formatDateTime(sample.created_at)}</p>
+              {!customerDetailView && <><p><strong>Ghi chú:</strong> {sample.note || 'Không có ghi chú.'}</p><p><strong>Ngày gửi:</strong> {formatDateTime(sample.created_at)}</p></>}
 
-              {combinedQuotation?.design_sample_id && Number(combinedQuotation.design_sample_id) === Number(sample.id) && (
+              {quoteForSample && (
                 <div className="legacy-combined-customer-quote">
                   <span className="section-eyebrow">Báo giá đi kèm mẫu này</span>
-                  <div><span>Đơn giá × số lượng</span><strong>{Number(combinedQuotation.unit_price).toLocaleString('vi-VN')} đ × {combinedQuotation.quantity}</strong></div>
-                  <div><span>Tổng tiền hàng</span><strong>{Number(combinedQuotation.subtotal).toLocaleString('vi-VN')} đ</strong></div>
-                  <div><span>Phí vận chuyển</span><strong>{Number(combinedQuotation.shipping_fee).toLocaleString('vi-VN')} đ</strong></div>
-                  <div><span>Tổng thanh toán</span><strong>{Number(combinedQuotation.total_amount).toLocaleString('vi-VN')} đ</strong></div>
-                  <div><span>Cọc dự kiến 50%</span><strong>{Math.round(Number(combinedQuotation.subtotal) * 0.5).toLocaleString('vi-VN')} đ</strong></div>
-                  {combinedQuotation.completion_days && <div><span>Thời gian dự kiến</span><strong>{combinedQuotation.completion_days} ngày</strong></div>}
-                  <p>Trạng thái báo giá: <strong>{combinedQuotation.status_label}</strong></p>
-                  {combinedQuotation.note && <p className="legacy-combined-customer-note">{combinedQuotation.note}</p>}
-                  {combinedQuotation.status === 'confirmed' && <p className="legacy-combined-confirmed-note" role="status">Shop đã nhận xác nhận mẫu và báo giá. Đơn hàng sẽ hiển thị tại đây sau khi được tạo.</p>}
+                  <div><span>Đơn giá × số lượng</span><strong>{formatCurrency(quoteForSample.unit_price)} × {quoteForSample.quantity}</strong></div>
+                  <div><span>Tổng tiền hàng</span><strong>{formatCurrency(quoteSubtotal)}</strong></div>
+                  <div><span>Phí vận chuyển</span><strong>{formatCurrency(quoteForSample.shipping_fee)}</strong></div>
+                  <div className="legacy-combined-customer-total"><span>Tổng thanh toán</span><strong>{formatCurrency(quoteForSample.total_amount)}</strong></div>
+                  <div><span>Tiền đặt cọc</span><strong>{formatCurrency(Math.round(quoteSubtotal * 0.5))}</strong></div>
+                  {quoteForSample.completion_days && <div><span>Thời gian dự kiến</span><strong>{quoteForSample.completion_days} ngày</strong></div>}
+                  <p>Trạng thái báo giá: <strong>{quoteForSample.status_label}</strong></p>
+                  {quoteForSample.note && quoteForSample.note !== sample.note && <p className="legacy-combined-customer-note">{quoteForSample.note}</p>}
+                  {quoteForSample.status === 'confirmed' && <p className="legacy-combined-confirmed-note" role="status">Báo giá đã được xác nhận.</p>}
                 </div>
               )}
 
@@ -310,7 +340,8 @@ function DesignSamples({ requestId, requestStatus, adminView = false, onChanged,
               )}
             </div>
           </article>
-        ))}
+          )
+        })}
       </div>
     </section>
   )

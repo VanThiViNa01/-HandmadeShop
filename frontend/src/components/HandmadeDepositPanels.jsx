@@ -10,7 +10,7 @@ const value = (item) => item == null || item === '' ? '—' : item
 
 const formatConfirmationTime = (value) => value ? new Date(value).toLocaleString('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Đang cập nhật'
 
-export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent, simulationMode = false, onCreated, onSimulated }) {
+export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent, simulationMode = false, compactOrderView = false, onCreated, onSimulated }) {
   const [createdIntent, setCreatedIntent] = useState(null)
   const [updatedIntent, setUpdatedIntent] = useState(null)
   const intent = updatedIntent || initialIntent || createdIntent
@@ -48,15 +48,15 @@ export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent,
   if (intent) {
     const isSimulation = intent.confirmation_source === 'simulation'
     const remaining = (() => { try { return formatVndCents(parseVndCents(intent.total_snapshot) - parseVndCents(intent.deposit_amount)) } catch { return 'Đang cập nhật' } })()
-    return <section className={`quotation-card handmade-deposit-panel${intent.status === 'confirmed' ? ' handmade-deposit-panel--confirmed' : ''}`} aria-labelledby="handmade-deposit-title">
-      <div className="handmade-deposit-panel__heading">
+    return <section className={`quotation-card handmade-deposit-panel${intent.status === 'confirmed' ? ' handmade-deposit-panel--confirmed' : ''}${compactOrderView ? ' customer-request-compact-deposit-panel' : ''}`} aria-labelledby={compactOrderView ? undefined : 'handmade-deposit-title'}>
+      {!compactOrderView && <div className="handmade-deposit-panel__heading">
         <div><span className="section-eyebrow">THANH TOÁN ĐƠN HANDMADE</span><h2 id="handmade-deposit-title">Thanh toán tiền cọc</h2></div>
         <div className="handmade-deposit-badges">
           <span className={`handmade-deposit-status handmade-deposit-status--${intent.status}`}>{intent.status === 'confirmed' ? 'Đặt cọc thành công' : 'Chờ shop xác nhận'}</span>
           {isSimulation && <span className="handmade-deposit-demo-badge">Demo</span>}
         </div>
-      </div>
-      <div className={`handmade-deposit-amounts${intent.status === 'confirmed' ? ' handmade-deposit-amounts--confirmed' : ''}`}>
+      </div>}
+      {!compactOrderView && <div className={`handmade-deposit-amounts${intent.status === 'confirmed' ? ' handmade-deposit-amounts--confirmed' : ''}`}>
         {intent.status === 'confirmed' ? <>
           <div><span>Tiền cọc đã thanh toán</span><strong>{formatVnd(intent.deposit_amount)}</strong></div>
           <div><span>Số tiền còn lại</span><strong>{remaining}</strong></div>
@@ -67,7 +67,7 @@ export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent,
           <div><span>Cọc 50% tiền hàng</span><strong>{formatVnd(intent.deposit_amount)}</strong></div>
           <div><span>Tổng báo giá</span><strong>{formatVnd(intent.total_snapshot)}</strong></div>
         </>}
-      </div>
+      </div>}
       {intent.status === 'pending' && <>
         <BankTransferQr amount={Number(intent.deposit_amount)} content={intent.qr_reference} config={qrConfig} title="VietQR tiền cọc handmade" />
         {simulationMode && <p className="handmade-deposit-disclaimer handmade-deposit-simulation-note">Chế độ trình diễn: thao tác xác nhận sẽ mô phỏng việc nhận tiền cọc.</p>}
@@ -94,7 +94,7 @@ export function CustomerHandmadeDepositPanel({ request, qrConfig, initialIntent,
             } finally { setReportBusy(false) }
           }}>{reportBusy ? (simulationMode ? 'Đang xác nhận tiền cọc…' : 'Đang báo shop…') : transferReported ? 'Đã báo shop' : 'Tôi đã chuyển khoản'}</button>
       </>}
-      {intent.status === 'confirmed' && <div className="handmade-deposit-success" role="status">
+      {intent.status === 'confirmed' && !compactOrderView && <div className="handmade-deposit-success" role="status">
         <span className="handmade-deposit-success__icon" aria-hidden="true">✓</span>
         <div><strong>Đặt cọc thành công</strong>
           <p>{isSimulation ? 'Khoản cọc đã được xác nhận trong chế độ trình diễn.' : intent.confirmation_source === 'sepay' ? 'SePay đã xác nhận tiền cọc và tạo đơn Handmade.' : 'Cửa hàng đã xác nhận tiền cọc và tạo đơn Handmade.'}</p>

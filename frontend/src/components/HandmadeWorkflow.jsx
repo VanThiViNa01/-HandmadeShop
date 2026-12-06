@@ -6,10 +6,11 @@ import './HandmadeWorkflow.css'
 import { usesCombinedWorkflow, permitsLegacyControls } from '../utils/handmadeMode'
 
 const currency = (value) => `${Number(value || 0).toLocaleString('vi-VN')}đ`
+const formatDateTime = (value) => value ? new Date(value).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Chưa có'
 const closedStatuses = ['cancelled', 'rejected', 'converted_to_order', 'quotation_confirmed']
 const aiUiEnabled = import.meta.env.VITE_HANDMADE_AI_ENABLED === 'true'
 
-export default function HandmadeWorkflow({ request, adminView = false, onChanged, onReady }) {
+export default function HandmadeWorkflow({ request, adminView = false, customerDetailView = false, onChanged, onReady }) {
   const navigate = useNavigate()
   const [workflow, setWorkflow] = useState(null)
   const [samples, setSamples] = useState([])
@@ -21,6 +22,7 @@ export default function HandmadeWorkflow({ request, adminView = false, onChanged
   const [image, setImage] = useState(null)
   const [form, setForm] = useState({ unit_price: '', quantity: String(request.quantity || 1), shipping_fee: '0', completion_days: '7', note: '', design_note: '', sample_id: '', ai_option_id: '' })
   const [delivery, setDelivery] = useState({ receiver_name: '', receiver_phone: '', shipping_address: '', accept_terms: false })
+  const [viewProposalId, setViewProposalId] = useState('')
 
   const load = useCallback(async () => {
     onReady?.(null)
@@ -49,6 +51,8 @@ export default function HandmadeWorkflow({ request, adminView = false, onChanged
     finally { setBusy(false) }
   }
   const proposal = workflow?.proposals?.[0]
+  const displayedProposal = workflow?.proposals?.find((item) => String(item.id) === String(viewProposalId)) || proposal
+  const isCurrentProposalDisplayed = !customerDetailView || !proposal || String(displayedProposal?.id) === String(proposal.id)
   const selected = workflow?.options?.find((option) => option.selected_at)
   const closed = closedStatuses.includes(request.status) || Boolean(request.order)
   const canConfirm = !closed && proposal?.status === 'sent' && proposal?.quotation_status === 'sent' && request.status === 'waiting_quotation'
@@ -121,7 +125,30 @@ export default function HandmadeWorkflow({ request, adminView = false, onChanged
       )}
 
       {proposal ? <>
-        <div className="hw-proposal">
+        {customerDetailView && workflow.proposals.length > 1 && <div className="hw-version-selector">
+          <label htmlFor={`hw-proposal-view-${request.id}`}>Xem mẫu và báo giá
+            <select id={`hw-proposal-view-${request.id}`} value={displayedProposal?.id || proposal.id} onChange={(event) => setViewProposalId(event.target.value)}>
+              {workflow.proposals.map((item, index) => <option key={item.id} value={item.id}>{item.quotation_code || `Mẫu ${workflow.proposals.length - index}`}{index === 0 ? ' · Mới nhất' : ''}</option>)}
+            </select>
+          </label>
+        </div>}
+        {customerDetailView ? <div className="hw-proposal hw-proposal--customer-detail">
+          <div className="hw-proposal-visual">
+            <div className="hw-design-title-row"><h3>{displayedProposal.design_name || 'Mẫu thiết kế'}</h3><span className="hw-status">{displayedProposal.status === 'confirmed' ? 'Đã xác nhận' : displayedProposal.status === 'revision_requested' ? 'Đang chờ chỉnh sửa' : closed ? request.status_label : 'Chờ xác nhận'}</span></div>
+            <a className="hw-proposal-image" href={getImageSrc(displayedProposal.image_url)} target="_blank" rel="noreferrer"><img src={getImageSrc(displayedProposal.image_url)} alt={`Mẫu thiết kế trong báo giá ${displayedProposal.quotation_code}`} /></a>
+            <div className="hw-design-meta">
+              <p><span>Ngày gửi</span><strong>{formatDateTime(displayedProposal.created_at)}</strong></p>
+              {(displayedProposal.design_note || displayedProposal.note) && <p><span>Ghi chú</span><strong>{[displayedProposal.design_note, displayedProposal.note].filter(Boolean).join(' ')}</strong></p>}
+            </div>
+          </div>
+          <div className="hw-proposal-info">
+            <h3 className="hw-quotation-title">Báo giá {displayedProposal.quotation_code}</h3>
+            <dl><div><dt>Đơn giá × số lượng</dt><dd>{currency(displayedProposal.unit_price)} × {displayedProposal.quantity}</dd></div><div><dt>Tổng tiền hàng</dt><dd>{currency(displayedProposal.subtotal ?? Number(displayedProposal.unit_price) * Number(displayedProposal.quantity))}</dd></div><div><dt>Phí vận chuyển</dt><dd>{currency(displayedProposal.shipping_fee)}</dd></div><div className="hw-total"><dt>Tổng thanh toán</dt><dd>{currency(displayedProposal.total_amount)}</dd></div><div><dt>Tiền đặt cọc</dt><dd>{currency(Math.round(Number(displayedProposal.unit_price) * Number(displayedProposal.quantity) * 0.5))}</dd></div><div><dt>Thời gian dự kiến</dt><dd>{displayedProposal.completion_days} ngày sau khi nhận cọc</dd></div><div><dt>Trạng thái báo giá</dt><dd>{displayedProposal.quotation_status_label || displayedProposal.status_label || (displayedProposal.quotation_status === 'confirmed' ? 'Đã xác nhận' : 'Chờ xác nhận')}</dd></div></dl>
+            {displayedProposal.revision_note && <p className="hw-notice"><strong>Nội dung cần sửa:</strong> {displayedProposal.revision_note}</p>}
+            {isCurrentProposalDisplayed && !adminView && canConfirm && <div className="hw-actions" id="request-confirm-actions"><button className="btn btn-primary-custom" type="button" disabled={busy} onClick={() => setAction('confirm')}>Xác nhận mẫu và đặt hàng</button><button className="btn btn-outline-custom" type="button" disabled={busy} onClick={() => setAction('revision')}>Yêu cầu chỉnh sửa</button></div>}
+            {displayedProposal.order_id && <Link className="btn btn-primary-custom" to={`${adminView ? '/admin' : ''}/orders/${displayedProposal.order_id}`}>Xem đơn hàng</Link>}
+          </div>
+        </div> : <div className="hw-proposal">
           <a className="hw-proposal-image" href={getImageSrc(proposal.image_url)} target="_blank" rel="noreferrer"><img src={getImageSrc(proposal.image_url)} alt="Mẫu shop đề xuất trong báo giá" /></a>
           <div className="hw-proposal-info">
             <span className="hw-status">{proposal.status === 'confirmed' ? 'Đã xác nhận' : proposal.status === 'revision_requested' ? 'Đang chờ chỉnh sửa' : closed ? request.status_label : 'Chờ xác nhận'}</span>
@@ -132,16 +159,16 @@ export default function HandmadeWorkflow({ request, adminView = false, onChanged
             {!adminView && canConfirm && <div className="hw-actions" id="request-confirm-actions"><button className="btn btn-primary-custom" type="button" disabled={busy} onClick={() => setAction('confirm')}>Xác nhận mẫu và đặt hàng</button><button className="btn btn-outline-custom" type="button" disabled={busy} onClick={() => setAction('revision')}>Yêu cầu chỉnh sửa</button></div>}
             {proposal.order_id && <Link className="btn btn-primary-custom" to={`${adminView ? '/admin' : ''}/orders/${proposal.order_id}`}>Xem đơn hàng</Link>}
           </div>
-        </div>
-        {workflow.proposals.length > 1 && <details className="hw-history"><summary>Đề xuất trước ({workflow.proposals.length - 1})</summary>{workflow.proposals.slice(1).map((item) => <p key={item.id}><a href={getImageSrc(item.image_url)} target="_blank" rel="noreferrer">{item.quotation_code}</a><span>{currency(item.total_amount)}</span><span>{item.completion_days} ngày</span></p>)}</details>}
+        </div>}
+        {workflow.proposals.length > 1 && !customerDetailView && <details className="hw-history"><summary>Đề xuất trước ({workflow.proposals.length - 1})</summary>{workflow.proposals.slice(1).map((item) => <p key={item.id}><a href={getImageSrc(item.image_url)} target="_blank" rel="noreferrer">{item.quotation_code}</a><span>{currency(item.total_amount)}</span><span>{item.completion_days} ngày</span></p>)}</details>}
       </> : <p className="hw-notice">{adminView ? 'Gửi ảnh mẫu kèm giá và thời gian hoàn thiện trong một lần.' : 'Shop đang xem yêu cầu và sẽ gửi mẫu kèm báo giá tại đây.'}</p>}
 
-      {!adminView && canConfirm && action === 'confirm' && <form className="hw-form" onSubmit={confirmOrder}>
+      {!adminView && isCurrentProposalDisplayed && canConfirm && action === 'confirm' && <form className="hw-form" onSubmit={confirmOrder}>
         <h3>Thông tin nhận hàng</h3><div className="hw-fields"><label>Người nhận<input required maxLength={150} value={delivery.receiver_name} onChange={(e) => setDelivery({ ...delivery, receiver_name: e.target.value })} autoComplete="name" /></label><label>Số điện thoại<input required type="tel" pattern="[+0-9 .\-]{8,20}" value={delivery.receiver_phone} onChange={(e) => setDelivery({ ...delivery, receiver_phone: e.target.value })} autoComplete="tel" /></label><label className="hw-full">Địa chỉ nhận hàng<textarea required maxLength={1500} rows={2} value={delivery.shipping_address} onChange={(e) => setDelivery({ ...delivery, shipping_address: e.target.value })} autoComplete="street-address" /></label></div>
         <label className="hw-consent"><input type="checkbox" required checked={delivery.accept_terms} onChange={(e) => setDelivery({ ...delivery, accept_terms: e.target.checked })} /><span>Tôi đồng ý với mẫu, tổng giá {currency(proposal.total_amount)}, thời gian dự kiến và cọc 50% tiền hàng. Phí giao hàng được thu cùng phần còn lại.</span></label>
         <div className="hw-actions"><button className="btn btn-outline-custom" type="button" disabled={busy} onClick={() => setAction('')}>Quay lại</button><button className="btn btn-primary-custom" type="submit" disabled={busy}>{busy ? 'Đang tạo đơn…' : 'Đồng ý và đặt hàng'}</button></div>
       </form>}
-      {!adminView && canConfirm && action === 'revision' && <form className="hw-form" onSubmit={requestRevision}><label>Nội dung cần chỉnh sửa<textarea required maxLength={2000} rows={3} value={revision} onChange={(e) => setRevision(e.target.value)} /></label><div className="hw-actions"><button type="button" className="btn btn-outline-custom" onClick={() => setAction('')} disabled={busy}>Quay lại</button><button type="submit" className="btn btn-primary-custom" disabled={busy}>Gửi chỉnh sửa</button></div></form>}
+      {!adminView && isCurrentProposalDisplayed && canConfirm && action === 'revision' && <form className="hw-form" onSubmit={requestRevision}><label>Nội dung cần chỉnh sửa<textarea required maxLength={2000} rows={3} value={revision} onChange={(e) => setRevision(e.target.value)} /></label><div className="hw-actions"><button type="button" className="btn btn-outline-custom" onClick={() => setAction('')} disabled={busy}>Quay lại</button><button type="submit" className="btn btn-primary-custom" disabled={busy}>Gửi chỉnh sửa</button></div></form>}
 
       {adminView && !closed && <>
         {proposal && action !== 'edit' ? <button type="button" className="btn btn-outline-custom" disabled={busy} onClick={editProposal}>Cập nhật mẫu và báo giá</button> : <form className="hw-form" onSubmit={sendProposal}>

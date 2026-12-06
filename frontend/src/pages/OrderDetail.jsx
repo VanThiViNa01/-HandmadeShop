@@ -674,6 +674,23 @@ function OrderDetail() {
                 </div>
               </section>
 
+              <details className="od-section od-shipping-history od-shipping-accordion">
+                <summary>Cập nhật vận chuyển</summary>
+                {['shipping', 'delivering', 'delivered', 'completed'].includes(order.order_status) ? (
+                  <div className="od-shipping-current" role="status">
+                    <span className="od-shipping-marker" aria-hidden="true"><OrderProgressIcon stepKey={order.order_status === 'delivering' ? 'shipping' : order.order_status} /></span>
+                    <div><strong>{order.order_status_label}</strong><p>{getTimelineMessage(order)}</p></div>
+                  </div>
+                ) : ['cancelled', 'canceled'].includes(order.order_status) ? (
+                  <p className="od-shipping-empty">Đơn đã hủy nên không có cập nhật vận chuyển.</p>
+                ) : <p className="od-shipping-empty">Cập nhật vận chuyển sẽ xuất hiện sau khi đơn được bàn giao.</p>}
+                {(order.tracking_number || order.shipping_code || order.carrier) && <div className="od-shipping-metadata">
+                  {order.carrier && <p><strong>Đơn vị vận chuyển</strong><span>{order.carrier}</span></p>}
+                  {(order.tracking_number || order.shipping_code) && <p><strong>Mã vận đơn</strong><span>{order.tracking_number || order.shipping_code}<button type="button" onClick={() => copyOrderValue('mã vận đơn', order.tracking_number || order.shipping_code)}>Sao chép</button></span></p>}
+                </div>}
+                {Array.isArray(order.shipping_history) && order.shipping_history.map((entry, index) => <p key={entry.id || `${entry.created_at}-${index}`}><strong>{entry.status_label || entry.status}</strong><span>{entry.description || entry.note}</span><small>{formatDate(entry.created_at)} · {formatTime(entry.created_at)}</small></p>)}
+              </details>
+
               {customerOrderNote && <details className="od-section od-order-note"><summary>Ghi chú đơn hàng</summary><p>{customerOrderNote}</p></details>}
               </div>
 
@@ -743,22 +760,6 @@ function OrderDetail() {
                 {paymentReason && <p className="alert alert-warning" role="status">{paymentReason}</p>}
               </section>
               {order.payments?.length > 0 && <details className="od-section od-payment-history"><summary>Lịch sử thanh toán ({order.payments.length})</summary>{order.payments.map((payment) => <p key={payment.id}>{payment.payment_stage === 'deposit' ? 'Cọc' : payment.payment_stage === 'balance' ? 'Phần còn lại' : payment.payment_stage === 'full' ? 'Toàn bộ' : 'Khoản lịch sử'}: {formatCurrency(payment.amount)} — {payment.status_label}</p>)}</details>}
-              <details className="od-section od-shipping-history od-shipping-accordion">
-                <summary>Cập nhật vận chuyển</summary>
-                {['shipping', 'delivering', 'delivered', 'completed'].includes(order.order_status) ? (
-                  <div className="od-shipping-current" role="status">
-                    <span className="od-shipping-marker" aria-hidden="true"><OrderProgressIcon stepKey={order.order_status === 'delivering' ? 'shipping' : order.order_status} /></span>
-                    <div><strong>{order.order_status_label}</strong><p>{getTimelineMessage(order)}</p></div>
-                  </div>
-                ) : ['cancelled', 'canceled'].includes(order.order_status) ? (
-                  <p className="od-shipping-empty">Đơn đã hủy nên không có cập nhật vận chuyển.</p>
-                ) : <p className="od-shipping-empty">Cập nhật vận chuyển sẽ xuất hiện sau khi đơn được bàn giao.</p>}
-                {(order.tracking_number || order.shipping_code || order.carrier) && <div className="od-shipping-metadata">
-                  {order.carrier && <p><strong>Đơn vị vận chuyển</strong><span>{order.carrier}</span></p>}
-                  {(order.tracking_number || order.shipping_code) && <p><strong>Mã vận đơn</strong><span>{order.tracking_number || order.shipping_code}<button type="button" onClick={() => copyOrderValue('mã vận đơn', order.tracking_number || order.shipping_code)}>Sao chép</button></span></p>}
-                </div>}
-                {Array.isArray(order.shipping_history) && order.shipping_history.map((entry, index) => <p key={entry.id || `${entry.created_at}-${index}`}><strong>{entry.status_label || entry.status}</strong><span>{entry.description || entry.note}</span><small>{formatDate(entry.created_at)} · {formatTime(entry.created_at)}</small></p>)}
-              </details>
               </div>
             </div>
 

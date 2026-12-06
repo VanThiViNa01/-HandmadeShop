@@ -7,7 +7,7 @@ function getStep(request) {
   if (request?.phase === 'awaiting_shop' || designStatuses.includes(request?.status)) return 2
   return 1
 }
-export default function HandmadeFourStepProgress({ request = {}, activeStep, className = '', heading = 'Tiến trình yêu cầu' }) {
+export default function HandmadeFourStepProgress({ request = {}, activeStep, className = '', heading = 'Tiến trình yêu cầu', steps = labels }) {
   const current = getStep({ ...request, activeStep })
   const orderStatus = request?.order?.order_status || request?.order?.status
   const orderCompleted = ['completed', 'delivered'].includes(orderStatus)
@@ -15,6 +15,6 @@ export default function HandmadeFourStepProgress({ request = {}, activeStep, cla
   return <section className={`request-timeline-card handmade-four-step ${className}`.trim()} aria-label="Tiến trình đặt riêng">
     <div className="request-timeline-head"><span className="section-eyebrow">Quy trình Len Nhà Mình</span><h2>{heading}</h2></div>
     {closed && <p className="alert alert-light" role="status">Yêu cầu đã {request.status === 'cancelled' ? 'được hủy' : 'bị từ chối'}; các bước tiếp theo đã dừng.</p>}
-    <ol className="request-timeline">{labels.map((label, index) => { const number = index + 1; const done = number < current || (number === 4 && orderCompleted); const state = done ? 'done' : number === current && !closed ? 'current' : 'waiting'; return <li className={`request-timeline-step ${state}`} key={label} aria-current={state === 'current' ? 'step' : undefined}><span>{number}</span><strong>{label}</strong><small>{state === 'done' ? 'Hoàn thành' : state === 'current' ? 'Đang xử lý' : 'Chưa bắt đầu'}</small></li> })}</ol>
+    <ol className="request-timeline">{steps.map((label, index) => { const number = index + 1; const done = number < current || (number === 4 && orderCompleted); const state = done ? 'done' : number === current && !closed ? 'current' : 'waiting'; return <li className={`request-timeline-step ${state}`} key={label} aria-current={state === 'current' ? 'step' : undefined}><span>{number}</span><strong>{label}</strong><small>{state === 'done' ? 'Hoàn thành' : state === 'current' ? 'Đang xử lý' : 'Chưa bắt đầu'}</small></li> })}</ol>
   </section>
 }
