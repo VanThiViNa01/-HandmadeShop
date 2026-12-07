@@ -66,7 +66,7 @@ function toCents(value) {
   return BigInt(match[1]) * 100n + BigInt((match[2] || '').padEnd(2, '0'))
 }
 
-function createMemoryRepository({ orders = [], payments = [] } = {}) {
+function createMemoryRepository({ orders = [], payments = [], allowHandmadeBalance = false } = {}) {
   const state = {
     orders: structuredClone(orders),
     payments: structuredClone(payments),
@@ -75,6 +75,7 @@ function createMemoryRepository({ orders = [], payments = [] } = {}) {
   const paymentTails = new Map()
   return {
     state,
+    allowHandmadeBalance,
     claimEvent(provider, transactionId) {
       const key = `${provider}:${transactionId}`
       if (state.events.has(key)) return false
@@ -138,12 +139,40 @@ async function handleSePayMockWebhook({ headers, rawBody, secret, nowSeconds, ex
   const matches = repository.findOrdersByCode(payload.code)
   if (matches.length !== 1) return needsReview(matches.length ? 'AMBIGUOUS_ORDER_CODE' : 'ORDER_NOT_FOUND')
   const order = matches[0]
-  if (order.custom_request_id != null) return needsReview('HANDMADE_NOT_IN_PHASE_ONE')
+  const isHandmade = order.custom_request_id != null
+  if (isHandmade && repository.allowHandmadeBalance !== true) return needsReview('HANDMADE_NOT_IN_PHASE_ONE')
   if (order.payment_method !== 'bank_transfer') return needsReview('NOT_BANK_TRANSFER')
-  if (order.order_status === 'cancelled' || order.cancel_request_status === 'pending') return needsReview('ORDER_CANCELLED_OR_CANCEL_PENDING')
-  if (order.order_status !== 'pending' || !['pending', 'unpaid'].includes(order.payment_status)) return needsReview('ORDER_NOT_AWAITING_PAYMENT')
+  if (['cancelled', 'canceled', 'completed'].includes(order.order_status) || order.cancel_request_status === 'pending') return needsReview('ORDER_CANCELLED_OR_CANCEL_PENDING')
+  if (isHandmade) {
+    if (!['confirmed', 'processing', 'ready', 'shipping'].includes(order.order_status) || order.payment_status !== 'deposit_paid') return needsReview('HANDMADE_BALANCE_NOT_DUE')
+  } else if (order.order_status !== 'pending' || !['pending', 'unpaid'].includes(order.payment_status)) return needsReview('ORDER_NOT_AWAITING_PAYMENT')
 
   const payments = repository.paymentsForOrder(order.id)
+  if (isHandmade) {
+    const deposit = payments.filter((payment) => payment.payment_stage === 'deposit')
+    const balance = payments.filter((payment) => payment.payment_stage === 'balance')
+    if (deposit.length !== 1 || balance.length !== 1 || deposit[0].status !== 'paid'
+      || deposit[0].payment_method !== 'bank_transfer' || balance[0].status === 'paid') return needsReview('HANDMADE_BALANCE_NOT_DUE')
+    const subtotalCents = toCents(order.subtotal)
+    const totalCents = toCents(order.total_amount)
+    const expectedDeposit = subtotalCents == null ? null : ((subtotalCents + 100n) / 200n) * 100n
+    const depositCents = toCents(deposit[0].amount)
+    const balanceCents = toCents(balance[0].amount)
+    if (expectedDeposit == null || totalCents == null || depositCents !== expectedDeposit
+      || balanceCents !== totalCents - expectedDeposit) return needsReview('HANDMADE_PAYMENT_STATE_INVALID')
+    if (balance[0].payment_method !== 'bank_transfer') return needsReview('PAYMENT_METHOD_MISMATCH')
+    if (!['pending', 'unpaid'].includes(balance[0].status)) return needsReview('PAYMENT_NOT_PENDING')
+    const transferCents = BigInt(payload.transferAmount) * 100n
+    if (transferCents !== balanceCents) return needsReview('AMOUNT_MISMATCH')
+    return repository.withPaymentLock(balance[0].id, async () => {
+      if (balance[0].status === 'paid' || order.payment_status === 'paid') return needsReview('PAYMENT_ALREADY_PAID')
+      balance[0].status = 'paid'
+      balance[0].paid_at = 'mock-sepay-paid-at'
+      order.payment_status = 'paid'
+      mark('matched', { orderId: order.id, paymentId: balance[0].id })
+      return { httpStatus: 200, body: { success: true }, authentication: 'passed', paymentOutcome: 'matched', orderId: order.id, paymentId: balance[0].id }
+    })
+  }
   if (payments.length !== 1) return needsReview('PAYMENT_NOT_UNIQUE')
   const payment = payments[0]
   if (payment.payment_method !== 'bank_transfer' || ![null, undefined, 'full'].includes(payment.payment_stage)) return needsReview('PAYMENT_SCOPE_NOT_FULL')

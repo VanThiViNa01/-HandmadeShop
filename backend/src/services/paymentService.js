@@ -66,7 +66,9 @@ function paymentState(order, payments) {
     let paid = 0n;
     for (const p of payments) {
         const amount = cents(p.amount);
-        if (amount <= 0n || !['unpaid', 'pending', 'paid', 'failed'].includes(p.status) || p.payment_method !== order.payment_method) throw conflict();
+        const allowedMethod = p.payment_method === order.payment_method
+            || (handmade && order.payment_method === 'bank_transfer' && p.payment_stage === 'balance' && p.payment_method === 'cod');
+        if (amount <= 0n || !['unpaid', 'pending', 'paid', 'failed'].includes(p.status) || !allowedMethod) throw conflict();
         // A failed attempt needs explicit reconciliation, never automatic reuse.
         if (p.status === 'failed' || (p.status === 'paid' && !p.paid_at) || (p.status !== 'paid' && p.paid_at)) throw conflict();
         if (p.payment_stage != null) {
@@ -98,16 +100,22 @@ function paymentState(order, payments) {
     const unpaid = payments.filter((p) => p.status !== 'paid');
     if (unpaid.length > 1 || unpaid.some((p) => p.payment_stage != null && p.payment_stage !== stage)) throw conflict();
     if (stages.has('balance') && !payments.some((p) => p.status === 'paid' && (p.payment_stage === 'deposit' || p.payment_stage == null))) throw conflict();
-    return { paid, total, deposit, stage, amount, pending: unpaid[0] || null };
+    return { paid, total, deposit, stage, amount, pending: unpaid[0] || null, handmade };
 }
 
 function paymentView(order, payments, ready) {
-    const base = { payment_schema_ready: ready, next_payment_stage: null, next_payment_amount: '0.00', payment_blocked_reason: null };
+    const base = { payment_schema_ready: ready, next_payment_stage: null, next_payment_amount: '0.00',
+        next_payment_method: null, can_change_payment_method: false, payment_blocked_reason: null };
     if (!ready) return { ...base, payment_blocked_reason: 'Thanh toán đang tạm khóa để nâng cấp schema.' };
     try {
         const state = paymentState(order, payments);
         if (order.order_status === 'cancelled') return { ...base, payment_blocked_reason: 'Đơn hàng đã hủy.' };
-        return { ...base, next_payment_stage: state.stage, next_payment_amount: decimal(state.amount) };
+        const canChangeHandmadeBalance = state.handmade && state.stage === 'balance'
+            && order.cancel_request_status !== 'pending'
+            && !['shipping', 'delivered', 'completed', 'cancelled', 'canceled'].includes(order.order_status);
+        return { ...base, next_payment_stage: state.stage, next_payment_amount: decimal(state.amount),
+            next_payment_method: state.pending?.payment_method || order.payment_method,
+            can_change_payment_method: Boolean(canChangeHandmadeBalance) };
     } catch (error) { return { ...base, payment_blocked_reason: error.message }; }
 }
 
@@ -158,6 +166,10 @@ async function confirmPaymentInTransaction(connection, { orderId, adminId, actor
     const state = paymentState(order, payments);
     // Never reinterpret a repeated deposit as a balance confirmation.
     if (state.stage !== paymentScope || state.amount !== amount || state.paid !== expectedPaid || state.paid + amount > state.total) throw conflict();
+    if (state.handmade && paymentScope === 'balance' && state.pending?.payment_method === 'cod'
+        && order.order_status !== 'shipping') {
+        throw paymentError(409, 'Chỉ xác nhận đã thu COD phần còn lại khi đơn đang giao và cửa hàng đã thực nhận tiền.');
+    }
     let confirmedPaymentId = state.pending?.id || null;
     if (state.pending) {
         const [updated] = await connection.execute(`UPDATE payments SET payment_stage = ?, status = 'paid', paid_at = NOW(),

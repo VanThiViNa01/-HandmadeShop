@@ -589,6 +589,7 @@
 .admin-order-section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .admin-order-section-title > div > span { color: #829087; font-size: .64rem; font-weight: 850; letter-spacing: .1em; }
 .admin-order-section-title h2 { margin: 3px 0 0; color: #2a4634; font-size: .96rem; font-weight: 850; letter-spacing: -.015em; }
+.admin-order-section-title > div > h2:first-child { margin-top: 0; }
 .admin-order-section-title > small { flex: 0 0 auto; padding: 5px 9px; border-radius: 999px; background: #f0f4ed; color: #69786d; font-size: .7rem; font-weight: 750; }
 
 .admin-order-detail-page .admin-order-products-card .order-item-row { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 10px; padding: 9px 0; border-top: 1px solid #edf0e9; }
@@ -633,11 +634,11 @@
 .admin-order-reconcile-hint { margin: 8px 0; color: #8c682b; font-size: .7rem; }
 .admin-order-confirm-payment { width: 100%; margin-top: 9px; }
 
-.admin-sepay-event-list { display: grid; gap: 10px; margin: 16px 0; }
-.admin-sepay-event-list > h3 { margin: 0; font-size: 1rem; }
+.admin-sepay-event-list { display: grid; gap: 10px; margin: 12px 0; }
 .admin-sepay-event { display: grid; gap: 10px; padding: 13px 15px; border: 1px solid #dfe7dc; border-radius: 12px; background: #f8faf6; }
 .admin-sepay-event > div:first-child { display: grid; gap: 3px; }
 .admin-sepay-event small { color: #617164; }
+.admin-sepay-event .admin-sepay-source { color: #829087; font-size: .68rem; }
 .admin-sepay-event dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .admin-sepay-event dl div { min-width: 0; display: grid; gap: 3px; }
 .admin-sepay-event dt { color: #68766a; font-size: .78rem; }
@@ -645,7 +646,6 @@
 @media (max-width: 600px) { .admin-sepay-event dl { grid-template-columns: 1fr; } }
 
 .admin-transfer-confirmation-heading { margin-top: 14px; padding-top: 12px; border-top: 1px solid #e8eee6; }
-.admin-transfer-confirmation-heading .section-eyebrow { color: #829087; font-size: .64rem; font-weight: 850; letter-spacing: .1em; }
 .admin-transfer-confirmation-heading h3 { margin: 3px 0 0; color: #2a4634; font-size: .88rem; font-weight: 850; }
 
 .admin-order-person { display: grid; grid-template-columns: 37px minmax(0, 1fr); align-items: center; gap: 10px; margin-bottom: 9px; }

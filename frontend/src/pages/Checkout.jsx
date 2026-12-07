@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import api from '../services/api'
-import CheckoutProgress from '../components/CheckoutProgress'
 import { PAYMENT_METHOD_LABELS } from '../constants/payment'
 import { getImageSrc } from '../utils/imageUrl'
 import { notifyOrderPlaced } from '../utils/recommendationEvents'
 import { addressToCheckoutForm, applyMapAddressToCheckoutForm, formatCheckoutShippingAddress } from '../utils/addressBook'
 import './CheckoutAddress.css'
 import './CheckoutVoucher.css'
+import './Checkout.css'
 
 const DeliveryLocationPicker = lazy(() => import('../components/DeliveryLocationPicker'))
 
@@ -178,7 +178,7 @@ function Checkout() {
     formData.ward,
     formData.address_detail,
   ].every((value) => value.trim())
-  const checkoutStep = createdOrder ? 4 : isShippingInfoComplete && formData.payment_method ? 3 : 2
+  const checkoutProgressStep = createdOrder ? 3 : 2
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -368,9 +368,9 @@ function Checkout() {
   }
 
   return (
-    <section className="checkout-page checkout-clean-page">
-      <div className="container checkout-clean-container">
-        <nav className="checkout-breadcrumb" aria-label="breadcrumb">
+    <section className="checkout-redesign-page">
+      <div className="container checkout-redesign-container">
+        <nav className="checkout-redesign-breadcrumb" aria-label="breadcrumb">
           <Link to="/">Trang chủ</Link>
           <span>/</span>
           <Link to={isBuyNowMode ? `/products/${buyNowIntent.product_id}` : '/cart'}>{isBuyNowMode ? 'Sản phẩm' : 'Giỏ hàng'}</Link>
@@ -378,13 +378,22 @@ function Checkout() {
           <strong>Thanh toán</strong>
         </nav>
 
-        <div className="checkout-clean-heading">
-          <span className="section-eyebrow">Thanh toán</span>
+        <div className="checkout-redesign-heading">
           <h1>{createdOrder ? 'Đơn hàng của bạn đã được ghi nhận' : 'Hoàn tất đơn hàng của bạn'}</h1>
           <p>{createdOrder ? 'Shop đã nhận đơn và bạn có thể theo dõi trạng thái trong trang chi tiết đơn hàng.' : 'Kiểm tra thông tin nhận hàng và lựa chọn phương thức thanh toán.'}</p>
         </div>
 
-        <CheckoutProgress currentStep={checkoutStep} />
+        <ol className="checkout-redesign-progress" aria-label="Tiến trình thanh toán">
+          {['Giỏ hàng', 'Thanh toán', 'Hoàn tất'].map((label, index) => {
+            const step = index + 1
+            const isDone = step < checkoutProgressStep
+            const isCurrent = step === checkoutProgressStep
+            return <li className={`${isDone ? 'is-done' : ''}${isCurrent ? ' is-current' : ''}`} key={label} aria-current={isCurrent ? 'step' : undefined}>
+              <span className="checkout-redesign-progress-mark" aria-hidden="true">{isDone ? '✓' : step}</span>
+              <span>{label}</span>
+            </li>
+          })}
+        </ol>
 
         {isLoading && <div className="alert alert-light">Đang tải checkout...</div>}
         {error && <div className="alert alert-danger">{error}</div>}
@@ -476,11 +485,11 @@ function Checkout() {
         )}
 
         {!isLoading && !createdOrder && selectedItems.length > 0 && (
-          <div className="checkout-clean-layout">
-            <form className="checkout-clean-form" onSubmit={handleSubmit}>
-              <section className="checkout-clean-card">
-                <div className="checkout-card-title">
-                  <span>02</span>
+          <div className="checkout-redesign-layout">
+            <form className="checkout-redesign-form" onSubmit={handleSubmit}>
+              <section className="checkout-redesign-section">
+                <div className="checkout-redesign-section-title">
+                  <span>01</span>
                   <h2>Thông tin nhận hàng</h2>
                 </div>
 
@@ -524,16 +533,16 @@ function Checkout() {
                 </div>
               </section>
 
-              <section className="checkout-clean-card">
-                <div className="checkout-card-title">
-                  <span>03</span>
+              <section className="checkout-redesign-section">
+                <div className="checkout-redesign-section-title">
+                  <span>02</span>
                   <h2>Phương thức thanh toán</h2>
                 </div>
 
                 <div className="checkout-payment-list">
                   <label className={`checkout-payment-option ${formData.payment_method === 'cod' ? 'is-selected' : ''}`}>
                     <input type="radio" name="payment_method" value="cod" checked={formData.payment_method === 'cod'} onChange={handleChange} />
-                    <span>COD</span>
+                    <span className="checkout-redesign-payment-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 10.5 12 4l9 6.5v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/><path d="M8 10h.01M16 10h.01"/></svg></span>
                     <div>
                       <strong>{PAYMENT_METHOD_LABELS.cod}</strong>
                       <small>Thanh toán trực tiếp khi nhận sản phẩm.</small>
@@ -541,7 +550,7 @@ function Checkout() {
                   </label>
                   <label className={`checkout-payment-option ${formData.payment_method === 'bank_transfer' ? 'is-selected' : ''}`}>
                     <input type="radio" name="payment_method" value="bank_transfer" checked={formData.payment_method === 'bank_transfer'} onChange={handleChange} />
-                    <span>CK</span>
+                    <span className="checkout-redesign-payment-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 9 12 4l9 5H3Z"/><path d="M5 10v8m4-8v8m6-8v8m4-8v8M3 20h18"/></svg></span>
                     <div>
                       <strong>{PAYMENT_METHOD_LABELS.bank_transfer}</strong>
                     <small>Thông tin thanh toán hiển thị sau khi đặt hàng.</small>
@@ -554,7 +563,7 @@ function Checkout() {
               <Link className="checkout-back-link" to={isBuyNowMode ? `/products/${buyNowIntent.product_id}` : '/cart'}>{isBuyNowMode ? '← Quay lại sản phẩm' : '← Quay lại giỏ hàng'}</Link>
             </form>
 
-            <aside className="checkout-clean-summary">
+            <aside className="checkout-redesign-summary">
               <div className="checkout-summary-title">
                 <div>
                   <h2>Đơn hàng của bạn</h2>
@@ -562,10 +571,10 @@ function Checkout() {
                 </div>
               </div>
 
-              <div className="checkout-clean-items">
+              <div className="checkout-redesign-items">
                 {selectedItems.map((item) => (
-                  <div className="checkout-clean-item" key={item.cart_item_id}>
-                    <div className="checkout-clean-thumb">
+                  <div className="checkout-redesign-item" key={item.cart_item_id}>
+                    <div className="checkout-redesign-thumb">
                       {item.image_url ? <img src={getImageSrc(item.image_url)} alt={item.name} /> : <span>LH</span>}
                     </div>
                     <div>
@@ -648,7 +657,7 @@ function Checkout() {
                 </div>
               </div>
 
-              <button className="checkout-place-order" type="button" onClick={handleSubmit} disabled={isSubmitting}>
+              <button className="checkout-redesign-submit" type="button" onClick={handleSubmit} disabled={isSubmitting}>
                 {isSubmitting ? 'Đang đặt hàng...' : 'Đặt hàng →'}
               </button>
 

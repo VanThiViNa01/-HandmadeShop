@@ -243,6 +243,9 @@ async function processSePayEvent({ db, payload: unvalidatedPayload, rawBody, exp
       if (state.stage !== 'balance' || state.paid !== state.deposit || state.amount <= 0n || state.pending && !['pending','unpaid'].includes(state.pending.status)) {
         return await needsReview('HANDMADE_BALANCE_NOT_DUE', order)
       }
+      if ((state.pending?.payment_method || order.payment_method) !== 'bank_transfer') {
+        return await needsReview('PAYMENT_METHOD_MISMATCH', order, state.pending)
+      }
       const transferCents = BigInt(payload.transferAmount) * 100n
       if (transferCents !== state.amount) return await needsReview('AMOUNT_MISMATCH', order, state.pending)
       const confirmation = await confirmPaymentInTransaction(connection, { orderId: order.id, actorId: null,

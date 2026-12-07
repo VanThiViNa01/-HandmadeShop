@@ -115,12 +115,13 @@ test('ordinary order status behavior is preserved; completion remains admin-only
     const cancelled = await complete({ order_status: 'cancelled' }, [receipt({ amount: '430000.00' })]);
     assert.equal(cancelled.res.statusCode, 409);
 });
-function selectionHarness(patch = {}, payments = [], owner = 7) {
+function selectionHarness(patch = {}, payments = [], owner = 7, unresolvedEvents = []) {
     const order = { id: 1, user_id: owner, custom_request_id: 3, ...base, payment_status: 'unpaid', payment_method: null, order_status: 'pending', ...patch };
     const writes = [];
     const connection = { beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release() {}, execute: async (sql, params) => {
         if (sql.includes('FROM orders')) return [Number(params[1]) === owner ? [order] : []];
         if (sql.includes('FROM payments')) return [payments];
+        if (sql.includes('FROM payment_provider_events')) return [unresolvedEvents];
         if (/^(INSERT|UPDATE)/.test(sql)) { writes.push({ sql, params }); return [{ affectedRows: 1 }]; }
         throw Error('Unexpected SQL');
     } };
@@ -153,12 +154,13 @@ test('cancelled ordinary and Handmade orders cannot select payment or create a p
         assert.equal((await h.select('bank_transfer')).statusCode, 409); assert.equal(h.writes.length, 0);
     }
 });
-test('Handmade forbids COD but accepts a pending bank-transfer deposit excluding shipping', async () => {
-    const invalid = selectionHarness(); assert.equal((await invalid.select('cod')).statusCode, 400); assert.equal(invalid.writes.length, 0);
-    const valid = selectionHarness(); assert.equal((await valid.select('bank_transfer')).statusCode, 200);
-    const payment = valid.writes.find(x => x.sql.startsWith('INSERT INTO payments'));
-    assert.deepEqual(Array.from(payment.params), [1, 'bank_transfer', '200000.00', 'pending', 'deposit']);
-    assert.ok(!valid.writes.some(x => x.sql.includes("'paid'")));
+test('Handmade deposit method remains bank transfer and cannot be changed through the balance selector', async () => {
+    const order = { payment_method: 'bank_transfer' };
+    for (const method of ['cod', 'bank_transfer']) {
+        const attempt = selectionHarness(order);
+        assert.equal((await attempt.select(method)).statusCode, 409);
+        assert.equal(attempt.writes.length, 0);
+    }
 });
 test('ordinary COD and transfer remain valid; ownership, previous receipts and paid flags block reselection', async () => {
     for (const method of ['cod', 'bank_transfer']) {
@@ -169,5 +171,33 @@ test('ordinary COD and transfer remain valid; ownership, previous receipts and p
     for (const h of [selectionHarness({}, [], 8), selectionHarness({}, [{ id: 2, status: 'paid' }]),
         selectionHarness({ payment_status: 'deposit_paid' }), selectionHarness({ payment_method: 'bank_transfer' })]) {
         assert.ok((await h.select('bank_transfer')).statusCode >= 400); assert.equal(h.writes.length, 0);
+    }
+});
+
+test('Handmade balance method changes require a confirmed deposit, unpaid balance and no unresolved SePay event', async () => {
+    const deposit = receipt({ id: 20, amount: '200000.00', payment_method: 'bank_transfer', payment_stage: 'deposit', status: 'paid', paid_at: '2026-12-01 10:00:00' });
+    const balance = receipt({ id: 21, amount: '230000.00', payment_method: 'bank_transfer', payment_stage: 'balance', status: 'pending' });
+    const eligible = selectionHarness({ payment_method: 'bank_transfer', payment_status: 'deposit_paid', order_status: 'confirmed' }, [deposit, balance]);
+    assert.equal((await eligible.select('cod')).statusCode, 200);
+    assert.equal(eligible.writes[0].params[0], 'cod');
+
+    for (const status of ['received', 'needs_review']) {
+        const blocked = selectionHarness({ payment_method: 'bank_transfer', payment_status: 'deposit_paid', order_status: 'confirmed' }, [deposit, balance], 7,
+            [{ id: 51, processing_status: status, review_status: status === 'needs_review' ? 'open' : 'not_required' }]);
+        assert.equal((await blocked.select('cod')).statusCode, 409);
+        assert.equal(blocked.writes.length, 0);
+    }
+
+    for (const patch of [
+        { payment_status: 'paid' },
+        { order_status: 'shipping' },
+        { order_status: 'delivered' },
+        { order_status: 'completed' },
+        { order_status: 'cancelled' },
+        { cancel_request_status: 'pending' },
+    ]) {
+        const blocked = selectionHarness({ payment_method: 'bank_transfer', payment_status: 'deposit_paid', order_status: 'confirmed', ...patch }, [deposit, balance]);
+        assert.ok((await blocked.select('cod')).statusCode >= 400);
+        assert.equal(blocked.writes.length, 0);
     }
 });

@@ -48,6 +48,9 @@ function AdminOrderDetail() {
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false)
   const [showDeliveryLocation, setShowDeliveryLocation] = useState(false)
   const refreshingRef = useRef(false)
+  const pendingHandmadeBalance = order?.payments?.find((payment) => payment.payment_stage === 'balance'
+    && payment.status !== 'paid')
+  const handmadeBalanceUsesCod = Boolean(order?.custom_request_id && pendingHandmadeBalance?.payment_method === 'cod')
 
   const loadOrder = useCallback(async () => {
     const response = await api.get(`/orders/admin/${id}`)
@@ -151,6 +154,7 @@ function AdminOrderDetail() {
     if (order?.transfer_report?.report?.status === 'reported') return 'Xác nhận đã nhận tiền'
     if (order?.ordinary_transfer?.can_confirm) return 'Xác nhận đã thực nhận tiền chuyển khoản'
     if (order?.next_payment_stage === 'deposit') return 'Xác nhận đã nhận cọc 50%'
+    if (order?.next_payment_stage === 'balance' && pendingHandmadeBalance?.payment_method === 'cod') return 'Xác nhận đã thu COD phần còn lại'
     if (order?.next_payment_stage === 'balance') return 'Xác nhận đã nhận phần còn lại'
     return 'Xác nhận đã nhận thanh toán'
   }
@@ -215,8 +219,6 @@ function AdminOrderDetail() {
     }
   }
 
-  const isSimulatedTransfer = order?.transfer_report?.report?.status === 'confirmed'
-    && order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:')
   const sepayReconciledReport = order?.transfer_report?.report?.reconciliation_source === 'sepay'
   const sepayEvents = order?.sepay_events?.events || []
   const isBankTransferOrder = order?.payment_method === 'bank_transfer'
@@ -277,7 +279,7 @@ function AdminOrderDetail() {
               <main className="admin-order-primary-column">
                 <section className="order-detail-card admin-order-products-card">
                   <div className="admin-order-section-title">
-                    <div><span>SẢN PHẨM TRONG ĐƠN</span><h2>Danh sách sản phẩm</h2></div>
+                    <div><h2>Sản phẩm trong đơn</h2></div>
                     <small>{order.items?.length || 0} mặt hàng</small>
                   </div>
                   {(order.items || []).map((item) => (
@@ -297,7 +299,7 @@ function AdminOrderDetail() {
 
                 <section className="order-detail-card payment-section admin-order-payment-card">
                   <div className="admin-order-section-title">
-                    <div><span>ĐỐI SOÁT</span><h2>Chi tiết thanh toán</h2></div>
+                    <div><h2>Chi tiết thanh toán</h2></div>
                     <span className={`admin-order-payment-status is-${order.payment_status || 'unpaid'}`}>{getOrderPaymentStatusLabel()}</span>
                   </div>
 
@@ -311,9 +313,9 @@ function AdminOrderDetail() {
                       {order.deposit_required && <p className="is-deposit"><span>Đặt cọc dự kiến · 50% tiền hàng</span><strong>{formatCurrency(order.deposit_amount)}</strong></p>}
                     </div>
                     <div className="admin-order-due-card">
-                      <span>Số tiền còn phải thu</span>
+                      <span>{handmadeBalanceUsesCod ? 'Tiền COD cần thu hộ' : 'Số tiền còn phải thu'}</span>
                       <strong>{formatCurrency(order.remaining_amount)}</strong>
-                      <small>{order.payment_blocked_reason || `Phương thức: ${getPaymentMethodLabel(order.payment_method)}`}</small>
+                      <small>{order.payment_blocked_reason || `Phương thức phần còn lại: ${getPaymentMethodLabel(pendingHandmadeBalance?.payment_method || order.payment_method)}`}</small>
                     </div>
                   </div>
 
@@ -328,6 +330,7 @@ function AdminOrderDetail() {
                         <span>Phần còn lại</span>
                         <strong>{formatCurrency(order.remaining_amount)}</strong>
                         <em className={order.payment_status === 'paid' ? 'done' : 'pending'}>{order.payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thu đủ'}</em>
+                        {pendingHandmadeBalance && <small>Phương thức: {getPaymentMethodLabel(pendingHandmadeBalance.payment_method)}</small>}
                       </div>
                     </div>
                   )}
@@ -344,7 +347,7 @@ function AdminOrderDetail() {
                       <h3>Lịch sử thanh toán</h3>
                       {order.payments.map((payment) => (
                         <p key={payment.id}>
-                          <span>{payment.payment_stage === 'deposit' ? 'Đặt cọc — ' : payment.payment_stage === 'balance' ? 'Phần còn lại — ' : payment.payment_stage === 'full' ? 'Toàn bộ — ' : 'Khoản thanh toán — '}{payment.status_label}</span>
+                          <span>{payment.payment_stage === 'deposit' ? 'Đặt cọc' : payment.payment_stage === 'balance' ? 'Thanh toán phần còn lại' : payment.payment_stage === 'full' ? 'Thanh toán đơn hàng' : 'Khoản thanh toán'} · {getPaymentMethodLabel(payment.payment_method)} — {payment.status_label}</span>
                           <strong>{formatCurrency(payment.amount)}</strong>
                           <small>{formatDate(payment.paid_at || payment.created_at)}</small>
                         </p>
@@ -354,7 +357,6 @@ function AdminOrderDetail() {
 
                   {isBankTransferOrder && (
                     <div className="admin-transfer-confirmation-heading">
-                      {!isSimulatedTransfer && <span className="section-eyebrow">{sepayEvents.some((event) => event.processing_status === 'matched') ? 'ĐỐI SOÁT SEPAY' : 'ĐỐI SOÁT THỦ CÔNG'}</span>}
                       <h3>Thông tin giao dịch</h3>
                     </div>
                   )}
@@ -377,13 +379,13 @@ function AdminOrderDetail() {
                   )}
 
                   {isBankTransferOrder && order.sepay_events?.available && sepayEvents.length > 0 && (
-                    <div className="admin-sepay-event-list" aria-label="Lịch sử xác nhận SePay">
-                      <h3>Lịch sử SePay</h3>
+                    <div className="admin-sepay-event-list" aria-label="Thông tin giao dịch SePay">
                       {sepayEvents.map((event) => (
                         <article className="admin-sepay-event" key={event.id}>
                           <div>
-                            <strong>{event.processing_status === 'matched' ? 'Đã tự động xác nhận' : event.processing_status === 'needs_review' ? 'Cần đối soát' : event.processing_status === 'ignored' ? 'Đã bỏ qua' : 'Đang xử lý'}</strong>
-                            <small>{event.provider === 'sepay' ? 'SePay' : event.provider} · {event.environment === 'live' ? 'Live' : 'Test'} · {event.payment_stage_snapshot === 'deposit' ? 'Đặt cọc' : event.payment_stage_snapshot === 'balance' ? 'Phần còn lại' : event.payment_stage_snapshot === 'full' ? 'Toàn bộ' : 'Chưa phân loại'} · Mã đối soát: {event.payment_code || 'Không có'}</small>
+                            <strong>{event.processing_status === 'matched' ? 'Xác nhận tự động' : event.processing_status === 'needs_review' ? 'Cần đối soát' : event.processing_status === 'ignored' ? 'Đã bỏ qua' : 'Đang xử lý'}</strong>
+                            <small>{event.payment_stage_snapshot === 'deposit' ? 'Thanh toán đặt cọc' : event.payment_stage_snapshot === 'balance' ? 'Thanh toán phần còn lại' : event.payment_stage_snapshot === 'full' ? 'Thanh toán đơn hàng' : 'Chưa xác định giai đoạn'}{event.payment_code ? ` · Nội dung chuyển khoản: ${event.payment_code}` : ''}</small>
+                            {event.provider === 'sepay' && <small className="admin-sepay-source">Đối soát qua SePay</small>}
                           </div>
                           <dl>
                             <div><dt>Mã giao dịch</dt><dd>{event.transaction_id}</dd></div>
@@ -398,18 +400,18 @@ function AdminOrderDetail() {
                   {(order.ordinary_transfer ? order.ordinary_transfer.blocked_reason : order.payment_blocked_reason) && <p className="alert alert-warning">{order.ordinary_transfer ? order.ordinary_transfer.blocked_reason : order.payment_blocked_reason}</p>}
                   {order.ordinary_transfer?.can_confirm && <p className="admin-order-reconcile-hint">Chỉ xác nhận khi đã kiểm tra tiền thực nhận.</p>}
                   {(order.ordinary_transfer?.can_confirm || (order.next_payment_stage && !order.payment_blocked_reason
-                    && (order.payment_method !== 'cod' || order.order_status === 'shipping'))) && (
+                    && (!(order.payment_method === 'cod' || handmadeBalanceUsesCod) || order.order_status === 'shipping'))) && (
                     <button className="btn btn-primary-custom admin-order-confirm-payment" type="button" onClick={openPaymentConfirm} disabled={isConfirmingPayment}>
                       {isConfirmingPayment ? 'Đang xác nhận...' : getConfirmPaymentText()}
                     </button>
                   )}
-                  {order.payment_method === 'cod' && order.payment_status !== 'paid' && order.order_status === 'shipping' && (
+                  {(order.payment_method === 'cod' || handmadeBalanceUsesCod) && order.payment_status !== 'paid' && order.order_status === 'shipping' && (
                     <p className="admin-order-reconcile-hint">Chỉ xác nhận khi cửa hàng đã thực nhận tiền từ khách.</p>
                   )}
-                  {order.payment_method === 'cod' && order.payment_status !== 'paid' && order.order_status === 'delivered' && (
+                  {(order.payment_method === 'cod' || handmadeBalanceUsesCod) && order.payment_status !== 'paid' && order.order_status === 'delivered' && (
                     <p className="admin-order-reconcile-hint">Đơn đã giao nhưng chưa ghi nhận tiền COD. Cần đối soát riêng; không thể xác nhận thu tiền tại trạng thái này.</p>
                   )}
-                  {order.payment_method === 'cod' && order.payment_status !== 'paid'
+                  {(order.payment_method === 'cod' || handmadeBalanceUsesCod) && order.payment_status !== 'paid'
                     && !['shipping', 'delivered', 'cancelled'].includes(order.order_status) && (
                     <p className="admin-order-reconcile-hint">Chỉ xác nhận đã thu tiền COD khi đơn đang ở trạng thái đang giao.</p>
                   )}
@@ -417,7 +419,7 @@ function AdminOrderDetail() {
                 </section>
 
                 <section className="order-detail-card admin-order-history-card">
-                  <div className="admin-order-section-title"><div><span>MỐC THỜI GIAN</span><h2>Lịch sử xử lý</h2></div></div>
+                  <div className="admin-order-section-title"><div><h2>Lịch sử xử lý</h2></div></div>
                   <div className="admin-order-timeline">
                     <div><i className="is-done"/><span><strong>Đơn hàng được tạo</strong><small>{formatDate(order.created_at)}</small></span></div>
                     <div><i className="is-current"/><span><strong>Trạng thái hiện tại · {order.order_status_label || order.order_status}</strong><small>Cập nhật lần cuối: {formatDate(order.updated_at)}</small></span></div>
@@ -427,14 +429,14 @@ function AdminOrderDetail() {
 
               <aside className="admin-order-secondary-column">
                 <section className="order-detail-card admin-order-customer-card">
-                  <div className="admin-order-section-title"><div><span>KHÁCH HÀNG</span><h2>Thông tin liên hệ</h2></div></div>
+                  <div className="admin-order-section-title"><div><h2>Thông tin liên hệ</h2></div></div>
                   <div className="admin-order-person"><span>{(order.customer_name || order.receiver_name || 'K').trim().charAt(0).toUpperCase()}</span><strong>{order.customer_name || 'Chưa có tên khách hàng'}</strong></div>
                   <p><small>Số điện thoại</small><strong>{order.receiver_phone || 'Chưa có'}</strong></p>
                   <p><small>Email</small><strong>{order.customer_email || 'Chưa có'}</strong></p>
                 </section>
 
                 <section className="order-detail-card admin-order-shipping-card">
-                  <div className="admin-order-section-title"><div><span>GIAO HÀNG</span><h2>Địa chỉ nhận hàng</h2></div></div>
+                  <div className="admin-order-section-title"><div><h2>Địa chỉ nhận hàng</h2></div></div>
                   <p>{order.shipping_address || 'Chưa có địa chỉ nhận hàng.'}</p>
                   {order.shipping_latitude != null && order.shipping_latitude !== ''
                     && order.shipping_longitude != null && order.shipping_longitude !== ''
@@ -454,7 +456,7 @@ function AdminOrderDetail() {
                 </section>
 
                 <section className="order-detail-card admin-order-actions-card">
-                  <div className="admin-order-section-title"><div><span>QUẢN TRỊ</span><h2>Xử lý đơn hàng</h2></div></div>
+                  <div className="admin-order-section-title"><div><h2>Xử lý đơn hàng</h2></div></div>
                   <div className="admin-order-status-readout"><small>Trạng thái đơn hàng</small><strong>{getOrderStatusLabel(order.order_status)}</strong></div>
                   <div className="admin-order-status-readout is-payment"><small>Trạng thái thanh toán</small><strong>{getOrderPaymentStatusLabel()}</strong></div>
                   {(() => {

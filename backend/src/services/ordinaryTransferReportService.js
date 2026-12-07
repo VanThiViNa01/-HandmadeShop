@@ -215,6 +215,9 @@ async function submitHandmadeBalanceTransfer(pool = db, { orderId, userId }, {
             if (state.stage !== 'balance' || state.amount <= 0n || state.paid !== state.deposit) {
                 throw reportError(409, 'Đơn hàng không còn khoản thanh toán Handmade cần xử lý.');
             }
+            if ((state.pending?.payment_method || order.payment_method) !== 'bank_transfer') {
+                throw reportError(409, 'Phần còn lại đang chọn COD; không thể gửi báo chuyển khoản.');
+            }
             if (simulation.selected) {
                 const confirmationKey = `sim_${randomUUID()}`;
                 await confirmPaymentInTransaction(connection, { orderId: order.id, actorId: systemUser.id,

@@ -35,6 +35,18 @@ const initialForm = {
   desired_date: '',
 }
 
+const readAuthenticatedSession = () => {
+  const token = localStorage.getItem('token')
+  if (!token) return null
+
+  try {
+    const user = JSON.parse(localStorage.getItem('user') || 'null')
+    return user && typeof user === 'object' && user.id ? { token } : null
+  } catch {
+    return null
+  }
+}
+
 function CustomRequest() {
   const navigate = useNavigate()
   const [formData, setFormData] = useState(initialForm)
@@ -51,9 +63,12 @@ function CustomRequest() {
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [aiQuota, setAiQuota] = useState(null)
+  const [aiAuthStatus, setAiAuthStatus] = useState('checking')
   const submitLock = useRef(false)
   const aiImageLock = useRef(false)
   const aiDesignRevision = useRef(0)
+  const aiAuthRevision = useRef(0)
+  const aiQuotaRequest = useRef(null)
 
   const previews = useMemo(
     () => images.map((file, index) => ({ file, index, name: file.name, url: URL.createObjectURL(file) })),
@@ -62,13 +77,61 @@ function CustomRequest() {
   useEffect(() => () => previews.forEach(image => URL.revokeObjectURL(image.url)), [previews])
   useEffect(() => {
     let mounted = true
-    api.get('/custom-requests/ai-design-previews/quota')
-      .then(response => {
-        const quota = response.data?.data
-        if (mounted && Number.isInteger(quota?.remaining) && Number.isInteger(quota?.max)) setAiQuota(quota)
-      })
-      .catch(() => {})
-    return () => { mounted = false }
+
+    const syncAiAuthentication = () => {
+      const revision = ++aiAuthRevision.current
+      const session = readAuthenticatedSession()
+
+      if (!session) {
+        setAiAuthStatus('guest')
+        setAiQuota(null)
+        return
+      }
+
+      setAiAuthStatus('authenticated')
+      setAiQuota(null)
+
+      const existingRequest = aiQuotaRequest.current
+      const request = existingRequest?.token === session.token
+        ? existingRequest.promise
+        : api.get('/custom-requests/ai-design-previews/quota')
+
+      if (!existingRequest || existingRequest.token !== session.token) {
+        aiQuotaRequest.current = { token: session.token, promise: request }
+      }
+
+      request
+        .then(response => {
+          const quota = response.data?.data
+          const currentSession = readAuthenticatedSession()
+          if (
+            mounted &&
+            revision === aiAuthRevision.current &&
+            currentSession?.token === session.token &&
+            Number.isInteger(quota?.remaining) &&
+            Number.isInteger(quota?.max)
+          ) setAiQuota(quota)
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (aiQuotaRequest.current?.promise === request) aiQuotaRequest.current = null
+        })
+    }
+
+    const syncAiAuthenticationFromStorage = (event) => {
+      if (event.key !== null && event.key !== 'token' && event.key !== 'user') return
+      syncAiAuthentication()
+    }
+
+    syncAiAuthentication()
+    window.addEventListener('authChanged', syncAiAuthentication)
+    window.addEventListener('storage', syncAiAuthenticationFromStorage)
+    return () => {
+      mounted = false
+      aiAuthRevision.current += 1
+      window.removeEventListener('authChanged', syncAiAuthentication)
+      window.removeEventListener('storage', syncAiAuthenticationFromStorage)
+    }
   }, [])
 
   const refreshAiQuota = async () => {
@@ -328,15 +391,21 @@ function CustomRequest() {
 
             <section className="lnm-request-form-section lnm-ai-section" aria-labelledby="customer-ai-title">
               <div className="lnm-form-section-title"><span>03</span><div><h2 id="customer-ai-title"><span className="lnm-ai-sparkle" aria-hidden="true">✦</span> AI gợi ý thiết kế <small>(không bắt buộc)</small></h2></div></div>
-              <div className="lnm-ai-create-row">
-                <span>{selectedReferenceIndex === null ? 'Đang tạo từ mô tả' : `Đang dùng ảnh tham khảo ${selectedReferenceIndex + 1}`}</span>
-                <span className={`lnm-ai-quota${aiQuota?.remaining === 0 ? ' is-empty' : ''}`} aria-live="polite">
-                  {aiQuota ? `Còn ${aiQuota.remaining}/${aiQuota.max} lượt trong 24 giờ` : 'Đang kiểm tra số lượt…'}
-                </span>
-                <button type="button" className="btn btn-primary-custom" onClick={handleGenerateAiImages} disabled={isGeneratingImages || isSubmitting || !formData.description.trim() || aiQuota?.remaining === 0}>
-                  {isGeneratingImages ? 'Đang tạo 3 mẫu…' : 'Tạo 3 mẫu thiết kế'}
-                </button>
-              </div>
+              {aiAuthStatus === 'guest' ? (
+                <p className="lnm-ai-privacy" role="status">Vui lòng đăng nhập để sử dụng tính năng gợi ý thiết kế AI</p>
+              ) : aiAuthStatus === 'checking' ? (
+                <p className="lnm-ai-privacy" role="status">Đang kiểm tra trạng thái đăng nhập…</p>
+              ) : (
+                <div className="lnm-ai-create-row">
+                  <span>{selectedReferenceIndex === null ? 'Đang tạo từ mô tả' : `Đang dùng ảnh tham khảo ${selectedReferenceIndex + 1}`}</span>
+                  <span className={`lnm-ai-quota${aiQuota?.remaining === 0 ? ' is-empty' : ''}`} aria-live="polite">
+                    {aiQuota ? `Còn ${aiQuota.remaining}/${aiQuota.max} lượt trong 24 giờ` : 'Đang kiểm tra số lượt…'}
+                  </span>
+                  <button type="button" className="btn btn-primary-custom" onClick={handleGenerateAiImages} disabled={isGeneratingImages || isSubmitting || !formData.description.trim() || aiQuota?.remaining === 0}>
+                    {isGeneratingImages ? 'Đang tạo 3 mẫu…' : 'Tạo 3 mẫu thiết kế'}
+                  </button>
+                </div>
+              )}
               {isGeneratingImages && <p className="lnm-ai-progress" role="status">Đang tạo tuần tự tối đa 3 mẫu. Vui lòng chờ hoàn tất.</p>}
               {aiImageMessage && <p className="lnm-idea-ai__message" role="status">{aiImageMessage}</p>}
               {aiImageError && <p className="lnm-idea-ai__error" role="alert">{aiImageError}</p>}

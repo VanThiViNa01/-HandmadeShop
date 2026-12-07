@@ -178,6 +178,23 @@
 .od-payment-method-title { color: #354238; font-size: .83rem; font-weight: 650; }
 .od-payment-method > span:last-child { color: var(--od-muted); font-size: .75rem; }
 .od-payment-choice > .btn { width: 100%; min-height: 42px; }
+.od-handmade-balance-choice { margin: 0; padding: 12px 0; border-top: 1px solid var(--od-line); border-bottom: 1px solid var(--od-line); }
+.od-handmade-balance-choice > .btn { width: auto; min-width: 190px; min-height: 40px; padding: 8px 16px; }
+.od-handmade-balance-confirmed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 0; border-top: 1px solid var(--od-line); border-bottom: 1px solid var(--od-line); }
+.od-handmade-balance-confirmed > div { display: flex; flex-direction: column; gap: 3px; }
+.od-handmade-balance-confirmed > div > span, .od-balance-cod > span { color: var(--od-muted); font-size: .75rem; }
+.od-handmade-balance-confirmed > div > strong, .od-balance-cod > strong { color: var(--od-olive); font-size: .88rem; font-weight: 650; }
+.od-handmade-balance-confirmed > p { flex-basis: 100%; margin: 0; color: #80661b; font-size: .76rem; }
+.od-payment-change-button { margin-left: auto; padding: 7px 11px; border: 1px solid #d9e0d5; border-radius: 4px; color: var(--od-olive); background: white; font-size: .76rem; cursor: pointer; }
+.od-payment-change-button:hover { background: #f4f7f1; }
+.od-balance-preview { display: flex; align-items: center; gap: 14px; max-width: 560px; margin: 0 0 12px; padding: 10px; background: #f6f8f4; }
+.od-balance-preview__qr { display: grid; flex: 0 0 88px; width: 88px; aspect-ratio: 1; place-items: center; border: 1px dashed #aab7a5; color: #61755d; background: white; font-size: .74rem; font-weight: 650; }
+.od-balance-preview__copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.od-balance-preview__copy > strong { color: #354238; font-size: .82rem; }
+.od-balance-preview__copy > span { color: var(--od-muted); font-size: .75rem; line-height: 1.4; }
+.od-balance-preview__copy > b { color: var(--od-olive); font-size: .9rem; }
+.od-balance-cod { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; max-width: 560px; margin: 0 0 12px; padding: 10px 12px; background: #f6f8f4; }
+.od-balance-reconciliation { margin: 10px 0; padding: 10px 12px; color: #715e24; background: #f8f6ed; font-size: .79rem; }
 .od-payment-history { padding-top: 13px; }
 .od-payment-history summary, .od-shipping-history summary, .od-order-note summary { color: var(--od-olive); font-size: .78rem; font-weight: 620; cursor: pointer; }
 .od-payment-history p { margin: 0; padding: 9px 0; border-bottom: 1px solid #eef0eb; color: var(--od-muted); font-size: .8rem; }

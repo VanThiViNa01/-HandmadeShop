@@ -108,16 +108,20 @@ function Favorites() {
         </nav>
 
         <header className="fv-heading">
-          <div>
-            <span className="fv-eyebrow">Bộ sưu tập của bạn</span>
-            <h1>Sản phẩm yêu thích</h1>
-            <p>Những món len bạn đã lưu để xem lại hoặc đặt mua sau.</p>
+          <div className="fv-heading-main">
+            <h1><span className="fv-heading-heart" aria-hidden="true">♥</span>Sản phẩm yêu thích</h1>
+            <p>Góc nhỏ lưu giữ những món len bạn yêu thương.</p>
+            <span className="fv-heading-rule" aria-hidden="true" />
           </div>
-          {!isLoading && !error && products.length > 0 && <span className="fv-count">{products.length} sản phẩm</span>}
         </header>
 
         {message && <div className="fv-notice" role="status">{message}</div>}
         {error && <div className="fv-error" role="alert"><span>{error}</span><button type="button" onClick={retry}>Thử lại</button></div>}
+
+        {!isLoading && !error && <div className="fv-collection-toolbar">
+          <span><strong>{products.length}</strong> sản phẩm đã lưu</span>
+          <Link to="/products">Khám phá thêm <span aria-hidden="true">→</span></Link>
+        </div>}
 
         {isLoading && <div className="fv-grid" aria-label="Đang tải sản phẩm yêu thích" aria-busy="true">
           {[0, 1, 2, 3].map((item) => <div className="fv-skeleton" key={item}><i /><span /><span /></div>)}
@@ -134,7 +138,6 @@ function Favorites() {
 
         {!isLoading && !error && products.length > 0 && (
           <section aria-label="Danh sách sản phẩm yêu thích">
-            <div className="fv-list-heading"><h2>Đã lưu</h2><Link to="/products">Xem thêm sản phẩm <span aria-hidden="true">→</span></Link></div>
             <div className="fv-grid">
               {products.map((product) => {
                 const badge = getProductBadge(product)

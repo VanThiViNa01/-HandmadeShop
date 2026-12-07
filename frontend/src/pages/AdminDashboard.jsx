@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AdminIcon from '../admin/components/AdminIcon'
 import api from '../services/api'
+import './AdminDashboard.css'
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN', { maximumFractionDigits: 0 }) + 'đ'
 const formatDate = (value) => value ? new Date(value).toLocaleDateString('vi-VN') : ''
@@ -106,7 +107,7 @@ function AdminDashboard() {
   const hero = (
     <div className="admin-dashboard-hero">
       <div>
-        <span className="section-eyebrow">LEN NHÀ MÌNH · QUẢN TRỊ</span>
+        <span className="section-eyebrow">LEN NHÀ MÌNH · TỔNG QUAN</span>
         <h1>Xin chào, Admin</h1>
         <p>Một góc nhìn nhanh về đơn hàng, thanh toán và những việc cửa hàng cần xử lý.</p>
       </div>
@@ -118,12 +119,12 @@ function AdminDashboard() {
   )
 
   if (loading) {
-    return <section className="admin-page admin-dashboard-page">{hero}<div className="admin-dashboard-load-state" role="status">Đang tải số liệu tổng quan…</div></section>
+    return <section className="admin-page admin-dashboard-page admin-dashboard-v2">{hero}<div className="admin-dashboard-load-state" role="status">Đang tải số liệu tổng quan…</div></section>
   }
 
   if (error || !dashboard) {
     return (
-      <section className="admin-page admin-dashboard-page">
+      <section className="admin-page admin-dashboard-page admin-dashboard-v2">
         {hero}
         <div className="admin-dashboard-load-state error" role="alert">
           <strong>Chưa thể tải số liệu</strong>
@@ -135,7 +136,7 @@ function AdminDashboard() {
   }
 
   return (
-    <section className="admin-page admin-dashboard-page">
+    <section className="admin-page admin-dashboard-page admin-dashboard-v2">
       {hero}
 
       <div className="admin-dashboard-section-heading">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
@@ -61,15 +61,23 @@ function ProductDetail() {
   const [relatedLoading, setRelatedLoading] = useState(true)
   const [relatedError, setRelatedError] = useState(false)
   const [reviewSummary, setReviewSummary] = useState({ average_rating: 0, review_count: 0, reviews: [] })
+  const [showAllReviews, setShowAllReviews] = useState(false)
   const [quantity, setQuantity] = useState(1)
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [isAdding, setIsAdding] = useState(false)
   const [isBuyingNow, setIsBuyingNow] = useState(false)
   const [addingRelatedProductId, setAddingRelatedProductId] = useState(null)
+  const [buyingRelatedProductId, setBuyingRelatedProductId] = useState(null)
   const [favoritingProductId, setFavoritingProductId] = useState(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const relatedTrackRef = useRef(null)
+
+  const scrollRelated = (direction) => {
+    const track = relatedTrackRef.current
+    if (track) track.scrollBy({ left: direction * track.clientWidth * 0.82, behavior: 'smooth' })
+  }
 
   useEffect(() => {
     let isCurrent = true
@@ -103,6 +111,7 @@ function ProductDetail() {
           review_count: Number(reviewData.review_count || 0),
           reviews: Array.isArray(reviewData.reviews) ? reviewData.reviews : [],
         })
+        setShowAllReviews(false)
         setRelatedLoading(true)
         setRelatedError(false)
         api.get(`/recommendations/similar/${productData.id}`)
@@ -128,6 +137,10 @@ function ProductDetail() {
 
   const safeQuantity = Math.min(Math.max(Number(quantity) || 1, 1), Math.max(Number(product?.stock_quantity || 0), 1))
   const hasReviews = reviewSummary.review_count > 0
+  const reviewDistribution = [5, 4, 3, 2, 1].map((rating) => ({
+    rating,
+    count: reviewSummary.reviews.filter((review) => Number(review.rating) === rating).length,
+  }))
 
   const updateQuantity = (nextQuantity) => {
     if (!product) return
@@ -184,6 +197,18 @@ function ProductDetail() {
     } finally {
       setAddingRelatedProductId(null)
     }
+  }
+
+  const handleBuyRelatedNow = (item) => {
+    setMessage('')
+    setError('')
+    if (Number(item.stock_quantity || 0) < 1) {
+      setError('Sản phẩm đã hết hàng.')
+      return
+    }
+
+    setBuyingRelatedProductId(item.id)
+    startBuyNow(item.id, 1, navigate)
   }
 
   const handleAddToCart = async () => {
@@ -312,65 +337,100 @@ function ProductDetail() {
         </section>
 
         <section className="pd-custom-card">
-          <div className="pd-custom-mark" aria-hidden="true">LH</div>
+          <div className="pd-custom-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="m4 20 11.2-11.2M13.8 6.2l1.4-1.4a2.1 2.1 0 0 1 3 3l-1.4 1.4M5.5 18.5c2-.2 3.2.8 3.3 2.5M3.5 20.5l1.8-1.8" />
+              <circle cx="17" cy="7" r=".75" />
+            </svg>
+          </div>
           <div className="pd-custom-copy">
-            <span className="pd-section-kicker">Làm riêng theo ý bạn</span>
-            <h2>Bạn thích mẫu này nhưng muốn thay đổi một chút?</h2>
-            <p>Điều chỉnh màu sắc, kích thước hoặc chi tiết theo ý tưởng của bạn.</p>
+            <h2>Tạo món quà mang dấu ấn riêng</h2>
+            <p>Tùy chỉnh màu sắc, kích thước và chi tiết theo ý tưởng của bạn.</p>
           </div>
           <Link to={`/custom-request?product_id=${product.id}`}>Tùy chỉnh mẫu này <span aria-hidden="true">→</span></Link>
         </section>
 
-        <div className="pd-lower-grid">
+        <div className="pd-lower-stack">
           {product.description && (
             <section className="pd-content-card" aria-labelledby="pd-description-title">
-              <div className="pd-section-heading"><span>Thông tin sản phẩm</span><h2 id="pd-description-title">Mô tả sản phẩm</h2></div>
+              <div className="pd-section-heading">
+                <span className="pd-section-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path d="M5 4.75h9.5A3.5 3.5 0 0 1 18 8.25v11H8.5A3.5 3.5 0 0 0 5 22V4.75Z" /><path d="M5 18.5A3.5 3.5 0 0 1 8.5 15H18M9 9h5M9 12h5" /></svg>
+                </span>
+                <h2 id="pd-description-title">Mô tả sản phẩm</h2>
+              </div>
               <p className="pd-description">{product.description}</p>
             </section>
           )}
 
-        <section className="pd-reviews-section" aria-labelledby="pd-reviews-title">
-          <div className="pd-section-header">
-            <div>
-              <span className="pd-section-kicker">Đánh giá sản phẩm</span>
-              <h2 id="pd-reviews-title">Chia sẻ từ khách hàng</h2>
+          <section className="pd-reviews-section" aria-labelledby="pd-reviews-title">
+            <div className="pd-section-header">
+              <div>
+                <span className="pd-section-kicker">Đánh giá sản phẩm</span>
+                <h2 id="pd-reviews-title">Chia sẻ từ khách hàng</h2>
+              </div>
             </div>
-            <Link to="/orders">Đánh giá sau khi mua</Link>
-          </div>
-          {hasReviews && (
-            <div className="pd-review-summary">
-              <strong>{reviewSummary.average_rating.toFixed(1)}</strong>
-              <span className="pd-stars" aria-label={`${reviewSummary.average_rating} trên 5 sao`}>{renderStars(reviewSummary.average_rating)}</span>
-              <span>{reviewSummary.review_count} đánh giá</span>
+            <div className="pd-reviews-layout">
+              <aside className="pd-review-overview" aria-label="Tổng quan đánh giá">
+                <strong className="pd-review-average">{hasReviews ? reviewSummary.average_rating.toFixed(1) : '—'}</strong>
+                <span className="pd-review-overview-stars" aria-label={`${reviewSummary.average_rating} trên 5 sao`}>{renderStars(reviewSummary.average_rating)}</span>
+                <span className="pd-review-count">{reviewSummary.review_count} lượt đánh giá</span>
+                <div className="pd-review-bars" aria-label="Phân bố đánh giá">
+                  {reviewDistribution.map(({ rating, count }) => {
+                    const percentage = reviewSummary.review_count > 0 ? Math.min(100, (count / reviewSummary.review_count) * 100) : 0
+                    return <div className="pd-review-bar-row" key={rating}>
+                      <span>{rating} sao</span>
+                      <span className="pd-review-bar-track"><span style={{ width: `${percentage}%` }} /></span>
+                      <span>{count}</span>
+                    </div>
+                  })}
+                </div>
+                <Link className="pd-review-action" to="/orders">Đánh giá sau khi mua</Link>
+              </aside>
+              <div className="pd-review-list">
+                {reviewSummary.reviews.length ? (
+                  <>
+                    {(showAllReviews ? reviewSummary.reviews : reviewSummary.reviews.slice(0, 5)).map((review) => {
+                      const reviewerName = String(review.customer_name || '').trim()
+                      const initial = Array.from(reviewerName)[0]?.toLocaleUpperCase('vi-VN') || 'K'
+                      return <article className="pd-review-card" key={review.id}>
+                        <div className="pd-review-avatar" aria-hidden="true">{initial}</div>
+                        <div className="pd-review-content">
+                          <div className="pd-review-topline">
+                            <strong>{reviewerName || 'Khách hàng'}</strong>
+                            {formatDate(review.created_at) && <time dateTime={review.created_at}>{formatDate(review.created_at)}</time>}
+                          </div>
+                          <span className="pd-stars" aria-label={`${review.rating} trên 5 sao`}>{renderStars(review.rating)}</span>
+                          {review.comment && <p>{review.comment}</p>}
+                        </div>
+                      </article>
+                    })}
+                    {reviewSummary.reviews.length > 5 && <button className="pd-reviews-more" type="button" onClick={() => setShowAllReviews((current) => !current)}>
+                      {showAllReviews ? 'Thu gọn đánh giá' : `Xem thêm ${reviewSummary.reviews.length - 5} đánh giá`}
+                    </button>}
+                  </>
+                ) : (
+                  <div className="pd-empty-reviews">Chưa có đánh giá nào cho sản phẩm này.</div>
+                )}
+              </div>
             </div>
-          )}
-          {reviewSummary.reviews.length ? (
-            <div className="pd-review-grid">
-              {reviewSummary.reviews.map((review) => (
-                <article className="pd-review-card" key={review.id}>
-                  <strong className="pd-stars" aria-label={`${review.rating} trên 5 sao`}>{renderStars(review.rating)}</strong>
-                  {review.comment && <p>{review.comment}</p>}
-                  <div className="pd-review-meta">
-                    {review.customer_name && <span>{review.customer_name}</span>}
-                    {formatDate(review.created_at) && <time dateTime={review.created_at}>{formatDate(review.created_at)}</time>}
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div className="pd-empty-reviews">Chưa có đánh giá nào cho sản phẩm này.</div>
-          )}
-        </section>
+          </section>
         </div>
 
         {(relatedLoading || relatedProducts.length > 0 || relatedError) && (
           <section className="pd-related-section" aria-labelledby="pd-related-title">
             <div className="pd-section-header">
-              <div><span className="pd-section-kicker">Khám phá thêm</span><h2 id="pd-related-title">Sản phẩm tương tự</h2></div>
-              <Link to="/products">Xem tất cả <span aria-hidden="true">→</span></Link>
+              <div><h2 id="pd-related-title">Sản phẩm tương tự</h2></div>
+              <div className="pd-related-controls">
+                {relatedProducts.length > 4 && <>
+                  <button type="button" aria-label="Xem sản phẩm tương tự trước" onClick={() => scrollRelated(-1)}>‹</button>
+                  <button type="button" aria-label="Xem sản phẩm tương tự tiếp theo" onClick={() => scrollRelated(1)}>›</button>
+                </>}
+                <Link to="/products">Xem tất cả <span aria-hidden="true">→</span></Link>
+              </div>
             </div>
-            {relatedLoading ? <p className="pd-state" role="status">Đang tìm sản phẩm phù hợp…</p> : relatedError ? <p className="pd-state" role="status">Chưa thể tải gợi ý lúc này. Bạn vẫn có thể xem toàn bộ sản phẩm.</p> : <div className="pd-related-grid">
-              {relatedProducts.slice(0, 5).map((item) => {
+            {relatedLoading ? <p className="pd-state" role="status">Đang tìm sản phẩm phù hợp…</p> : relatedError ? <p className="pd-state" role="status">Chưa thể tải gợi ý lúc này. Bạn vẫn có thể xem toàn bộ sản phẩm.</p> : <div className="pd-related-grid" ref={relatedTrackRef}>
+              {relatedProducts.map((item) => {
                 const badge = getProductBadge(item)
                 const itemHasReviews = Number(item.review_count || 0) > 0
                 return (
@@ -397,8 +457,11 @@ function ProductDetail() {
                         <span>{itemHasReviews && <span className="pd-stars" aria-hidden="true">{renderStars(item.average_rating)} </span>}{getProductRatingText(item)}</span>
                       </div>
                       <div className="home-product-action-row pd-related-action-row">
-                        <button className="home-cart-button" type="button" disabled={addingRelatedProductId === item.id || Number(item.stock_quantity || 0) < 1} onClick={() => handleAddRelatedToCart(item)}>
+                        <button className="home-cart-button" type="button" disabled={addingRelatedProductId === item.id || buyingRelatedProductId === item.id || Number(item.stock_quantity || 0) < 1} onClick={() => handleAddRelatedToCart(item)}>
                           {addingRelatedProductId === item.id ? 'Đang thêm…' : 'Thêm giỏ'}
+                        </button>
+                        <button className="home-buy-button" type="button" disabled={addingRelatedProductId === item.id || buyingRelatedProductId === item.id || Number(item.stock_quantity || 0) < 1} onClick={() => handleBuyRelatedNow(item)}>
+                          {buyingRelatedProductId === item.id ? 'Đang chuyển…' : 'Mua ngay'}
                         </button>
                       </div>
                     </div>

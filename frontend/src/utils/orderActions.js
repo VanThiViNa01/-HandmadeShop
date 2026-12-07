@@ -172,7 +172,12 @@ export function getOrderActions(order) {
   else if (!order.payment_schema_ready) paymentReason = 'Thanh toán đang tạm khóa: cấu trúc database chưa tương thích.'
   else if (!order.payment_method && (receipts.length || paidFlag)) paymentReason = 'Đơn có dữ liệu thanh toán cần đối soát; không thể tạo khoản mới.'
   else if (order.payment_method) paymentReason = order.payment_blocked_reason || ''
+  const canChangeHandmadeBalance = handmade && order.payment_schema_ready
+    && order.next_payment_stage === 'balance' && order.can_change_payment_method === true
+    && !paymentReason
   return { canDirectCancel, canRequestCancel, cancellationReason, paymentReason,
-    canSelectPayment: !order.payment_method && !paymentReason,
-    paymentMethods: handmade ? ['bank_transfer'] : ['cod', 'bank_transfer'] }
+    canSelectPayment: (!order.payment_method && !paymentReason) || canChangeHandmadeBalance,
+    paymentMethods: handmade
+      ? (order.next_payment_stage === 'balance' ? ['bank_transfer', 'cod'] : ['bank_transfer'])
+      : ['cod', 'bank_transfer'] }
 }

@@ -50,6 +50,43 @@ test('deposit then balance records two exact receipts and preserves original dep
     assert.equal(paymentState(h.store.state.orders[0], h.store.state.payments).paid, 43000000n);
 });
 
+test('Handmade balance may use COD while deposit stays bank transfer and shipping is counted once', () => {
+    const orderRow = order({ payment_status: 'deposit_paid', order_status: 'confirmed' });
+    const deposit = pending({ payment_stage: 'deposit', status: 'paid', paid_at: 'deposit-paid', amount: '200000.00' });
+    const balance = pending({ id: 2, payment_stage: 'balance', payment_method: 'cod', status: 'unpaid',
+        paid_at: null, amount: '230000.00' });
+    const state = paymentState(orderRow, [deposit, balance]);
+    assert.equal(state.stage, 'balance');
+    assert.equal(decimal(state.amount), '230000.00'); // product remainder plus the 30,000 shipping fee
+    assert.equal(state.paid, 20000000n);
+    assert.throws(() => paymentState(orderRow, [
+        { ...deposit, payment_method: 'cod' }, balance,
+    ]), { status: 409 });
+    assert.throws(() => paymentState(orderRow, [deposit, { ...balance, amount: '200000.00' }]), { status: 409 });
+    assert.equal(paymentView(orderRow, [deposit, balance], true).next_payment_method, 'cod');
+    assert.equal(paymentView(orderRow, [deposit, balance], true).can_change_payment_method, true);
+    assert.equal(paymentView({ ...orderRow, order_status: 'shipping' }, [deposit, balance], true).can_change_payment_method, false);
+    assert.equal(paymentView({ ...orderRow, cancel_request_status: 'pending' }, [deposit, balance], true).can_change_payment_method, false);
+});
+
+test('Handmade COD balance is confirmable only while shipping and idempotent after collection', async () => {
+    const deposit = pending({ payment_stage: 'deposit', status: 'paid', paid_at: 'deposit-paid', amount: '200000.00' });
+    const balance = pending({ id: 2, payment_stage: 'balance', payment_method: 'cod', status: 'unpaid',
+        paid_at: null, amount: '230000.00' });
+    const h = harness({ initialOrder: order({ payment_status: 'deposit_paid', order_status: 'confirmed' }), payments: [deposit, balance] });
+    const body = payload({ payment_scope: 'balance', amount: '230000.00', expected_paid_amount: '200000.00', confirmation_key: 'handmade-cod-balance-01' });
+    const before = structuredClone(h.store.state);
+    await rejects409(confirm(h, body));
+    assert.deepEqual(h.store.state, before);
+    h.store.state.orders[0].order_status = 'shipping';
+    await confirm(h, body);
+    assert.equal(h.store.state.payments.filter((payment) => payment.status === 'paid').length, 2);
+    assert.equal(h.store.state.orders[0].payment_status, 'paid');
+    const paid = structuredClone(h.store.state);
+    assert.equal((await confirm(h, body)).replayed, true);
+    assert.deepEqual(h.store.state, paid);
+});
+
 test('lost response replay returns success without any additional receipt', async () => {
     const h = harness(); await confirm(h);
     const before = structuredClone(h.store.state);

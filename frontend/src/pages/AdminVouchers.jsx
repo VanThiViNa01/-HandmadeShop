@@ -1,5 +1,5 @@
 /* oxlint-disable react(set-state-in-effect) */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import api from '../services/api'
 import './AdminVouchers.css'
 
@@ -22,13 +22,17 @@ const voucherState = (voucher, now) => {
 }
 const stateLabels = { active: 'Đang hoạt động', inactive: 'Đang tắt', upcoming: 'Chưa bắt đầu', full: 'Hết lượt', expired: 'Hết hạn' }
 const typeLabel = (voucher) => voucher.discount_type === 'percent'
-  ? `${Number(voucher.discount_value)}%${Number(voucher.max_discount_amount) > 0 ? ` · tối đa ${formatCurrency(voucher.max_discount_amount)}` : ''}`
+  ? `Giảm ${Number(voucher.discount_value)}%`
   : voucher.discount_type === 'free_shipping'
-    ? `Miễn phí vận chuyển${Number(voucher.max_discount_amount) > 0 ? ` · tối đa ${formatCurrency(voucher.max_discount_amount)}` : ''}`
-    : formatCurrency(voucher.discount_value)
+    ? 'Miễn phí vận chuyển'
+    : `Giảm ${formatCurrency(voucher.discount_value)}`
 
 function VoucherIcon({ name, size = 18 }) {
   const shared = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }
+  if (name === 'tag') return <svg {...shared}><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V4h9l8.6 8.6a.6.6 0 0 1 0 .8Z"/><circle cx="7.5" cy="8" r="1"/></svg>
+  if (name === 'check') return <svg {...shared}><path d="M20 7 10 17l-5-5"/><circle cx="12" cy="12" r="9"/></svg>
+  if (name === 'clock') return <svg {...shared}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+  if (name === 'calendar') return <svg {...shared}><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
   if (name === 'percent') return <svg {...shared}><circle cx="12" cy="12" r="9"/><path d="m8 16 8-8M8.5 8.5h.01M15.5 15.5h.01"/></svg>
   if (name === 'fixed') return <svg {...shared}><path d="M4 7.5h16v10H4zM8 12.5h8M8 10h.01M16 15h.01"/><path d="M7 7.5V5h10v2.5"/></svg>
   if (name === 'shipping') return <svg {...shared}><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z"/><circle cx="7.5" cy="18" r="1.5"/><circle cx="18" cy="18" r="1.5"/></svg>
@@ -110,16 +114,19 @@ function AdminVouchers() {
     const timer = window.setInterval(() => setNow(new Date()), 60_000)
     return () => window.clearInterval(timer)
   }, [])
-  const stats = useMemo(() => ({
-    total: vouchers.length,
-    active: vouchers.filter((voucher) => Number(voucher.is_active) === 1).length,
-    inactive: vouchers.filter((voucher) => Number(voucher.is_active) !== 1).length,
-    uses: vouchers.reduce((sum, voucher) => sum + Number(voucher.used_count || 0), 0),
-  }), [vouchers])
+  const stats = useMemo(() => {
+    const counts = vouchers.reduce((result, voucher) => {
+      result[voucherState(voucher, now)] += 1
+      return result
+    }, { active: 0, inactive: 0, upcoming: 0, full: 0, expired: 0 })
+    return { total: vouchers.length, ...counts }
+  }, [vouchers, now])
 
   const filteredVouchers = useMemo(() => vouchers.filter((voucher) => {
     const state = voucherState(voucher, now)
-    return voucher.code.toLowerCase().includes(search.trim().toLowerCase())
+    const query = search.trim().toLocaleLowerCase('vi-VN')
+    const searchText = [voucher.code, voucher.name, voucher.description].filter(Boolean).join(' ').toLocaleLowerCase('vi-VN')
+    return searchText.includes(query)
       && (statusFilter === 'all' || state === statusFilter)
       && (typeFilter === 'all' || voucher.discount_type === typeFilter)
       && (visibilityFilter === 'all' || (Number(voucher.is_public) === 1 ? 'public' : 'private') === visibilityFilter)
@@ -215,23 +222,26 @@ function AdminVouchers() {
   return (
     <section className="admin-page admin-vouchers-page">
       <header className="admin-voucher-page-heading">
-        <div><span className="section-eyebrow">Khuyến mãi</span><h1>Quản lý mã giảm giá</h1><p>Theo dõi ưu đãi và lượt sử dụng trên các đơn hàng.</p></div>
-        <button ref={createButtonRef} className="admin-voucher-primary" type="button" onClick={openCreate}><span aria-hidden="true">＋</span> Tạo mã mới</button>
+        <div className="admin-voucher-heading-copy">
+          <nav className="admin-voucher-breadcrumb" aria-label="Đường dẫn"><span>Quản trị</span><i>/</i><span>Khuyến mãi</span><i>/</i><strong>Voucher</strong></nav>
+          <h1>Quản lý voucher</h1><p>Tạo và quản lý chương trình ưu đãi dành cho khách hàng.</p>
+        </div>
+        <button ref={createButtonRef} className="admin-voucher-primary" type="button" onClick={openCreate}><span aria-hidden="true">＋</span> Tạo voucher</button>
       </header>
       {error && !formOpen && <div className="admin-voucher-toast is-error" role="alert">{error}</div>}
       {message && <div className="admin-voucher-toast" role="status">{message}</div>}
       {copiedCode && <div className="admin-voucher-copy-toast" role="status">Đã sao chép mã {copiedCode}</div>}
 
       <div className="admin-voucher-stats" aria-label="Thống kê mã giảm giá">
-        {[["Tổng mã giảm giá", stats.total, 'tag'], ['Đang hoạt động', stats.active, 'check'], ['Đang tắt', stats.inactive, 'pause'], ['Tổng lượt sử dụng', stats.uses, 'uses']].map(([label, value, icon]) => (
-          <article className="admin-voucher-stat" key={label}><span className={`admin-voucher-stat__icon is-${icon}`} aria-hidden="true">{icon === 'tag' ? '％' : icon === 'check' ? '✓' : icon === 'pause' ? 'Ⅱ' : '↗'}</span><div><span>{label}</span><strong>{Number(value).toLocaleString('vi-VN')}</strong></div></article>
+        {[['Tổng số voucher', stats.total, 'tag'], ['Đang hoạt động', stats.active, 'check'], ['Sắp diễn ra', stats.upcoming, 'clock'], ['Đã hết hạn', stats.expired, 'calendar']].map(([label, value, icon]) => (
+          <article className="admin-voucher-stat" key={label}><span className={`admin-voucher-stat__icon is-${icon}`} aria-hidden="true"><VoucherIcon name={icon} size={20}/></span><div><span>{label}</span><strong>{Number(value).toLocaleString('vi-VN')}</strong></div></article>
         ))}
       </div>
 
       <section className="admin-voucher-list" aria-labelledby="voucher-list-title">
-        <div className="admin-voucher-list__heading"><div><h2 id="voucher-list-title">Danh sách mã</h2><p>{filteredVouchers.length} mã phù hợp</p></div></div>
+        <div className="admin-voucher-list__heading"><div><h2 id="voucher-list-title">Danh sách voucher</h2><p>{filteredVouchers.length} voucher phù hợp</p></div>{(search || statusFilter !== 'all' || typeFilter !== 'all' || visibilityFilter !== 'all') && <button type="button" className="admin-voucher-reset" onClick={resetFilters}>Đặt lại bộ lọc</button>}</div>
         <div className="admin-voucher-filters">
-          <label className="admin-voucher-search"><span aria-hidden="true">⌕</span><input aria-label="Tìm mã giảm giá" value={search} onChange={changeFilter(setSearch)} placeholder="Tìm theo mã giảm giá" /></label>
+          <label className="admin-voucher-search"><span aria-hidden="true">⌕</span><input aria-label="Tìm theo mã voucher" value={search} onChange={changeFilter(setSearch)} placeholder="Tìm theo mã voucher" /></label>
           <select aria-label="Lọc trạng thái" value={statusFilter} onChange={changeFilter(setStatusFilter)}><option value="all">Mọi trạng thái</option><option value="active">Đang hoạt động</option><option value="inactive">Đang tắt</option><option value="upcoming">Chưa bắt đầu</option><option value="full">Hết lượt</option><option value="expired">Hết hạn</option></select>
           <select aria-label="Lọc loại giảm" value={typeFilter} onChange={changeFilter(setTypeFilter)}><option value="all">Mọi loại ưu đãi</option><option value="percent">Phần trăm</option><option value="fixed">Số tiền cố định</option><option value="free_shipping">Miễn phí vận chuyển</option></select>
           <select aria-label="Lọc phạm vi" value={visibilityFilter} onChange={changeFilter(setVisibilityFilter)}><option value="all">Mọi phạm vi</option><option value="public">Công khai</option><option value="private">Riêng tư</option></select>
@@ -240,25 +250,20 @@ function AdminVouchers() {
           : vouchers.length === 0 ? <div className="admin-voucher-empty"><span aria-hidden="true">％</span><strong>Chưa có mã giảm giá</strong><p>Tạo mã đầu tiên để bắt đầu quản lý ưu đãi.</p><button type="button" onClick={openCreate}>Tạo mã mới</button></div>
             : filteredVouchers.length === 0 ? <div className="admin-voucher-empty is-filtered"><strong>Không tìm thấy mã phù hợp</strong><p>Thử đổi từ khóa hoặc bộ lọc.</p><button type="button" onClick={resetFilters}>Xóa bộ lọc</button></div>
               : <div className="admin-voucher-table-wrap"><table className="admin-voucher-table">
-                <thead><tr><th>Mã</th><th>Mức ưu đãi</th><th>Điều kiện</th><th>Lượt dùng</th><th>Mỗi khách</th><th>Thời hạn</th><th>Phạm vi</th><th>Trạng thái</th><th><span className="visually-hidden">Thao tác</span></th></tr></thead>
+                <thead><tr><th>Voucher</th><th>Ưu đãi</th><th>Lượt sử dụng</th><th>Thời hạn</th><th>Trạng thái</th><th><span className="visually-hidden">Thao tác</span></th></tr></thead>
                 <tbody>{pageVouchers.map((voucher) => {
                   const state = voucherState(voucher, now)
                   const percent = voucher.usage_limit != null ? Number(voucher.usage_limit) === 0 ? 100 : Math.min(100, Math.round(Number(voucher.used_count || 0) / Number(voucher.usage_limit) * 100)) : 0
-                  return <Fragment key={voucher.id}>
-                    <tr>
-                      <td><div className="admin-voucher-code"><strong>{voucher.code}</strong><button type="button" aria-label={`Sao chép mã ${voucher.code}`} title="Sao chép mã" onClick={() => copyCode(voucher.code)}><VoucherIcon name="copy" size={15}/></button></div></td>
-                      <td><span className={`admin-voucher-discount is-${voucher.discount_type}`}>{typeLabel(voucher)}</span></td>
-                      <td><span className="admin-voucher-condition">Tối thiểu {formatCurrency(voucher.min_order_amount)}</span></td>
-                      <td><div className="admin-voucher-usage"><span>{Number(voucher.used_count || 0).toLocaleString('vi-VN')} <i>/ {voucher.usage_limit == null ? 'Không giới hạn' : Number(voucher.usage_limit).toLocaleString('vi-VN')}</i></span>{voucher.usage_limit != null && <div className="admin-voucher-progress" role="progressbar" aria-label={`Đã dùng ${percent}% lượt`} aria-valuenow={percent} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${percent}%` }}/></div>}</div></td>
-                      <td>{voucher.customer_usage_limit == null ? <span className="admin-voucher-unlimited">Không giới hạn</span> : `${voucher.customer_usage_limit} lượt`}</td>
-                      <td><span className="admin-voucher-dates">{new Date(voucher.starts_at).toLocaleDateString('vi-VN')} <i>–</i> {new Date(voucher.expires_at).toLocaleDateString('vi-VN')}</span></td>
-                      <td><span className={`admin-voucher-scope ${Number(voucher.is_public) === 1 ? 'is-public' : ''}`}>{Number(voucher.is_public) === 1 ? 'Công khai' : 'Riêng tư'}</span></td>
-                      <td><span className={`admin-voucher-status is-${state}`}>{stateLabels[state]}</span></td>
+                  return <tr key={voucher.id}>
+                      <td data-label="Voucher"><div className="admin-voucher-identity"><div className="admin-voucher-code"><strong>{voucher.code}</strong><button type="button" aria-label={`Sao chép mã ${voucher.code}`} title="Sao chép mã" onClick={() => copyCode(voucher.code)}><VoucherIcon name="copy" size={15}/></button></div><span className={`admin-voucher-scope ${Number(voucher.is_public) === 1 ? 'is-public' : ''}`}>{Number(voucher.is_public) === 1 ? 'Công khai' : 'Riêng tư'}</span></div></td>
+                      <td data-label="Ưu đãi"><div className="admin-voucher-offer"><span className={`admin-voucher-discount is-${voucher.discount_type}`}>{typeLabel(voucher)}</span>{Number(voucher.max_discount_amount) > 0 && <span className="admin-voucher-cell-note">Giảm tối đa {formatCurrency(voucher.max_discount_amount)}</span>}<span className="admin-voucher-cell-note">Đơn tối thiểu {formatCurrency(voucher.min_order_amount)}</span></div></td>
+                      <td data-label="Lượt sử dụng"><div className="admin-voucher-usage"><span>{Number(voucher.used_count || 0).toLocaleString('vi-VN')} <i>/ {voucher.usage_limit == null ? 'Không giới hạn' : Number(voucher.usage_limit).toLocaleString('vi-VN')}</i></span>{voucher.usage_limit != null && <div className="admin-voucher-progress" role="progressbar" aria-label={`Đã dùng ${percent}% lượt`} aria-valuenow={percent} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${percent}%` }}/></div>}<span className="admin-voucher-cell-note">Mỗi khách: {voucher.customer_usage_limit == null ? 'Không giới hạn' : `${voucher.customer_usage_limit} lượt`}</span></div></td>
+                      <td data-label="Thời hạn"><div className="admin-voucher-dates"><span><i>Bắt đầu</i>{new Date(voucher.starts_at).toLocaleDateString('vi-VN')}</span><span><i>Kết thúc</i>{new Date(voucher.expires_at).toLocaleDateString('vi-VN')}</span></div></td>
+                      <td data-label="Trạng thái"><span className={`admin-voucher-status is-${state}`}>{stateLabels[state]}</span></td>
                       <td className="admin-voucher-menu-cell"><button type="button" className="admin-voucher-menu-trigger" aria-label={`Thao tác với mã ${voucher.code}`} aria-haspopup="menu" aria-expanded={menuId === voucher.id} onClick={() => setMenuId(menuId === voucher.id ? null : voucher.id)}><VoucherIcon name="more"/></button>
                         {menuId === voucher.id && <div className="admin-voucher-menu" role="menu"><button role="menuitem" type="button" onClick={() => startEdit(voucher)}><VoucherIcon name="edit" size={16}/> Chỉnh sửa</button><button role="menuitem" type="button" onClick={() => toggleActive(voucher)} disabled={busyId === voucher.id}><span aria-hidden="true">{Number(voucher.is_active) === 1 ? 'Ⅱ' : '✓'}</span> {Number(voucher.is_active) === 1 ? 'Tắt mã' : 'Bật mã'}</button><button role="menuitem" type="button" onClick={() => copyCode(voucher.code)}><VoucherIcon name="copy" size={16}/> Sao chép mã</button><button role="menuitem" type="button" onClick={() => openHistory(voucher)}><VoucherIcon name="history" size={16}/> Lịch sử sử dụng</button></div>}
                       </td>
                     </tr>
-                  </Fragment>
                 })}</tbody>
               </table></div>}
         {!loading && filteredVouchers.length > PAGE_SIZE && <nav className="admin-voucher-pagination" aria-label="Phân trang mã giảm giá"><span>Trang {visiblePage} / {pageCount}</span><div><button type="button" disabled={visiblePage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Trước</button><button type="button" disabled={visiblePage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Tiếp</button></div></nav>}

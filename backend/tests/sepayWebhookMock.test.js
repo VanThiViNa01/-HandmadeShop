@@ -175,3 +175,57 @@ test('acknowledges a safely stored unmatched event without claiming payment succ
   assert.equal(repository.state.events.get('sepay:12345').status, 'needs_review')
   assert.equal(repository.state.payments[0].status, 'pending')
 })
+
+test('Handmade balance transfer matches only the bank-transfer balance after a paid deposit', async () => {
+  const order = { ...baseOrder({ custom_request_id: 77, payment_method: 'bank_transfer', payment_status: 'deposit_paid',
+    order_status: 'processing', subtotal: '250000.00', shipping_fee: '30000.00', total_amount: '280000.00' }) }
+  const payments = [
+    { ...basePayment({ id: 301, payment_stage: 'deposit', amount: '125000.00', status: 'paid', paid_at: 'deposit-paid' }) },
+    { ...basePayment({ id: 302, payment_stage: 'balance', amount: '155000.00', status: 'pending' }) },
+  ]
+  const repository = createMemoryRepository({ orders: [order], payments, allowHandmadeBalance: true })
+  const first = await send(repository, basePayload({ code: 'DH000053', transferAmount: 155000 }))
+  assert.equal(first.paymentOutcome, 'matched')
+  assert.equal(repository.state.orders[0].payment_status, 'paid')
+  assert.equal(repository.state.payments.filter((payment) => payment.status === 'paid').length, 2)
+  assert.equal(repository.state.events.get('sepay:12345').paymentId, 302)
+  const replay = await send(repository, basePayload({ code: 'DH000053', transferAmount: 155000 }))
+  assert.equal(replay.paymentOutcome, 'duplicate')
+})
+
+test('late transfer after Handmade balance switches to COD needs review without payment mutation', async () => {
+  const order = baseOrder({ custom_request_id: 77, payment_method: 'bank_transfer', payment_status: 'deposit_paid',
+    order_status: 'processing', subtotal: '250000.00', shipping_fee: '30000.00', total_amount: '280000.00' })
+  const payments = [
+    basePayment({ id: 301, payment_stage: 'deposit', amount: '125000.00', status: 'paid', paid_at: 'deposit-paid' }),
+    basePayment({ id: 302, payment_stage: 'balance', payment_method: 'cod', amount: '155000.00', status: 'unpaid' }),
+  ]
+  const repository = createMemoryRepository({ orders: [order], payments, allowHandmadeBalance: true })
+  const beforePayments = structuredClone(repository.state.payments)
+  const result = await send(repository, basePayload({ code: 'DH000053', transferAmount: 155000 }))
+  assert.equal(result.paymentOutcome, 'needs_review')
+  assert.equal(result.reason, 'PAYMENT_METHOD_MISMATCH')
+  assert.deepEqual(repository.state.payments, beforePayments)
+  assert.equal(repository.state.orders[0].payment_status, 'deposit_paid')
+  assert.equal(repository.state.events.get('sepay:12345').status, 'needs_review')
+})
+
+test('Handmade balance rejects wrong amount, cancellation, and unconfirmed deposit', async () => {
+  const baseHandmade = baseOrder({ custom_request_id: 77, payment_method: 'bank_transfer', payment_status: 'deposit_paid',
+    order_status: 'processing', subtotal: '250000.00', shipping_fee: '30000.00', total_amount: '280000.00' })
+  const makeRepo = (orderPatch = {}, depositPatch = {}) => createMemoryRepository({ allowHandmadeBalance: true,
+    orders: [baseOrder({ ...baseHandmade, ...orderPatch })], payments: [
+      basePayment({ id: 301, payment_stage: 'deposit', amount: '125000.00', status: 'paid', paid_at: 'deposit-paid', ...depositPatch }),
+      basePayment({ id: 302, payment_stage: 'balance', amount: '155000.00' }),
+    ] })
+  for (const [repository, amount, reason] of [
+    [makeRepo(), 154999, 'AMOUNT_MISMATCH'],
+    [makeRepo({ cancel_request_status: 'pending' }), 155000, 'ORDER_CANCELLED_OR_CANCEL_PENDING'],
+    [makeRepo({}, { status: 'pending', paid_at: null }), 155000, 'HANDMADE_BALANCE_NOT_DUE'],
+  ]) {
+    const result = await send(repository, basePayload({ code: 'DH000053', transferAmount: amount }))
+    assert.equal(result.paymentOutcome, 'needs_review')
+    assert.equal(result.reason, reason)
+    assert.equal(repository.state.payments[1].status, 'pending')
+  }
+})

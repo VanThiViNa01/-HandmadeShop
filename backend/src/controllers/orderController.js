@@ -108,6 +108,18 @@ const formatOrderCode = (id) => {
     return `DH${String(id).padStart(6, "0")}`;
 };
 
+const findUnresolvedHandmadeBalanceEvent = async (connection, order) => {
+    const [events] = await connection.execute(
+        `SELECT id FROM payment_provider_events
+         WHERE provider = 'sepay' AND transfer_type = 'in'
+           AND (order_id_snapshot = ? OR order_code_snapshot = ? OR payment_code = ?)
+           AND (processing_status = 'received' OR (processing_status = 'needs_review' AND review_status = 'open'))
+         ORDER BY received_at ASC, id ASC LIMIT 1`,
+        [order.id, order.order_code, order.order_code]
+    );
+    return events[0] || null;
+};
+
 const validateCheckoutPayload = ({ receiver_name, receiver_phone, shipping_address, payment_method }) => {
     if (!receiver_name || !receiver_name.trim()) return "Vui lòng nhập họ tên người nhận";
     if (!receiver_phone || !receiver_phone.trim()) return "Vui lòng nhập số điện thoại người nhận";
@@ -211,12 +223,24 @@ const getOrderDetailById = async (orderId, userId = null) => {
     const totalCents = cents(orders[0].total_amount);
     const paidAmount = decimal(paidCents);
     const orderPaymentView = paymentView(orders[0], payments, paymentSchemaReady);
+    let paymentMethodChangeBlockedReason = null;
+    if (isCustomOrder && orderPaymentView.next_payment_stage === 'balance' && orderPaymentView.can_change_payment_method) {
+        try {
+            if (await findUnresolvedHandmadeBalanceEvent(db, orders[0])) {
+                orderPaymentView.can_change_payment_method = false;
+                paymentMethodChangeBlockedReason = 'Khoản chuyển khoản đang chờ đối soát; bạn chưa thể đổi phương thức.';
+            }
+        } catch {
+            orderPaymentView.can_change_payment_method = false;
+            paymentMethodChangeBlockedReason = 'Chưa thể xác minh tình trạng đối soát để đổi phương thức.';
+        }
+    }
     let paymentFullyPaid = false;
     try {
         const verifiedPayment = paymentState(orders[0], payments);
         paymentFullyPaid = verifiedPayment.paid === verifiedPayment.total;
     } catch { /* Inconsistent payment records must not enable customer reviews. */ }
-    const transferQrEligible = orders[0].payment_method === 'bank_transfer'
+    const transferQrEligible = (ordinaryTransfer ? orders[0].payment_method : orderPaymentView.next_payment_method) === 'bank_transfer'
         && !['cancelled', 'canceled'].includes(orders[0].order_status)
         && (ordinaryTransfer ? ordinaryTransfer.can_pay : Boolean(orderPaymentView.next_payment_stage && !orderPaymentView.payment_blocked_reason));
     const reportPayment = payments.find(payment => payment.status !== 'paid') || payments[0];
@@ -256,6 +280,7 @@ const getOrderDetailById = async (orderId, userId = null) => {
         note: stripBuyNowMarker(orders[0].note),
         bank_transfer_config: transferQrEligible ? getPublicBankTransferQrConfig() : null,
         ...orderPaymentView,
+        payment_method_change_blocked_reason: paymentMethodChangeBlockedReason,
         payment_fully_paid: paymentFullyPaid,
         loyalty_points: loyaltyPoints,
         ordinary_transfer: ordinaryTransfer,
@@ -691,7 +716,7 @@ const selectPaymentMethodForMyOrder = async (req, res) => {
         await connection.beginTransaction();
 
         const [orders] = await connection.execute(
-            `SELECT id, user_id, custom_request_id, subtotal, total_amount, payment_method, payment_status, order_status
+            `SELECT *
              FROM orders
              WHERE id = ? AND user_id = ?
              LIMIT 1
@@ -709,8 +734,48 @@ const selectPaymentMethodForMyOrder = async (req, res) => {
         if (order.order_status === 'cancelled') {
             throw Object.assign(new Error('Đơn đã hủy không thể chọn phương thức thanh toán hoặc tạo khoản thanh toán mới.'), { status: 409 });
         }
-        if (order.custom_request_id && payment_method !== 'bank_transfer') {
-            throw Object.assign(new Error('Đơn Handmade yêu cầu chuyển khoản cọc 50% tiền hàng; không hỗ trợ COD.'), { status: 400 });
+        if (order.custom_request_id) {
+            if (order.payment_method !== 'bank_transfer') {
+                throw Object.assign(new Error('Khoản đặt cọc Handmade phải được thanh toán bằng chuyển khoản.'), { status: 409 });
+            }
+            if (order.cancel_request_status === 'pending'
+                || ['shipping', 'delivered', 'completed', 'cancelled', 'canceled'].includes(order.order_status)) {
+                throw Object.assign(new Error('Không thể đổi phương thức phần còn lại ở trạng thái hiện tại.'), { status: 409 });
+            }
+            const [handmadePayments] = await connection.execute(
+                'SELECT * FROM payments WHERE order_id = ? ORDER BY id FOR UPDATE', [order.id]);
+            let state;
+            try { state = paymentState(order, handmadePayments); }
+            catch { throw Object.assign(new Error('Thông tin thanh toán cần được cửa hàng đối soát.'), { status: 409 }); }
+            if (state.stage !== 'balance' || state.paid !== state.deposit || order.payment_status !== 'deposit_paid') {
+                throw Object.assign(new Error('Chỉ có thể chọn phương thức cho phần còn lại sau khi đã xác nhận tiền cọc.'), { status: 409 });
+            }
+            if (state.pending && (state.pending.payment_stage !== 'balance'
+                || !['pending', 'unpaid'].includes(state.pending.status))) {
+                throw Object.assign(new Error('Khoản thanh toán hiện tại cần được cửa hàng đối soát.'), { status: 409 });
+            }
+            if (await findUnresolvedHandmadeBalanceEvent(connection, order)) {
+                throw Object.assign(new Error('Khoản chuyển khoản đang chờ đối soát; chưa thể đổi phương thức thanh toán.'), { status: 409 });
+            }
+            if (state.pending) {
+                if (state.pending.payment_method !== payment_method) {
+                    const [updated] = await connection.execute(
+                        `UPDATE payments SET payment_method = ?
+                         WHERE id = ? AND order_id = ? AND payment_stage = 'balance' AND status IN ('pending','unpaid')`,
+                        [payment_method, state.pending.id, order.id]);
+                    if (updated.affectedRows !== 1) {
+                        throw Object.assign(new Error('Khoản thanh toán vừa thay đổi. Vui lòng tải lại đơn hàng.'), { status: 409 });
+                    }
+                }
+            } else {
+                await connection.execute(
+                    `INSERT INTO payments (order_id, payment_method, amount, status, payment_stage)
+                     VALUES (?, ?, ?, ?, 'balance')`,
+                    [order.id, payment_method, decimal(state.amount), payment_method === 'bank_transfer' ? 'pending' : 'unpaid']);
+            }
+            await connection.commit();
+            const updatedOrder = await getOrderDetailById(order.id, req.user.id);
+            return res.json({ success: true, message: 'Đã cập nhật phương thức thanh toán phần còn lại', data: updatedOrder });
         }
         if (['paid', 'deposit_paid'].includes(order.payment_status)) {
             await connection.rollback();

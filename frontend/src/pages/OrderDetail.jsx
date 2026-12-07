@@ -63,7 +63,7 @@ function OrderProgressIcon({ stepKey }) {
 }
 
 function BankTransferGuide({ order, onReportTransfer, isReportingTransfer }) {
-  if (order.payment_method !== 'bank_transfer' || ['cancelled', 'canceled'].includes(order.order_status)) return null
+  if ((order.next_payment_method || order.payment_method) !== 'bank_transfer' || ['cancelled', 'canceled'].includes(order.order_status)) return null
   const legacy = order.ordinary_transfer
   if (legacy ? !legacy.can_pay : (!order.next_payment_stage || order.payment_blocked_reason)) return null
   const paymentAmount = legacy ? legacy.amount : order.next_payment_amount
@@ -113,12 +113,26 @@ function BankTransferGuide({ order, onReportTransfer, isReportingTransfer }) {
   )
 }
 
+function BankTransferPreview({ amount }) {
+  return (
+    <div className="od-balance-preview" aria-label="Bản xem trước VietQR">
+      <div className="od-balance-preview__qr" aria-hidden="true"><span>VietQR</span></div>
+      <div className="od-balance-preview__copy">
+        <strong>Bản xem trước chuyển khoản</strong>
+        <span>QR và thông tin ngân hàng sẽ mở sau khi bạn xác nhận phương thức.</span>
+        <b>{formatCurrency(amount)}</b>
+      </div>
+    </div>
+  )
+}
+
 function OrderDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [order, setOrder] = useState(null)
   const [recommendedProducts, setRecommendedProducts] = useState([])
-  const [paymentMethod, setPaymentMethod] = useState('cod')
+  const [paymentMethod, setPaymentMethod] = useState('')
+  const [isEditingBalanceMethod, setIsEditingBalanceMethod] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [isSavingPayment, setIsSavingPayment] = useState(false)
   const [isReportingTransfer, setIsReportingTransfer] = useState(false)
@@ -272,9 +286,16 @@ function OrderDetail() {
       const selectedMethod = actions.paymentMethods.includes(paymentMethod) ? paymentMethod : actions.paymentMethods[0]
       const response = await api.patch(`/orders/${id}/payment-method`, { payment_method: selectedMethod })
       setOrder(response.data.data)
+      setPaymentMethod('')
+      setIsEditingBalanceMethod(false)
       setMessage('Đã chọn phương thức thanh toán.')
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Không thể chọn phương thức thanh toán.')
+      if (requestError.response?.status === 409) {
+        try { await loadOrder() } catch { /* Keep the current order view if a refresh also fails. */ }
+        setIsEditingBalanceMethod(false)
+        setPaymentMethod('')
+      }
     } finally {
       setIsSavingPayment(false)
     }
@@ -521,7 +542,13 @@ function OrderDetail() {
   const { canDirectCancel, canRequestCancel, canSelectPayment, cancellationReason, paymentReason, paymentMethods } = getOrderActions(order)
   const handmadeProgress = getHandmadeOrderProgress(order)
   const ordinaryProgress = getOrdinaryOrderProgress(order)
-  const selectedPaymentMethod = paymentMethods.includes(paymentMethod) ? paymentMethod : paymentMethods[0]
+  const preferredPaymentMethod = paymentMethod || order?.next_payment_method || order?.payment_method
+  const selectedPaymentMethod = paymentMethods.includes(preferredPaymentMethod) ? preferredPaymentMethod : paymentMethods[0]
+  const isHandmadeBalance = Boolean(order?.custom_request_id && order?.next_payment_stage === 'balance')
+  const isEditingHandmadeBalance = Boolean(isHandmadeBalance && isEditingBalanceMethod && canSelectPayment)
+  const currentPaymentMethod = order?.next_payment_stage
+    ? order.next_payment_method || order.payment_method
+    : order?.payments?.find((payment) => payment.payment_stage === 'balance')?.payment_method || order?.payment_method
   const customerOrderNote = getCustomerOrderNote(order?.note)
   const simulatedTransferConfirmed = order?.transfer_report?.report?.status === 'confirmed'
     && order.transfer_report.report.review_note?.startsWith('MANUAL_TRANSFER_SIMULATION:')
@@ -619,7 +646,49 @@ function OrderDetail() {
               )}
             </section>
 
-            <BankTransferGuide order={order} onReportTransfer={reportTransfer} isReportingTransfer={isReportingTransfer} />
+            {isHandmadeBalance && (isEditingHandmadeBalance ? (
+              <section className="od-section od-payment-choice od-handmade-balance-choice" aria-label="Phương thức thanh toán phần còn lại">
+                <p>Chọn cách thanh toán {formatCurrency(order.next_payment_amount)} còn lại. Phí vận chuyển đã được tính trong khoản này.</p>
+                <div className="od-payment-methods">
+                  <label className={`od-payment-method ${selectedPaymentMethod === 'bank_transfer' ? 'is-selected' : ''}`}>
+                    <input type="radio" name="order_balance_payment_method" value="bank_transfer" checked={selectedPaymentMethod === 'bank_transfer'} onChange={(event) => setPaymentMethod(event.target.value)} />
+                    <span className="od-payment-method-title">Chuyển khoản ngân hàng</span>
+                    <span>Thanh toán qua VietQR; giao dịch hợp lệ được xác nhận tự động.</span>
+                  </label>
+                  <label className={`od-payment-method ${selectedPaymentMethod === 'cod' ? 'is-selected' : ''}`}>
+                    <input type="radio" name="order_balance_payment_method" value="cod" checked={selectedPaymentMethod === 'cod'} onChange={(event) => setPaymentMethod(event.target.value)} />
+                    <span className="od-payment-method-title">Thanh toán khi nhận hàng (COD)</span>
+                    <span>{`Thu ${formatCurrency(order.next_payment_amount)} khi giao hàng.`}</span>
+                  </label>
+                </div>
+                {selectedPaymentMethod === 'bank_transfer' ? <BankTransferPreview amount={order.next_payment_amount} /> : (
+                  <div className="od-balance-cod" role="status"><span>Số tiền thu khi giao hàng</span><strong>{formatCurrency(order.next_payment_amount)}</strong></div>
+                )}
+                <button className="btn btn-primary-custom" type="button" onClick={savePaymentMethod} disabled={isSavingPayment || selectedPaymentMethod === currentPaymentMethod}>
+                  {isSavingPayment ? 'Đang lưu...' : 'Xác nhận phương thức'}
+                </button>
+              </section>
+            ) : (
+              <section className="od-handmade-balance-confirmed" aria-label="Phương thức thanh toán phần còn lại đã xác nhận">
+                <div><span>Phương thức đã xác nhận</span><strong>{PAYMENT_METHOD_LABELS[currentPaymentMethod] || currentPaymentMethod || 'Chưa chọn'}</strong></div>
+                {currentPaymentMethod === 'cod' && <div><span>Số tiền thu khi giao hàng</span><strong>{formatCurrency(order.next_payment_amount)}</strong></div>}
+                {canSelectPayment && <button type="button" className="od-payment-change-button" onClick={() => {
+                  setPaymentMethod(currentPaymentMethod || 'bank_transfer')
+                  setIsEditingBalanceMethod(true)
+                }}>Thay đổi phương thức</button>}
+                {order.payment_method_change_blocked_reason && <p role="status">{order.payment_method_change_blocked_reason}</p>}
+              </section>
+            ))}
+
+            {isHandmadeBalance && !isEditingHandmadeBalance && currentPaymentMethod === 'bank_transfer' && (
+              order.payment_method_change_blocked_reason
+                ? <p className="od-balance-reconciliation" role="status">Khoản chuyển khoản đang được đối soát. QR tạm ẩn để tránh thanh toán lặp.</p>
+                : <BankTransferGuide order={order} onReportTransfer={reportTransfer} isReportingTransfer={isReportingTransfer} />
+            )}
+            {isHandmadeBalance && !isEditingHandmadeBalance && currentPaymentMethod === 'cod' && (
+              <div className="od-balance-cod" role="status"><span>Số tiền thu khi giao hàng</span><strong>{formatCurrency(order.next_payment_amount)}</strong></div>
+            )}
+            {!isHandmadeBalance && <BankTransferGuide order={order} onReportTransfer={reportTransfer} isReportingTransfer={isReportingTransfer} />}
 
             <div className="order-detail-main">
               <div className="order-detail-left">
@@ -715,8 +784,8 @@ function OrderDetail() {
                 {order.payment_method ? (
                   <>
                     <div className="od-payment-info">
-                      <span>Phương thức</span><strong>{order.payment_method_label || PAYMENT_METHOD_LABELS[order.payment_method] || order.payment_method}</strong>
-                      {order.next_payment_stage && <><span className={order.payment_method === 'bank_transfer' && !order.payment_blocked_reason ? 'od-payment-duplicate' : ''}>{order.payment_method === 'cod' ? 'Thu khi nhận hàng' : 'Khoản cần thanh toán'}</span><strong className={order.payment_method === 'bank_transfer' && !order.payment_blocked_reason ? 'od-payment-duplicate' : ''}>{formatCurrency(order.next_payment_amount)}</strong></>}
+                      <span>Phương thức{order.deposit_required && order.next_payment_stage === 'balance' ? ' phần còn lại' : ''}</span><strong>{PAYMENT_METHOD_LABELS[currentPaymentMethod] || currentPaymentMethod || order.payment_method_label || 'Chưa chọn'}</strong>
+                      {order.next_payment_stage && <><span>{currentPaymentMethod === 'cod' ? 'Thu khi nhận hàng' : 'Khoản cần thanh toán'}</span><strong>{formatCurrency(order.next_payment_amount)}</strong></>}
                       {order.payment_status_label && <><span>Trạng thái thanh toán</span><strong>{order.payment_status_label}</strong></>}
                       <span>Đã xác nhận</span><strong>{formatCurrency(order.paid_amount)}</strong>
                       <span>Còn phải trả</span><strong>{formatCurrency(order.remaining_amount)}</strong>
@@ -737,14 +806,20 @@ function OrderDetail() {
                     )}
 
                   </>
-                ) : canSelectPayment ? (
-                  <div className="od-payment-choice">
-                    <p>{order.deposit_required ? 'Đơn Handmade đặt cọc 50% tiền hàng bằng chuyển khoản. Phí vận chuyển được thu cùng phần còn lại.' : 'Chọn phương thức thanh toán cho đơn hàng.'}</p>
+                ) : canSelectPayment && !isHandmadeBalance ? (
+                    <div className="od-payment-choice">
+                    <p>{order.deposit_required
+                      ? order.next_payment_stage === 'balance'
+                        ? 'Tiền cọc đã được xác nhận. Chọn chuyển khoản hoặc thanh toán phần còn lại khi nhận hàng; phí vận chuyển đã tính trong số tiền còn lại.'
+                        : 'Tiền cọc là 50% giá trị sản phẩm, thanh toán bằng chuyển khoản. Phí vận chuyển được thu cùng phần còn lại.'
+                      : 'Chọn phương thức thanh toán cho đơn hàng.'}</p>
                     <div className="od-payment-methods">
                       {paymentMethods.includes('cod') && <label className={`od-payment-method ${selectedPaymentMethod === 'cod' ? 'is-selected' : ''}`}>
                         <input type="radio" name="order_payment_method" value="cod" checked={selectedPaymentMethod === 'cod'} onChange={(event) => setPaymentMethod(event.target.value)} />
                         <span className="od-payment-method-title">{PAYMENT_METHOD_LABELS.cod}</span>
-                        <span>Thanh toán khi nhận sản phẩm.</span>
+                        <span>{order.deposit_required && order.next_payment_stage === 'balance'
+                          ? `Thu phần còn lại khi nhận hàng: ${formatCurrency(order.next_payment_amount)}.`
+                          : 'Thanh toán khi nhận sản phẩm.'}</span>
                       </label>}
                       <label className={`od-payment-method ${selectedPaymentMethod === 'bank_transfer' ? 'is-selected' : ''}`}>
                         <input type="radio" name="order_payment_method" value="bank_transfer" checked={selectedPaymentMethod === 'bank_transfer'} onChange={(event) => setPaymentMethod(event.target.value)} />
@@ -759,7 +834,7 @@ function OrderDetail() {
                 ) : null}
                 {paymentReason && <p className="alert alert-warning" role="status">{paymentReason}</p>}
               </section>
-              {order.payments?.length > 0 && <details className="od-section od-payment-history"><summary>Lịch sử thanh toán ({order.payments.length})</summary>{order.payments.map((payment) => <p key={payment.id}>{payment.payment_stage === 'deposit' ? 'Cọc' : payment.payment_stage === 'balance' ? 'Phần còn lại' : payment.payment_stage === 'full' ? 'Toàn bộ' : 'Khoản lịch sử'}: {formatCurrency(payment.amount)} — {payment.status_label}</p>)}</details>}
+              {order.payments?.length > 0 && <details className="od-section od-payment-history"><summary>Lịch sử thanh toán ({order.payments.length})</summary>{order.payments.map((payment) => <p key={payment.id}>{payment.payment_stage === 'deposit' ? 'Cọc' : payment.payment_stage === 'balance' ? 'Phần còn lại' : payment.payment_stage === 'full' ? 'Toàn bộ' : 'Khoản lịch sử'} · {payment.method_label || PAYMENT_METHOD_LABELS[payment.payment_method] || payment.payment_method}: {formatCurrency(payment.amount)} — {payment.status_label}</p>)}</details>}
               </div>
             </div>
 
