@@ -21,10 +21,13 @@ const {
 } = require("../controllers/orderController");
 const { verifyToken } = require("../middleware/authMiddleware");
 const { requireAdmin } = require("../middleware/adminMiddleware");
+const { getUnresolvedSePayEvents, markSePayEventAsPersonalTransfer } = require('../controllers/sepayEventReviewController');
 
 const router = express.Router();
 
 router.get("/admin/all", verifyToken, requireAdmin, getAdminOrders);
+router.get('/admin/sepay-events/unresolved', verifyToken, requireAdmin, getUnresolvedSePayEvents);
+router.patch('/admin/sepay-events/:eventId/personal-transfer', verifyToken, requireAdmin, markSePayEventAsPersonalTransfer);
 router.get('/admin/transfer-reports', verifyToken, requireAdmin, getPendingOrdinaryTransferReports);
 router.patch('/admin/transfer-reports/:reportId/not-received', verifyToken, requireAdmin, markOrdinaryTransferNotReceived);
 router.get("/admin/:id/sepay-events", verifyToken, requireAdmin, getAdminSePayEvents);

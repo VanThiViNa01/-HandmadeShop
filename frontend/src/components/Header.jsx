@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { buildProductSearchUrl } from '../utils/productSearch'
@@ -32,6 +32,7 @@ function Header() {
   const [currentUser, setCurrentUser] = useState(getSavedUser)
   const [cartCount, setCartCount] = useState(0)
   const [productSearch, setProductSearch] = useState('')
+  const cartRequestRef = useRef({ token: null, promise: null })
 
   useEffect(() => {
     const syncUser = () => setCurrentUser(getSavedUser())
@@ -46,26 +47,49 @@ function Header() {
   }, [])
 
   useEffect(() => {
-    const fetchCartCount = async () => {
-      if (!localStorage.getItem('token')) {
+    const fetchCartCount = async ({ force = false } = {}) => {
+      const token = localStorage.getItem('token')
+      if (!token) {
         setCartCount(0)
+        cartRequestRef.current = { token: null, promise: null }
         return
       }
 
-      try {
-        const response = await api.get('/cart')
-        setCartCount(response.data.data?.total_quantity || 0)
-      } catch {
-        setCartCount(0)
+      const inFlight = cartRequestRef.current
+      if (inFlight.token === token && inFlight.promise) {
+        if (!force) return inFlight.promise
+        await inFlight.promise
+        if (localStorage.getItem('token') === token) return fetchCartCount()
+        return
       }
+
+      const request = api.get('/cart')
+        .then((response) => {
+          if (localStorage.getItem('token') === token) {
+            setCartCount(response.data.data?.total_quantity || 0)
+          }
+        })
+        .catch(() => {
+          if (localStorage.getItem('token') === token) setCartCount(0)
+        })
+        .finally(() => {
+          if (cartRequestRef.current.promise === request) {
+            cartRequestRef.current = { token, promise: null }
+          }
+        })
+
+      cartRequestRef.current = { token, promise: request }
+      return request
     }
 
+    const refreshCartCount = () => fetchCartCount({ force: true })
+
     fetchCartCount()
-    window.addEventListener('cartChanged', fetchCartCount)
+    window.addEventListener('cartChanged', refreshCartCount)
     window.addEventListener('authChanged', fetchCartCount)
 
     return () => {
-      window.removeEventListener('cartChanged', fetchCartCount)
+      window.removeEventListener('cartChanged', refreshCartCount)
       window.removeEventListener('authChanged', fetchCartCount)
     }
   }, [])
@@ -81,7 +105,7 @@ function Header() {
 
   const handleProductSearch = (event) => {
     event.preventDefault()
-    recordRecommendationSearch(productSearch)
+    recordRecommendationSearch(productSearch, { notify: false })
     navigate(buildProductSearchUrl(productSearch))
   }
 
@@ -89,7 +113,7 @@ function Header() {
     <header className="fresh-header">
       <div className="fresh-header-inner">
         <Link className="fresh-brand fresh-brand--image" to="/" aria-label="Len Nhà Mình - Trang chủ">
-          <img className="fresh-brand-logo" src="/images/logo-len-nha-minh.png" alt="Len Nhà Mình · Handmade with love" />
+          <img className="fresh-brand-logo" src="/images/logo-len-nha-minh.webp" alt="Len Nhà Mình · Handmade with love" width="2172" height="724" />
         </Link>
 
         <nav className="fresh-nav" aria-label="Menu chính">

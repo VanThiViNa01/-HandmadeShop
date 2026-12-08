@@ -473,7 +473,7 @@ function Orders() {
                 return (
                   <article className="catalog-hover-card" key={product.id}>
                     <Link className="catalog-hover-image" to={`/products/${product.id}`}>
-                      {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} /> : <span>Len Handmade</span>}
+                      {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} loading="lazy" decoding="async" /> : <span>Len Handmade</span>}
                       <button aria-label={product.is_favorited ? 'Bỏ yêu thích' : 'Yêu thích'} className={`catalog-heart ${product.is_favorited ? 'is-favorited' : ''}`} type="button" disabled={favoritingProductId === product.id} onClick={(event) => handleToggleFavorite(event, product)}>{product.is_favorited ? '♥' : '♡'}</button>
                       {badge && <small>{badge}</small>}
                       <div className="catalog-hover-actions"><span>Xem chi tiết</span><button type="button" disabled={addingProductId === product.id || Number(product.stock_quantity || 0) < 1} onClick={(event) => { event.preventDefault(); handleAddToCart(product) }}>+ Thêm giỏ hàng</button></div>

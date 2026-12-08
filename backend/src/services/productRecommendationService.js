@@ -11,6 +11,12 @@ const tokenize = (value) => normalizeText(value)
     .split(/[^a-z0-9]+/)
     .filter((word) => word.length > 1 && !STOP_WORDS.has(word));
 
+const getRecommendationSearchTerms = (query) => {
+    const tokens = [...new Set(tokenize(query))];
+    const distinctiveTokens = tokens.filter((token) => token !== 'len');
+    return distinctiveTokens.length ? distinctiveTokens : tokens;
+};
+
 const eligibleProducts = (products) => {
     const seen = new Set();
     return (Array.isArray(products) ? products : []).filter((product) => {
@@ -204,13 +210,13 @@ const normalizeSearches = (searches) => (Array.isArray(searches) ? searches : []
         event_at: search?.event_at || null,
         search_count: Math.min(5, Math.max(1, Math.floor(Number(search?.search_count) || 1))),
     }))
-    .filter((search) => tokenize(search.query).length > 0);
+        .filter((search) => getRecommendationSearchTerms(search.query).length > 0);
 
 const getSearchCategoryScores = ({ searches = [], candidates = [], now = Date.now() } = {}) => {
     const byCategory = new Map();
     const available = eligibleProducts(candidates);
     for (const search of normalizeSearches(searches)) {
-        const terms = new Set(tokenize(search.query));
+        const terms = new Set(getRecommendationSearchTerms(search.query));
         const timestamp = Date.parse(search.event_at);
         const ageDays = Number.isFinite(timestamp) ? Math.max(0, (now - timestamp) / 86400000) : 0;
         const recency = Math.pow(0.5, ageDays / 21);
@@ -251,7 +257,11 @@ const getInterestCategoryScores = ({ signals = [], searches = [], candidates = [
         totals.set(categoryId, current);
     }
     for (const [categoryId, searchInterest] of getSearchCategoryScores({ searches, candidates, now })) {
-        const current = totals.get(categoryId) || { ...searchInterest, items: new Set() };
+        const current = totals.get(categoryId);
+        if (!current) {
+            totals.set(categoryId, { ...searchInterest, items: new Set() });
+            continue;
+        }
         current.score += searchInterest.score;
         current.search_count += searchInterest.search_count;
         if (!current.category_name) current.category_name = searchInterest.category_name;
@@ -336,7 +346,7 @@ const rankForYouProductsWithMeta = ({ signals = [], searches = [], candidates, l
     const categoryCandidates = new Map();
     const searchTerms = searchHistory.map((search) => ({
         ...search,
-        terms: new Set(tokenize(search.query)),
+        terms: new Set(getRecommendationSearchTerms(search.query)),
         weight: SEARCH_SIGNAL_STRENGTH * search.search_count * Math.pow(0.5, getAgeDays({ event_at: search.event_at }, now) / 21),
     }));
 

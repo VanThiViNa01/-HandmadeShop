@@ -277,7 +277,7 @@ function ProductDetail() {
           <div className="pd-gallery-card">
             <div className="pd-main-image" aria-live="polite">
               {mainImageSrc && !imageLoadFailed
-                ? <img src={mainImageSrc} alt={product.name} onError={() => setImageLoadFailed(true)} />
+                ? <img src={mainImageSrc} alt={product.name} fetchPriority="high" decoding="async" onError={() => setImageLoadFailed(true)} />
                 : <div className="pd-image-placeholder">Chưa có ảnh sản phẩm</div>}
             </div>
           </div>
@@ -437,7 +437,7 @@ function ProductDetail() {
                   <article className="pd-related-card home-product-card-new" key={item.id}>
                     <div className="pd-related-image home-product-image-new">
                       <Link to={`/products/${item.id}`} aria-label={`Xem ${item.name}`}>
-                        {item.image_url ? <img src={getImageSrc(item.image_url)} alt={item.name} /> : <span>Chưa có ảnh</span>}
+                        {item.image_url ? <img src={getImageSrc(item.image_url)} alt={item.name} loading="lazy" decoding="async" /> : <span>Chưa có ảnh</span>}
                       </Link>
                       {badge && <small className="home-product-soldout">{badge}</small>}
                       <button

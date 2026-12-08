@@ -117,8 +117,12 @@ if (!$currentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Adminis
         throw 'Elevated launcher did not confirm successful completion; no process was force-stopped.'
     }
     Write-Host ("Elevated launcher completed. Live={0}; Test={1}; kill switch={2}." -f [bool]$childDiagnostic.liveEnabled, [bool]$childDiagnostic.testEnabled, [bool]$childDiagnostic.killSwitchActive)
-    if ($childDiagnostic.liveEnabled -ne $true -and ![string]::IsNullOrWhiteSpace([string]$childDiagnostic.liveReleaseFailureCode)) {
-        Write-Warning ("SePay Live remains safely blocked at {0} ({1}); the startup kill switch is active." -f [string]$childDiagnostic.liveReleaseFailureStage, [string]$childDiagnostic.liveReleaseFailureCode)
+    if ($childDiagnostic.liveEnabled -ne $true) {
+        Write-Warning ("SePay Live remains safely blocked: {0}" -f [string]$childDiagnostic.liveBlockReason)
+        Write-Host ("Safe gate diagnostics: requested={0}; preflight={1}; database={2}; backend={3}; proxy={4}; tunnel={5}; scopes={6}; operatorLock={7}; backendConfiguredLive={8}; paymentScope={9}; handmadeEnabled={10}; handmadeScope={11}." -f [bool]$childDiagnostic.liveRequested, [bool]$childDiagnostic.livePreflightPassed, [bool]$childDiagnostic.databaseReady, [bool]$childDiagnostic.backendRuntimeReady, [bool]$childDiagnostic.proxyReady, [bool]$childDiagnostic.tunnelReady, [bool]$childDiagnostic.runtimeScopesReady, [bool]$childDiagnostic.operatorKillSwitch, [bool]$childDiagnostic.backendConfiguredLive, [string]$childDiagnostic.paymentScope, [bool]$childDiagnostic.handmadeEnabled, [string]$childDiagnostic.handmadeScope)
+        Write-Host ("Transition diagnostics: confirmationPassed={0}; startupOwnedLock={1}; protectedShutdownReady={2}; restartAttempted={3}; restartOutcome={4}; requestedModeVerified={5}." -f [bool]$childDiagnostic.approvedKillSwitchRelease, [bool]$childDiagnostic.killSwitchOwnedByStartup, [bool]$childDiagnostic.backendShutdownControlReady, [bool]$childDiagnostic.backendRestartAttempted, [string]$childDiagnostic.backendRestartOutcome, [bool]$childDiagnostic.backendRequestedModeVerified)
+        if (![string]::IsNullOrWhiteSpace([string]$childDiagnostic.livePreflightFailure)) { Write-Warning ("Live preflight detail: {0}" -f [string]$childDiagnostic.livePreflightFailure) }
+        if (![string]::IsNullOrWhiteSpace([string]$childDiagnostic.liveReleaseFailureCode)) { Write-Warning ("Release verification stopped at {0} ({1})." -f [string]$childDiagnostic.liveReleaseFailureStage, [string]$childDiagnostic.liveReleaseFailureCode) }
     }
     if ($childDiagnostic.tunnelReady -eq $true -and ![string]::IsNullOrWhiteSpace([string]$childDiagnostic.webhookUrl)) {
         Write-Host ("Verified fixed webhook URL: {0}" -f [string]$childDiagnostic.webhookUrl)
@@ -145,6 +149,7 @@ $tunnelProvider = if ($UseQuickTunnel) { 'cloudflare-quick' } else { 'ngrok-free
 $ngrokRuntimeModule = Join-Path $PSScriptRoot 'backend\scripts\NgrokRuntime.psm1'
 $ngrokExecutable = Join-Path $runtimeDirectory 'bin\ngrok.exe'
 $backendRoot = Join-Path $projectRoot 'backend'
+$backendEntryPoint = Join-Path $backendRoot 'src\server.js'
 $frontendRoot = Join-Path $projectRoot 'frontend'
 $instanceRoot = 'D:\HandmadeShop_LoyaltyBackups\sepay_mariadb_lts_rehearsal_20261127'
 $mariaDbBinary = Join-Path $instanceRoot 'mariadb-11.8.10-winx64\bin\mariadbd.exe'
@@ -172,6 +177,10 @@ $liveReleaseFailureStage = ''
 $mariaDbPid = $null
 $databaseReady = $false
 $backendRuntimeReady = $false
+$backendShutdownControlReady = $false
+$backendRestartAttempted = $false
+$backendRestartOutcome = 'not_needed'
+$backendRequestedModeVerified = $false
 $proxyReady = $false
 $liveRouteEnabled = $false
 $savedSepayEnvironment = @{}
@@ -193,6 +202,22 @@ $runtimeTunnelProvider = ''
 if (Test-Path -LiteralPath $ngrokRuntimeModule -PathType Leaf) {
     Import-Module $ngrokRuntimeModule -Force -DisableNameChecking
     $runtimeTunnelProvider = Resolve-HandmadeTunnelProvider $runtimeState
+# Preserve the last recorded ingress metadata until its current PID/log/agent/routes
+# are revalidated later. This avoids erasing a fixed URL when an earlier startup gate
+# stops the launcher before tunnel checks.
+if ($runtimeState -and $runtimeState.projectRoot -eq $projectRoot -and $runtimeTunnelProvider -eq $tunnelProvider) {
+    $QuickTunnelUrl = [string]$runtimeState.quickTunnelUrl
+    $tunnelStartedUtc = [string]$runtimeState.tunnelStartedUtc
+    $tunnelLogPath = [string]$runtimeState.tunnelLogPath
+    $tunnelReady = $runtimeState.tunnelReady -eq $true
+    $tunnelDnsSource = if ($runtimeState.tunnelDnsSource) { [string]$runtimeState.tunnelDnsSource } else { 'unverified' }
+    $tunnelProbeTransport = if ($runtimeState.tunnelProbeTransport) { [string]$runtimeState.tunnelProbeTransport } else { 'unverified' }
+    $publicMethodStatus = if ($runtimeState.tunnelWebhookGetStatus) { [int]$runtimeState.tunnelWebhookGetStatus } else { 0 }
+    $publicRouteStatus = if ($runtimeState.tunnelUnapprovedGetStatus) { [int]$runtimeState.tunnelUnapprovedGetStatus } else { 0 }
+    $publicPostStatus = if ($runtimeState.tunnelWebhookPostStatus) { [int]$runtimeState.tunnelWebhookPostStatus } else { 0 }
+    $publicPostExpectedStatus = if ($runtimeState.tunnelWebhookPostExpectedStatus) { [int]$runtimeState.tunnelWebhookPostExpectedStatus } else { 0 }
+    $tunnelPostReleaseHmacVerified = $runtimeState.tunnelPostReleaseHmacVerified -eq $true
+}
 }
 
 function Get-HandmadeFileSha256([string]$Path) {
@@ -452,6 +477,77 @@ function Wait-ForPort([int]$Port, [int]$Seconds = 30) {
     throw "Timed out waiting for local port $Port."
 }
 
+function Test-SavedBackendProcessIdentity([int]$ProcessId) {
+    if ($ProcessId -le 0 -or !$runtimeState -or
+        $runtimeState.projectRoot -ne $projectRoot -or
+        $runtimeState.backendRoot -ne $backendRoot -or
+        [int]$runtimeState.backendPid -ne $ProcessId -or
+        [string]::IsNullOrWhiteSpace([string]$runtimeState.backendStartedUtc)) {
+        return $false
+    }
+    try {
+        $process = Get-Process -Id $ProcessId -ErrorAction Stop
+        $actualStartUtc = $process.StartTime.ToUniversalTime()
+        $savedValue = $runtimeState.backendStartedUtc
+        $savedCandidates = New-Object System.Collections.Generic.List[datetime]
+        if ($savedValue -is [datetime]) {
+            $savedCandidates.Add(([datetime]$savedValue).ToUniversalTime())
+        } else {
+            $savedText = [string]$savedValue
+            $parsed = [datetime]::MinValue
+            if ([datetime]::TryParse($savedText, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsed)) {
+                $savedCandidates.Add($parsed.ToUniversalTime())
+            }
+            if ([datetime]::TryParse($savedText, [Globalization.CultureInfo]::CurrentCulture, [Globalization.DateTimeStyles]::AllowWhiteSpaces, [ref]$parsed)) {
+                $savedCandidates.Add($parsed.ToUniversalTime())
+            }
+        }
+        foreach ($candidate in $savedCandidates) {
+            if ([Math]::Abs(($actualStartUtc - $candidate).TotalSeconds) -le 3) { return $true }
+        }
+    } catch { return $false }
+    return $false
+}
+
+function Start-BackendProcess {
+    if (!(Test-Path -LiteralPath $backendEntryPoint -PathType Leaf)) {
+        throw 'Approved Backend entry point is missing; no process was started.'
+    }
+    # Match the stable launcher flow: start node directly in the backend working
+    # directory. Pass the absolute entrypoint so the child command line can be
+    # independently checked; the SePay environment is already set in this process.
+    return Start-Process -FilePath $nodeExe -ArgumentList @($backendEntryPoint) -WorkingDirectory $backendRoot -WindowStyle Hidden -PassThru
+}
+
+function Wait-ForBackendListener([int]$ExpectedProcessId, [int]$Seconds = 30) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    do {
+        $listeners = @(Get-ProjectPortListeners 3000)
+        if ($listeners.Count -gt 0) {
+            $otherListeners = @($listeners | Where-Object { [int]$_.OwningProcess -ne $ExpectedProcessId })
+            if ($otherListeners.Count -gt 0) {
+                $owners = ($otherListeners | ForEach-Object { [string]$_.OwningProcess } | Select-Object -Unique) -join ', '
+                throw "Port 3000 was opened by unexpected PID(s) $owners instead of the new launcher-owned Backend PID $ExpectedProcessId; no process was adopted."
+            }
+            $process = Get-ProcessDetails $ExpectedProcessId
+            if ($process.Name -ne 'node.exe') {
+                throw 'The new Backend listener is not owned by the Node.js executable started by this launcher.'
+            }
+            if (![string]::IsNullOrWhiteSpace([string]$process.CommandLine) -and
+                $process.CommandLine -notmatch [regex]::Escape($backendEntryPoint)) {
+                throw 'The newly launched Backend PID command line does not match the approved absolute source entry point.'
+            }
+            # If Windows withholds command-line metadata, the PID still has to equal
+            # the Process object returned by Start-Process and be the sole port owner.
+            return $listeners
+        }
+        if (!(Get-Process -Id $ExpectedProcessId -ErrorAction SilentlyContinue)) {
+            throw 'The explicitly launched Backend process exited before it opened port 3000.'
+        }
+        Start-Sleep -Milliseconds 300
+    } while ((Get-Date) -lt $deadline)
+    throw "Timed out waiting for launcher-owned Backend PID $ExpectedProcessId to open port 3000."
+}
 function Get-QuickTunnelDnsAddresses([string]$HostName, [string]$Resolver) {
     if ([string]::IsNullOrWhiteSpace($Resolver)) {
         $records = @(Resolve-DnsName -Name $HostName -Type A -DnsOnly -ErrorAction Stop)
@@ -813,8 +909,8 @@ try {
         }
         Write-Host 'MariaDB 3310: verified handmade_shop (33 tables).'
         $sepayEventAudit = $identity.sepayEventAudit
-        if ($liveRequested -and ($null -eq $sepayEventAudit -or $sepayEventAudit.available -ne $true -or [int]$sepayEventAudit.unresolvedCount -ne 0)) {
-            $auditReason = if ($null -eq $sepayEventAudit -or $sepayEventAudit.available -ne $true) { 'read-only SePay event audit is unavailable' } else { 'unresolved SePay events remain' }
+        if ($liveRequested -and ($null -eq $sepayEventAudit -or $sepayEventAudit.available -ne $true -or $null -eq $sepayEventAudit.blockingCount -or [int]$sepayEventAudit.blockingCount -ne 0)) {
+            $auditReason = if ($null -eq $sepayEventAudit -or $sepayEventAudit.available -ne $true -or $null -eq $sepayEventAudit.blockingCount) { 'read-only SePay event audit is unavailable' } else { 'blocking unresolved SePay events remain' }
             $livePreflightPassed = $false
             $livePreflightFailure = "Live was blocked because $auditReason."
             $operatorKillSwitch = $true
@@ -830,7 +926,7 @@ try {
             Remove-Item -LiteralPath $startupKillSwitchMarkerPath -Force -ErrorAction SilentlyContinue
             Write-Warning ("SEPAY_LIVE_BLOCKED: {0} Website startup will continue with Live/Test OFF." -f $livePreflightFailure)
         } elseif ($liveRequested) {
-            Write-Host ("SePay event reconciliation audit: PASS (unresolved={0})." -f [int]$sepayEventAudit.unresolvedCount)
+            Write-Host ("SePay event reconciliation audit: PASS (blocking={0}; unresolved={1}; no-code-awaiting-review={2})." -f [int]$sepayEventAudit.blockingCount, [int]$sepayEventAudit.unresolvedCount, [int]$sepayEventAudit.pendingNoCodeReviewCount)
         }
     } finally {
         Remove-Item -LiteralPath $probeStdoutPath,$probeStderrPath -Force -ErrorAction SilentlyContinue
@@ -840,16 +936,17 @@ try {
     $backendPid = $null
     if ($backendListeners.Count -gt 0) {
         foreach ($listener in $backendListeners) {
-            $process = Get-ProcessDetails ([int]$listener.OwningProcess)
-            if ($process.Name -ne 'node.exe' -or $process.CommandLine -notmatch 'src[\\/]server\.js') {
-                throw 'Port 3000 is occupied by an unverified process; refusing to start a duplicate.'
+            $listenerPid = [int]$listener.OwningProcess
+            $process = Get-ProcessDetails $listenerPid
+            $commandLineIdentifiesBackend = ![string]::IsNullOrWhiteSpace([string]$process.CommandLine) -and
+                $process.CommandLine -match 'src[\\/]server\.js' -and
+                ($process.CommandLine -match [regex]::Escape($backendRoot) -or $process.CommandLine -match [regex]::Escape($backendEntryPoint))
+            $savedRuntimeIdentityMatches = Test-SavedBackendProcessIdentity $listenerPid
+            if ($process.Name -ne 'node.exe' -or (!$commandLineIdentifiesBackend -and !$savedRuntimeIdentityMatches)) {
+                throw 'Port 3000 is occupied by a process whose executable/source identity cannot be verified; refusing to start or adopt a duplicate.'
             }
-            if ($process.CommandLine -notmatch [regex]::Escape($backendRoot)) {
-                throw 'Port 3000 is not running the verified HandmadeShop backend path.'
-            }
-            $backendPid = [int]$listener.OwningProcess
-        }
-        try {
+            $backendPid = $listenerPid
+        }        try {
             $runtimeStatus = Invoke-RestMethod -Uri 'http://127.0.0.1:3000/api/internal/sepay-runtime-status' -TimeoutSec 8
         } catch {
             throw 'Existing Backend has no safe runtime-status endpoint. Stop it from its owning terminal, then rerun this launcher.'
@@ -860,32 +957,42 @@ try {
         $expectedLiveEffective = ($env:SEPAY_LIVE_MODE -eq '1') -and !(Test-Path -LiteralPath $liveKillSwitchPath)
         $effectiveModeMatches = $runtimeStatus.liveEnabled -eq $expectedLiveEffective -and $runtimeStatus.testEnabled -eq ($env:SEPAY_TEST_MODE -eq '1')
         $configuredModeMatches = $runtimeStatus.liveConfigured -eq ($env:SEPAY_LIVE_MODE -eq '1')
+        $backendShutdownControlReady = $runtimeStatus.shutdownControlReady -eq $true
         if (!$effectiveModeMatches -or !$configuredModeMatches) {
             $requestedModeIsSafeForRestart = ($env:SEPAY_TEST_MODE -eq '0') -and ($env:SEPAY_LIVE_MODE -eq '0' -or $env:SEPAY_LIVE_MODE -eq '1')
-            if ($requestedModeIsSafeForRestart -and $runtimeStatus.shutdownControlReady -eq $true) {
-                Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:3000/api/internal/runtime/shutdown' -Headers @{ 'x-handmade-runtime-token' = $runtimeControlToken } -TimeoutSec 5 | Out-Null
+            if ($requestedModeIsSafeForRestart -and $backendShutdownControlReady) {
+                $backendRestartAttempted = $true
+                $shutdownResponse = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:3000/api/internal/runtime/shutdown' -Headers @{ 'x-handmade-runtime-token' = $runtimeControlToken } -TimeoutSec 5
+                if ($shutdownResponse.success -ne $true) { throw 'Protected Backend shutdown endpoint did not confirm the request; existing process and kill switch were preserved.' }
                 $deadline = (Get-Date).AddSeconds(20)
                 do { Start-Sleep -Milliseconds 300; $backendListeners = @(Get-ProjectPortListeners 3000) } while ($backendListeners.Count -gt 0 -and (Get-Date) -lt $deadline)
                 if ($backendListeners.Count -gt 0) { throw 'Authenticated graceful Backend shutdown did not release port 3000. No force stop was used.' }
+                $backendRestartOutcome = 'graceful_shutdown_verified'
                 $backendPid = $null
             } elseif ($runtimeStatus.liveConfigured -eq $false -and $runtimeStatus.liveEnabled -eq $false -and $runtimeStatus.testEnabled -eq $false -and $runtimeStatus.liveKillSwitchActive -eq $true) {
+                if ($liveRequested) {
+                    $backendRestartOutcome = 'blocked_missing_shutdown_control'
+                    throw 'Existing Backend is in SafeMode but does not expose its protected shutdown control. Live was not downgraded silently; the process and kill switch were preserved.'
+                }
                 $env:SEPAY_LIVE_MODE = '0'
                 $env:SEPAY_TEST_MODE = '0'
-                $livePreflightPassed = $false
                 $operatorKillSwitch = $true
-                Write-Warning 'Backend cannot be safely restarted through its protected shutdown control. Reusing it with Live blocked; the local website can continue.'
+                Write-Warning 'Backend remains in verified SafeMode; the local website can continue.'
             } else {
                 throw 'Existing Backend mode differs and cannot be changed safely; no process was force-stopped.'
             }
         } elseif ($runtimeStatus.shutdownControlReady -ne $true -and $liveRequested) {
             $operatorKillSwitch = $true
-            Write-Warning 'Backend runtime has no protected shutdown control; Live will remain blocked until that control is verified.'
+            $backendRestartOutcome = 'blocked_missing_shutdown_control'
+            throw 'Backend runtime has no protected shutdown control; Live cannot be verified or released.'
         }
     }
     if ($null -eq $backendPid) {
-        Start-Process -FilePath $nodeExe -ArgumentList @('src/server.js') -WorkingDirectory $backendRoot -WindowStyle Hidden | Out-Null
-        $backendListeners = Wait-ForPort 3000
-        $backendPid = [int]$backendListeners[0].OwningProcess
+        $backendStartProcess = Start-BackendProcess
+        if ($null -eq $backendStartProcess) { throw 'Backend process creation failed.' }
+        $backendPid = [int]$backendStartProcess.Id
+        $backendRestartOutcome = if ($backendRestartAttempted) { 'restarted_direct_node' } else { 'started_direct_node' }
+        $backendListeners = Wait-ForBackendListener $backendPid
     } else {
         Write-Host "Backend 3000: adopting verified project process PID $backendPid."
     }
@@ -893,6 +1000,8 @@ try {
     if ($backendHealth.success -ne $true) { throw 'Backend database health check failed.' }
     $databaseReady = $true
     $runtimeStatus = Invoke-RestMethod -Uri 'http://127.0.0.1:3000/api/internal/sepay-runtime-status' -TimeoutSec 8
+    $backendShutdownControlReady = $runtimeStatus.shutdownControlReady -eq $true
+    if ([int]$runtimeStatus.pid -ne $backendPid) { throw 'Runtime status endpoint belongs to a different Backend PID than the launcher verified.' }
     $killSwitchActive = Test-Path -LiteralPath $liveKillSwitchPath
     if ($runtimeStatus.testEnabled -ne $false) { throw 'Backend Test mode is unexpectedly enabled; startup stopped.' }
     if ($runtimeStatus.liveEnabled -eq $true -and $killSwitchActive) {
@@ -906,13 +1015,13 @@ try {
         $runtimeStatus.liveEnabled -ne (($env:SEPAY_LIVE_MODE -eq '1') -and !$killSwitchActive) -or
         $runtimeStatus.liveKillSwitchActive -ne $killSwitchActive) {
         if ($liveRequested -and $runtimeStatus.liveEnabled -eq $false -and $runtimeStatus.testEnabled -eq $false -and $runtimeStatus.liveKillSwitchActive -eq $true) {
-            $livePreflightPassed = $false
-            $operatorKillSwitch = $true
-            Write-Warning 'Backend runtime configuration did not match the Live preflight; keeping the kill switch active while local services continue.'
-        } else {
-            throw 'Backend SePay runtime status does not match the requested mode or kill switch.'
+            $backendRestartOutcome = if ($backendRestartAttempted) { 'restarted_but_live_configuration_mismatch' } else { 'reused_backend_live_configuration_mismatch' }
+            throw ("Backend runtime mode mismatch: apiPid={0}; expectedPid={1}; liveConfigured={2}; liveEnabled={3}; test={4}; killSwitch={5}; paymentScope={6}; handmadeEnabled={7}; handmadeScope={8}; expectedLiveConfigured={9}." -f [int]$runtimeStatus.pid, [int]$backendPid, [bool]$runtimeStatus.liveConfigured, [bool]$runtimeStatus.liveEnabled, [bool]$runtimeStatus.testEnabled, [bool]$runtimeStatus.liveKillSwitchActive, [string]$runtimeStatus.paymentScope, [bool]$runtimeStatus.handmadeEnabled, [string]$runtimeStatus.handmadeScope, [bool]($env:SEPAY_LIVE_MODE -eq '1'))
         }
+        throw 'Backend SePay runtime status does not match the requested mode or kill switch.'
     }
+    $backendRequestedModeVerified = $runtimeStatus.liveConfigured -eq ($env:SEPAY_LIVE_MODE -eq '1') -and $runtimeStatus.testEnabled -eq ($env:SEPAY_TEST_MODE -eq '1')
+    if ($liveRequested -and !$backendRequestedModeVerified) { throw 'Backend runtime mode verification failed; the kill switch remains active.' }
     if ($livePreflightPassed -and ($runtimeStatus.secretConfigured -ne $true -or
         $runtimeStatus.receivingAccountConfigured -ne $true -or
         $runtimeStatus.paymentScope -ne 'ready_made' -or
@@ -1328,7 +1437,7 @@ try {
             }
             $commandMatches = ![string]::IsNullOrWhiteSpace([string]$candidate.CommandLine) -and [string]$candidate.CommandLine -match '(?i)ngrok\.exe"?\s+http\s+8787'
             if (!$savedStart -or !$commandMatches -or $candidatePath -ine $ngrokExecutable) {
-                throw 'An Ngrok process exists but is not verified as this launcher’s fixed-domain proxy endpoint; no duplicate was started.'
+                throw 'An Ngrok process exists but is not verified as the launcher fixed-domain proxy endpoint; no duplicate was started.'
             }
             $tunnelPid = $candidateId
             $tunnelStartedUtc = $candidateProcess.StartTime.ToUniversalTime().ToString('o')
@@ -1336,13 +1445,13 @@ try {
             if ([string]::IsNullOrWhiteSpace($tunnelLogPath) -or !(Test-Path -LiteralPath $tunnelLogPath)) { throw 'The owned Ngrok endpoint has no current-session log for URL verification.' }
             $loggedEndpoint = Get-NgrokStartupEndpointFromLog $tunnelLogPath
             if ($null -eq $loggedEndpoint -or ($savedUrl -and $savedUrl -ne $loggedEndpoint.Url)) {
-                throw 'The saved Ngrok URL is not tied to this process’s startup log; refusing to reuse it.'
+                throw 'The saved Ngrok URL is not tied to the current process startup log; refusing to reuse it.'
             }
             $QuickTunnelUrl = [string]$loggedEndpoint.Url
             $agent = Invoke-RestMethod -Uri 'http://127.0.0.1:4040/api/tunnels' -TimeoutSec 4 -ErrorAction Stop
             $verifiedAgentEndpoint = Get-NgrokAgentEndpoint $agent $QuickTunnelUrl
             if ($null -eq $verifiedAgentEndpoint) { throw 'The Ngrok loopback agent does not report the logged domain forwarding to the approved proxy at port 8787.' }
-            Write-Host "Reusing verified Ngrok endpoint PID $tunnelPid with the account’s fixed dev domain."
+            Write-Host "Reusing verified Ngrok endpoint PID $tunnelPid with the accounts fixed dev domain."
         } else {
             $agentListeners = @(Get-NetTCPConnection -State Listen -LocalPort 4040 -ErrorAction SilentlyContinue)
             if ($agentListeners.Count -gt 0) { throw 'Ngrok local agent port 4040 is already occupied; refusing to attach to an unverified agent.' }
@@ -1520,6 +1629,7 @@ try {
             Remove-Item -LiteralPath $liveKillSwitchPath -ErrorAction Stop
             $liveReleaseStage = 'verify_runtime_after_release'
             $runtimeStatus = Invoke-RestMethod -Uri 'http://127.0.0.1:3000/api/internal/sepay-runtime-status' -TimeoutSec 8
+            if ([int]$runtimeStatus.pid -ne $backendPid) { throw 'Backend PID changed during release verification; restore the kill switch.' }
             if ($runtimeStatus.liveEnabled -ne $true -or
                 $runtimeStatus.testEnabled -ne $false -or
                 $runtimeStatus.liveConfigured -ne $true -or
@@ -1619,6 +1729,26 @@ if (![string]::IsNullOrWhiteSpace($ElevationDiagnosticPath)) {
         killSwitchActive = [bool]$finalKillSwitchActive
         liveReleaseFailureCode = [string]$liveReleaseFailureCode
         liveReleaseFailureStage = [string]$liveReleaseFailureStage
+        liveRequested = [bool]$liveRequested
+        livePreflightPassed = [bool]$livePreflightPassed
+        livePreflightFailure = [string]$livePreflightFailure
+        operatorKillSwitch = [bool]$operatorKillSwitch
+        killSwitchOwnedByStartup = [bool]$startupKillSwitchOwnedAtStart
+        approvedKillSwitchRelease = [bool]$approvedKillSwitchReleaseAtStart
+        databaseReady = [bool]$databaseReady
+        backendRuntimeReady = [bool]$backendRuntimeReady
+        backendShutdownControlReady = [bool]$backendShutdownControlReady
+        backendRestartAttempted = [bool]$backendRestartAttempted
+        backendRestartOutcome = [string]$backendRestartOutcome
+        backendRequestedModeVerified = [bool]$backendRequestedModeVerified
+        proxyReady = [bool]$proxyReady
+        runtimeScopesReady = [bool]$runtimeScopesReady
+        mayReleaseStartupKillSwitch = [bool]$mayReleaseStartupKillSwitch
+        liveBlockReason = [string]$liveBlockReason
+        backendConfiguredLive = [bool]($null -ne $finalRuntimeStatus -and $finalRuntimeStatus.liveConfigured -eq $true)
+        paymentScope = if ($null -ne $finalRuntimeStatus) { [string]$finalRuntimeStatus.paymentScope } else { '' }
+        handmadeEnabled = [bool]($null -ne $finalRuntimeStatus -and $finalRuntimeStatus.handmadeEnabled -eq $true)
+        handmadeScope = if ($null -ne $finalRuntimeStatus) { [string]$finalRuntimeStatus.handmadeScope } else { '' }
         tunnelPostReleaseHmacVerified = [bool]($null -ne $finalRuntimeStatus -and $finalRuntimeStatus.liveEnabled -eq $true -and !$finalKillSwitchActive -and $tunnelPostReleaseHmacVerified)
         liveReleaseStage = [string]$liveReleaseStage
         tunnelReady = [bool]$tunnelReady

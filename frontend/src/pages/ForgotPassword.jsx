@@ -96,7 +96,7 @@ export default function ForgotPassword() {
       <div className="container forgot-password-container">
         <main className="forgot-password-card" aria-labelledby="forgot-password-title">
           <Link className="forgot-password-brand" to="/" aria-label="Len Nhà Mình — về trang chủ">
-            <img src="/images/logo-len-nha-minh.png" alt="Len Nhà Mình · Handmade With Love" />
+            <img src="/images/logo-len-nha-minh.webp" alt="Len Nhà Mình · Handmade With Love" width="2172" height="724" />
           </Link>
 
           <div className="forgot-password-intro">

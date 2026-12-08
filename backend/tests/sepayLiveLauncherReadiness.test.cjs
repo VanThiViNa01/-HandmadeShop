@@ -11,16 +11,23 @@ const projectRoot = path.resolve(backendRoot, '..');
 const launcherPath = path.join(projectRoot, 'start-dev.ps1');
 const launcher = fs.readFileSync(launcherPath, 'utf8');
 const probe = fs.readFileSync(path.join(backendRoot, 'scripts', 'startDevDbProbe.cjs'), 'utf8');
+const auditPolicy = fs.readFileSync(path.join(backendRoot, 'src', 'services', 'sepayEventAuditPolicy.js'), 'utf8');
 
 test('read-only SePay event audit is aggregated in the existing database probe', () => {
   assert.match(probe, /FROM payment_provider_events/);
-  assert.match(probe, /GROUP BY environment, processing_status, review_status/);
+  assert.match(probe, /GROUP BY environment, transfer_type, processing_status, review_status, review_reason/);
   assert.match(probe, /processingStatus: row\.processing_status/);
   assert.match(probe, /reviewStatus: row\.review_status/);
   assert.match(probe, /unresolvedCount/);
+  assert.match(probe, /hasNoOrderCode/);
+  assert.match(probe, /isUnlinked/);
+  assert.match(probe, /summarizeSePayEventGroups/);
+  assert.match(auditPolicy, /INVALID_OR_MISSING_CODE/);
+  assert.match(auditPolicy, /blockingCount/);
+  assert.match(auditPolicy, /pendingNoCodeReviewCount/);
   assert.match(probe, /available: false/);
   assert.match(launcher, /sepayEventAudit\.available -ne \$true/);
-  assert.match(launcher, /\[int\]\$sepayEventAudit\.unresolvedCount -ne 0/);
+  assert.match(launcher, /sepayEventAudit\.blockingCount -ne 0/);
   assert.match(launcher, /Start-Process -FilePath \$nodeExe -ArgumentList @\(\$probeScript\)[^\r\n]*-RedirectStandardOutput \$probeStdoutPath -RedirectStandardError \$probeStderrPath/);
   assert.doesNotMatch(launcher, /\$sql\s*\|\s*node(?:\.exe)?/);
 });
@@ -28,6 +35,12 @@ test('read-only SePay event audit is aggregated in the existing database probe',
 test('unmarked kill switch needs explicit one-time confirmation and startup guards', () => {
   assert.match(launcher, /\[switch\]\$ConfirmReleaseLiveKillSwitch/);
   assert.match(launcher, /if \(\$ConfirmReleaseLiveKillSwitch\) \{ \$elevatedArguments \+= '-ConfirmReleaseLiveKillSwitch' \}/);
+  assert.match(launcher, /if \(\$EnableLive\) \{ \$elevatedArguments \+= '-EnableLive' \}/);
+  assert.match(launcher, /Live was not downgraded silently; the process and kill switch were preserved/);
+  assert.match(launcher, /Backend runtime mode mismatch: apiPid=\{0\}; expectedPid=\{1\}/);
+  assert.match(launcher, /Backend PID changed during release verification/);
+  assert.match(launcher, /backendRestartOutcome = \[string\]\$backendRestartOutcome/);
+  assert.match(launcher, /backendRequestedModeVerified = \[bool\]\$backendRequestedModeVerified/);
   assert.match(launcher, /ConfirmReleaseLiveKillSwitch cannot be combined with SafeMode or EmergencyLiveOff/);
   assert.match(launcher, /ConfirmReleaseLiveKillSwitch requires an existing unmarked operator kill switch/);
   assert.match(launcher, /\$operatorKillSwitch = \(\$killSwitchPresentAtStart -and !\$startupKillSwitchOwnedAtStart -and !\$approvedKillSwitchReleaseAtStart\)/);
@@ -62,7 +75,19 @@ test('Quick Tunnel recovery stops only the expired HandmadeShop-owned process an
   assert.match(launcher, /Remove-Item -LiteralPath \$quickTunnelUrlPath -Force/);
 });
 
-test('Windows PowerShell 5.1 captures native stderr without terminating a successful Node probe', () => {
+test('Backend uses stable direct Node startup with absolute source and verifies PID ownership', () => {
+  assert.match(launcher, /\$backendEntryPoint = Join-Path \$backendRoot 'src\\server\.js'/);
+  assert.match(launcher, /function Start-BackendProcess/);
+  assert.match(launcher, /Start-Process -FilePath \$nodeExe -ArgumentList @\(\$backendEntryPoint\) -WorkingDirectory \$backendRoot -WindowStyle Hidden -PassThru/);
+  assert.match(launcher, /function Test-SavedBackendProcessIdentity/);
+  assert.match(launcher, /runtimeState\.backendPid -ne \$ProcessId/);
+  assert.match(launcher, /runtimeState\.backendStartedUtc/);
+  assert.match(launcher, /commandLineIdentifiesBackend/);
+  assert.match(launcher, /savedRuntimeIdentityMatches/);
+  assert.match(launcher, /Wait-ForBackendListener \$backendPid/);
+  assert.match(launcher, /Runtime status endpoint belongs to a different Backend PID/);
+  assert.doesNotMatch(launcher, /ProcessStartInfo/);
+});test('Windows PowerShell 5.1 captures native stderr without terminating a successful Node probe', () => {
   if (process.platform !== 'win32') return;
   const ps51 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const mockScript = path.join(__dirname, `.sepay-stderr-${process.pid}.cjs`);

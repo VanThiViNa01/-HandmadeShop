@@ -1,15 +1,8 @@
+import { getProductSearchKey } from './productSearch.js'
+
 const INTERACTION_TYPES = new Set(['view', 'favorite', 'cart'])
 const MAX_INTERACTIONS = 30
 const MAX_SEARCHES = 20
-
-const normalizeSearch = (value) => String(value || '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .replace(/đ/g, 'd')
-  .replace(/Đ/g, 'D')
-  .toLowerCase()
-  .trim()
-  .replace(/\s+/g, ' ')
 
 const getScope = () => {
   try {
@@ -52,17 +45,19 @@ export const recordRecommendationInteraction = (behaviorType, productId, { notif
   }
 }
 
-export const recordRecommendationSearch = (query) => {
+export const recordRecommendationSearch = (query, { notify = true } = {}) => {
   const text = String(query || '').trim().replace(/\s+/g, ' ').slice(0, 100)
-  const normalized = normalizeSearch(text)
+  const normalized = getProductSearchKey(text)
   if (normalized.length < 2) return
   try {
     const key = getStorageKey('searches')
-    const previous = readList(key).find((entry) => normalizeSearch(entry.query) === normalized)
-    const existing = readList(key).filter((entry) => normalizeSearch(entry.query) !== normalized)
-    existing.unshift({ query: text, search_count: Math.min(5, Math.max(1, Number(previous?.search_count) || 1) + (previous ? 1 : 0)), event_at: new Date().toISOString() })
+    const stored = readList(key)
+    const matchingEntries = stored.filter((entry) => getProductSearchKey(entry.query) === normalized)
+    const previousCount = matchingEntries.reduce((total, entry) => total + Math.min(5, Math.max(1, Number(entry.search_count) || 1)), 0)
+    const existing = stored.filter((entry) => getProductSearchKey(entry.query) !== normalized)
+    existing.unshift({ query: text, search_count: Math.min(5, previousCount + 1), event_at: new Date().toISOString() })
     localStorage.setItem(key, JSON.stringify(existing.slice(0, MAX_SEARCHES)))
-    notifyChanged()
+    if (notify) notifyChanged()
   } catch {
     // Search navigation remains available if local storage is unavailable.
   }
@@ -72,8 +67,19 @@ export const getRecommendationContext = () => ({
   interactions: readList(getStorageKey('interactions'))
     .filter((entry) => INTERACTION_TYPES.has(entry.behavior_type) && Number.isSafeInteger(Number(entry.product_id)))
     .slice(0, MAX_INTERACTIONS),
-  searches: readList(getStorageKey('searches'))
-    .filter((entry) => normalizeSearch(entry.query).length >= 2)
-    .slice(0, MAX_SEARCHES),
+  searches: (() => {
+    const unique = new Map()
+    for (const entry of readList(getStorageKey('searches'))) {
+      const key = getProductSearchKey(entry.query)
+      if (key.length < 2) continue
+      const previous = unique.get(key)
+      if (!previous) {
+        unique.set(key, { ...entry, search_count: Math.min(5, Math.max(1, Number(entry.search_count) || 1)) })
+        continue
+      }
+      previous.search_count = Math.min(5, previous.search_count + Math.min(5, Math.max(1, Number(entry.search_count) || 1)))
+    }
+    return [...unique.values()].slice(0, MAX_SEARCHES)
+  })(),
 })
 

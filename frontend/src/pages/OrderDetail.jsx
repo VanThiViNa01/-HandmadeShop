@@ -967,7 +967,7 @@ function OrderDetail() {
                     <button type="button" className="is-primary" onClick={() => window.print()}>In / Lưu PDF</button>
                   </div>
                   <article className="order-print-sheet" id="order-print-sheet">
-                    <img className="order-print-logo" src="/images/logo-len-nha-minh.png" alt="Len Nhà Mình · Handmade with love" />
+                    <img className="order-print-logo" src="/images/logo-len-nha-minh.webp" alt="Len Nhà Mình · Handmade with love" width="2172" height="724" />
                     <p className="order-print-brand">LEN NHÀ MÌNH · HANDMADE</p>
                     <h2 id="order-print-title">Thông tin đơn hàng</h2>
                     <div className="order-print-meta"><p><strong>Mã đơn</strong><span>{order.order_code}</span></p><p><strong>Ngày đặt</strong><span>{formatDate(order.created_at)} · {formatTime(order.created_at)}</span></p><p><strong>Trạng thái đơn hàng</strong><span>{order.order_status_label}</span></p><p><strong>Phương thức thanh toán</strong><span>{order.payment_method_label || PAYMENT_METHOD_LABELS[order.payment_method] || 'Chưa chọn'}</span></p><p><strong>Trạng thái thanh toán</strong><span>{order.payment_status_label || 'Chưa cập nhật'}</span></p></div>

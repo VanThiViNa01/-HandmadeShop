@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
@@ -12,7 +12,7 @@ import './HomeRecommendations.css'
 import './HomeCustom.css'
 
 const heroImages = [
-  '/images/home-hero-main-new.png',
+  '/images/home-hero-main-new.webp',
   'https://images.unsplash.com/photo-1676097880772-63b75f95c1c0?auto=format&fit=crop&w=900&q=90',
   'https://i.etsystatic.com/56004773/r/il/2788dc/6483994068/il_1080xN.6483994068_ljqi.jpg',
 ]
@@ -63,7 +63,7 @@ const occasionGuides = [
   {
     title: 'Quà sinh nhật',
     description: 'Thú len, móc khóa và bó hoa nhỏ xinh để tặng người thân.',
-    image: '/images/about-gallery-01.png',
+    image: '/images/about-gallery-01.webp',
     to: '/products',
     search: 'thú len',
     tag: 'Dễ thương',
@@ -72,7 +72,7 @@ const occasionGuides = [
   {
     title: 'Quà kỷ niệm',
     description: 'Hoa len và set quà giữ được lâu, hợp những dịp thật đặc biệt.',
-    image: '/images/about-gallery-02.png',
+    image: '/images/about-gallery-02.webp',
     to: '/products',
     search: 'hoa len',
     tag: 'Lưu giữ lâu',
@@ -81,7 +81,7 @@ const occasionGuides = [
   {
     title: 'Phụ kiện đi chơi',
     description: 'Túi len, móc khóa và món nhỏ phối cùng outfit hằng ngày.',
-    image: '/images/about-gallery-03.png',
+    image: '/images/about-gallery-03.webp',
     to: '/products',
     search: 'túi len',
     tag: 'Nổi bật',
@@ -90,7 +90,7 @@ const occasionGuides = [
   {
     title: 'Ý tưởng riêng',
     description: 'Gửi ảnh mẫu, chọn màu và để shop làm món đồ chỉ dành cho bạn.',
-    image: '/images/about-gallery-04.png',
+    image: '/images/about-gallery-04.webp',
     to: '/custom-request',
     tag: 'Cá nhân hóa',
     action: 'Tùy chỉnh',
@@ -181,37 +181,52 @@ function Home() {
   const [addingProductId, setAddingProductId] = useState(null)
   const [buyingProductId, setBuyingProductId] = useState(null)
   const [favoritingProductId, setFavoritingProductId] = useState(null)
+  const initialHomeRequestRef = useRef(null)
+  const recommendationRequestRef = useRef({ key: '', promise: null, completedKey: '' })
+  const previousRecommendationIdentityRef = useRef('')
 
   useEffect(() => {
-    api.get('/products')
-      .then((response) => {
-        const products = Array.isArray(response.data.data) ? response.data.data : []
-        setFeaturedProducts([...products].sort((first, second) => Number(second.favorite_count || 0) - Number(first.favorite_count || 0)).slice(0, 10))
-        setBestSellingProducts([...products]
-          .sort((first, second) => Number(second.total_sold || 0) - Number(first.total_sold || 0))
-          .slice(0, 10))
-      })
-      .catch(() => { setFeaturedProducts([]); setBestSellingProducts([]) })
+    let active = true
 
-    api.get('/categories')
-      .then((response) => {
-        const apiCategories = response.data.data || []
+    if (!initialHomeRequestRef.current) {
+      const products = api.get('/products')
+        .then((response) => ({ products: Array.isArray(response.data?.data) ? response.data.data : [] }))
+        .catch(() => ({ products: [] }))
+      const categories = api.get('/categories')
+        .then((response) => ({ categories: Array.isArray(response.data?.data) ? response.data.data : [] }))
+        .catch(() => ({ categories: null }))
+      const vouchers = api.get('/vouchers/public', { params: { limit: 3 } })
+        .then((response) => ({ vouchers: Array.isArray(response.data?.data) ? response.data.data.slice(0, 3) : [] }))
+        .catch(() => ({ vouchers: [] }))
 
-        if (apiCategories.length > 0) {
-          setHomeCategories(
-            apiCategories.map((category, index) => [
-              category.name,
-              category.image_url ? getImageSrc(category.image_url) : getCategoryImage(category, index),
-              category.id,
-            ]),
-          )
-        }
-      })
-      .catch(() => setHomeCategories(fallbackCategories))
+      initialHomeRequestRef.current = Promise.all([products, categories, vouchers])
+    }
 
-    api.get('/vouchers/public', { params: { limit: 3 } })
-      .then((response) => setPublicVouchers(Array.isArray(response.data?.data) ? response.data.data.slice(0, 3) : []))
-      .catch(() => setPublicVouchers([]))
+    initialHomeRequestRef.current.then(([productResult, categoryResult, voucherResult]) => {
+      if (!active) return
+
+      const products = productResult.products
+      setFeaturedProducts([...products]
+        .sort((first, second) => Number(second.favorite_count || 0) - Number(first.favorite_count || 0))
+        .slice(0, 10))
+      setBestSellingProducts([...products]
+        .sort((first, second) => Number(second.total_sold || 0) - Number(first.total_sold || 0))
+        .slice(0, 10))
+
+      if (categoryResult.categories?.length > 0) {
+        setHomeCategories(categoryResult.categories.map((category, index) => [
+          category.name,
+          category.image_url ? getImageSrc(category.image_url) : getCategoryImage(category, index),
+          category.id,
+        ]))
+      } else if (categoryResult.categories === null) {
+        setHomeCategories(fallbackCategories)
+      }
+
+      setPublicVouchers(voucherResult.vouchers)
+    })
+
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
@@ -219,29 +234,54 @@ function Home() {
     let requestId = 0
 
     const loadRecommendations = () => {
-      const currentRequestId = ++requestId
       const identity = getRecommendationIdentity()
-      setRecommendationProducts([])
-      setRecommendationMode(null)
-      setRecommendationInterests([])
+      const identityChanged = previousRecommendationIdentityRef.current !== identity
+      if (identityChanged) {
+        previousRecommendationIdentityRef.current = identity
+        setRecommendationProducts([])
+        setRecommendationMode(null)
+        setRecommendationInterests([])
+      }
 
-      api.get('/recommendations/for-you', { params: { context: JSON.stringify(getRecommendationContext()) } })
-        .then((response) => {
-          if (!active || currentRequestId !== requestId || identity !== getRecommendationIdentity()) return
-          const data = Array.isArray(response.data?.data) ? response.data.data : []
-          const source = response.data?.meta?.source || response.data?.mode
-          setRecommendationProducts(data.slice(0, 5))
-          setRecommendationMode(source === 'personalized' ? 'personalized' : 'popular')
-          setRecommendationInterests(source === 'personalized' && Array.isArray(response.data?.interest_categories)
-            ? response.data.interest_categories.slice(0, 10)
-            : [])
+      const context = getRecommendationContext()
+      const contextKey = JSON.stringify(context)
+      const requestKey = JSON.stringify([identity, contextKey])
+      const requestCache = recommendationRequestRef.current
+      if (requestCache.completedKey === requestKey) return
+
+      let request = requestCache.key === requestKey ? requestCache.promise : null
+      if (!request) {
+        request = api.get('/recommendations/for-you', { params: { context: contextKey } })
+          .then((response) => ({ response, error: null }))
+          .catch((error) => ({ response: null, error }))
+        requestCache.key = requestKey
+        requestCache.promise = request
+        request.then(({ error }) => {
+          if (requestCache.key !== requestKey) return
+          requestCache.promise = null
+          requestCache.completedKey = error ? '' : requestKey
+          if (error) requestCache.key = ''
         })
-        .catch(() => {
-          if (!active || currentRequestId !== requestId || identity !== getRecommendationIdentity()) return
+      }
+
+      const currentRequestId = ++requestId
+      request.then(({ response, error }) => {
+        if (!active || currentRequestId !== requestId || identity !== getRecommendationIdentity()) return
+        if (error) {
           setRecommendationProducts([])
           setRecommendationMode(null)
           setRecommendationInterests([])
-        })
+          return
+        }
+
+        const data = Array.isArray(response.data?.data) ? response.data.data : []
+        const source = response.data?.meta?.source || response.data?.mode
+        setRecommendationProducts(data.slice(0, 5))
+        setRecommendationMode(source === 'personalized' ? 'personalized' : 'popular')
+        setRecommendationInterests(source === 'personalized' && Array.isArray(response.data?.interest_categories)
+          ? response.data.interest_categories.slice(0, 10)
+          : [])
+      })
     }
 
     loadRecommendations()
@@ -387,7 +427,7 @@ function Home() {
           </div>
 
           <div className="home-hero-visual">
-            <img src={heroImages[0]} alt="Sản phẩm len handmade" />
+            <img src={heroImages[0]} alt="Sản phẩm len handmade" width="735" height="791" fetchPriority="high" decoding="async" />
             <div className="home-hero-note">
               <strong>Handmade</strong>
               <span>mềm mại, đáng yêu, làm riêng</span>
@@ -414,7 +454,7 @@ function Home() {
                 key={category}
               >
                 <span className="home-category-photo">
-                  <img src={image} alt={category} />
+                  <img src={image} alt={category} width="480" height="480" loading="lazy" decoding="async" />
                 </span>
                 <span className="home-category-name">{category}</span>
               </Link>
@@ -493,7 +533,7 @@ function Home() {
                 <article className="home-product-card home-product-card-new" key={product.id}>
                   <Link className="home-product-image home-product-image-new" to={`/products/${product.id}`}>
                     {product.image_url ? (
-                      <img src={getImageSrc(product.image_url)} alt={product.name} />
+                      <img src={getImageSrc(product.image_url)} alt={product.name} width="480" height="480" loading="lazy" decoding="async" />
                     ) : (
                       <span>Len Handmade</span>
                     )}
@@ -593,7 +633,7 @@ function Home() {
             </div>
 
             <div className="home-custom-order-visual">
-              <img src={heroImages[0]} alt="Sản phẩm len được làm thủ công theo yêu cầu" />
+              <img src={heroImages[0]} alt="Sản phẩm len được làm thủ công theo yêu cầu" width="735" height="791" loading="lazy" decoding="async" />
             </div>
           </div>
         </div>
@@ -617,7 +657,7 @@ function Home() {
                 to={guide.search ? `${guide.to}?search=${encodeURIComponent(guide.search)}` : guide.to}
               >
                 <span className="home-occasion-image">
-                  <img src={guide.image} alt={guide.title} />
+                  <img src={guide.image} alt={guide.title} width="736" height="1026" loading="lazy" decoding="async" />
                   <small>{guide.tag}</small>
                 </span>
                 <span className="home-occasion-copy">
@@ -718,7 +758,7 @@ function Home() {
 
               return (
                 <Link className={`gallery-item item-${index + 1}`} to={typeof item === 'string' ? '/products' : `/products/${item.id}`} key={`${name}-${index}`}>
-                  <img src={image} alt={name} />
+                  <img src={image} alt={name} width="480" height="480" loading="lazy" decoding="async" />
                 </Link>
               )
             })}

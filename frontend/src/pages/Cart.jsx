@@ -423,7 +423,7 @@ function Cart() {
                   <div className="home-product-image home-product-image-new cart-recommend-home-image">
                     <Link to={`/products/${product.id}`} aria-label={`Xem ${product.name}`}>
                     {product.image_url ? (
-                      <img src={getImageSrc(product.image_url)} alt={product.name} />
+                      <img src={getImageSrc(product.image_url)} alt={product.name} loading="lazy" decoding="async" />
                     ) : (
                       <span>Len Handmade</span>
                     )}

@@ -38090,90 +38090,1381 @@ select:focus {
   }
 }
 
-/* About page quote: compact boutique callout */
+/* About page brand message: handwritten thank-you letter */
+.about-creative-page .about-zigzag-process {
+  padding-bottom: clamp(20px, 2.5vw, 30px) !important;
+}
+
 .about-creative-page .about-quote-block {
-  padding-block: clamp(28px, 4vw, 48px) !important;
+  padding: 14px 0 32px !important;
+  background: #fbfaf5 !important;
 }
 
 .about-creative-page .about-quote-panel {
-  width: min(940px, 100%) !important;
+  position: relative !important;
+  width: min(900px, 100%) !important;
   min-height: 0 !important;
-  display: grid !important;
-  grid-template-columns: 62px minmax(0, 1fr) !important;
+  margin: 0 auto !important;
+  padding: clamp(32px, 3.1vw, 40px) clamp(22px, 5vw, 56px) !important;
+  display: flex !important;
+  flex-direction: column !important;
   align-items: center !important;
-  column-gap: 24px !important;
-  padding: clamp(28px, 4vw, 42px) clamp(24px, 5vw, 56px) !important;
-  border: 1px solid #dce7dc !important;
-  border-radius: 20px !important;
-  background: linear-gradient(115deg, #eef4ee 0%, #fbfaf5 100%) !important;
-  color: #263a30 !important;
-  text-align: left !important;
-  box-shadow: 0 12px 32px rgba(38, 55, 45, 0.06) !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  border: 1px solid #DADBCD !important;
+  border-radius: 8px !important;
+  background: #FFFDF6 !important;
+  color: #3E5741 !important;
+  text-align: center !important;
+  box-shadow: none !important;
 }
 
 .about-creative-page .about-quote-panel::before,
 .about-creative-page .about-quote-panel::after {
   display: none !important;
+  content: none !important;
 }
 
-.about-creative-page .about-quote-panel > span {
-  grid-column: 1 !important;
-  grid-row: 1 / span 2 !important;
-  align-self: center !important;
-  width: 56px !important;
-  height: 56px !important;
-  display: grid !important;
-  place-items: center !important;
-  border: 1px solid #d4e2d5 !important;
-  border-radius: 50% !important;
-  background: #fff !important;
-  color: #42644c !important;
-  font-size: 1.35rem !important;
+.about-creative-page .about-quote-mark {
+  width: 32px !important;
+  height: 24px !important;
+  margin: 0 0 8px !important;
+  display: block !important;
+  fill: #9CAA96 !important;
+}
+
+.about-creative-page .about-quote-eyebrow {
+  display: block !important;
+  margin: 0 0 9px !important;
+  color: #72816D !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.16em !important;
+  line-height: 1.5 !important;
 }
 
 .about-creative-page .about-quote-panel h2 {
-  grid-column: 2 !important;
-  grid-row: 1 !important;
-  max-width: 720px !important;
+  max-width: 700px !important;
+  margin: 0 !important;
+  color: #3E5741 !important;
+  font-family: "Times New Roman", "Noto Serif", serif !important;
+  font-size: clamp(2rem, 2.5vw, 2.25rem) !important;
+  font-style: italic !important;
+  font-weight: 400 !important;
+  font-synthesis: none !important;
+  line-height: 1.4 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  text-wrap: balance !important;
+}
+
+.about-creative-page .about-quote-panel > p.about-quote-letter-copy {
+  max-width: 630px !important;
+  margin: 10px auto 0 !important;
+  color: #687469 !important;
+  font-size: 0.98rem !important;
+  font-weight: 400 !important;
+  line-height: 1.65 !important;
+}
+
+.about-creative-page .about-quote-panel > p.about-quote-signature {
+  margin: 14px 0 0 !important;
+  color: #526B57 !important;
+  font-family: "Segoe Script", "Segoe Print", "Bradley Hand", cursive !important;
+  font-size: clamp(1.65rem, 3vw, 2rem) !important;
+  font-style: italic !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.3 !important;
+}
+
+.about-creative-page .about-quote-signature-mark {
+  width: 126px !important;
+  height: 22px !important;
+  margin: 0 !important;
+  display: block !important;
+  overflow: visible !important;
+  fill: none !important;
+}
+
+.about-creative-page .about-quote-signature-line {
+  stroke: #9DAA95 !important;
+  stroke-width: 1.25 !important;
+  stroke-linecap: round !important;
+}
+
+.about-creative-page .about-quote-signature-heart {
+  fill: #83947F !important;
+  stroke: #83947F !important;
+  stroke-width: 1 !important;
+  stroke-linejoin: round !important;
+}
+
+@media (max-width: 800px) {
+  .about-creative-page .about-quote-block {
+    padding: 12px 0 28px !important;
+  }
+
+  .about-creative-page .about-quote-panel {
+    padding: 32px clamp(22px, 5vw, 40px) !important;
+  }
+
+  .about-creative-page .about-quote-panel h2 {
+    font-size: clamp(1.75rem, 4vw, 2rem) !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .about-creative-page .about-zigzag-process {
+    padding-bottom: 18px !important;
+  }
+
+  .about-creative-page .about-quote-block {
+    padding: 10px 0 24px !important;
+  }
+
+  .about-creative-page .about-quote-panel {
+    padding: 30px 20px !important;
+    border-radius: 7px !important;
+  }
+
+  .about-creative-page .about-quote-mark {
+    width: 29px !important;
+    height: 22px !important;
+    margin-bottom: 8px !important;
+  }
+
+  .about-creative-page .about-quote-eyebrow {
+    margin-bottom: 8px !important;
+    font-size: 0.66rem !important;
+    letter-spacing: 0.13em !important;
+  }
+
+  .about-creative-page .about-quote-panel h2 {
+    font-size: clamp(1.5rem, 6vw, 1.75rem) !important;
+    line-height: 1.4 !important;
+  }
+
+  .about-creative-page .about-quote-panel > p.about-quote-letter-copy {
+    margin-top: 10px !important;
+    font-size: 0.92rem !important;
+  }
+
+  .about-creative-page .about-quote-panel > p.about-quote-signature {
+    margin-top: 14px !important;
+    font-size: 1.65rem !important;
+  }
+}
+/* About page custom flow: idea to handmade keepsake */
+.about-creative-page .about-custom-flow {
+  padding: 42px 0 48px !important;
+  background: #fbfaf5 !important;
+  text-align: center !important;
+}
+
+.about-creative-page .about-custom-flow > .container {
+  max-width: min(1080px, calc(100vw - 40px)) !important;
+}
+
+.about-creative-page .about-custom-flow-copy {
+  display: none !important;
+}
+
+.about-creative-page .about-custom-flow-heading {
+  max-width: 740px !important;
+  margin: 0 auto 26px !important;
+  text-align: center !important;
+}
+
+.about-creative-page .about-custom-flow-heading > span {
+  display: block !important;
   margin: 0 0 8px !important;
-  color: #263a30 !important;
-  font-size: clamp(1.35rem, 2.5vw, 2rem) !important;
+  color: #768875 !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.14em !important;
+  line-height: 1.5 !important;
+}
+
+.about-creative-page .about-custom-flow-heading h2 {
+  margin: 0 !important;
+  color: #314B38 !important;
+  font-size: clamp(1.8rem, 3vw, 2.25rem) !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.025em !important;
+  text-transform: none !important;
+}
+
+.about-creative-page .about-custom-flow-heading p {
+  margin: 8px 0 0 !important;
+  color: #6f796f !important;
+  font-size: 0.95rem !important;
+  line-height: 1.55 !important;
+}
+
+.about-creative-page .about-custom-flow-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  align-items: stretch !important;
+  gap: 18px !important;
+  text-align: left !important;
+}
+
+.about-creative-page .about-custom-idea-panel,
+.about-creative-page .about-custom-product-panel {
+  min-width: 0 !important;
+  min-height: 315px !important;
+  padding: 22px 24px !important;
+  border: 1px solid #e5e8de !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+
+.about-creative-page .about-custom-idea-panel {
+  background: #fffdf8 !important;
+}
+
+.about-creative-page .about-custom-product-panel {
+  display: grid !important;
+  grid-template-rows: auto minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  background: #E9EDE4 !important;
+}
+
+.about-creative-page .about-custom-panel-heading {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin: 0 0 8px !important;
+}
+
+.about-creative-page .about-custom-panel-heading > span {
+  width: 27px !important;
+  height: 27px !important;
+  flex: 0 0 27px !important;
+  display: grid !important;
+  place-items: center !important;
+  border-radius: 50% !important;
+  background: #e9eee5 !important;
+  color: #526c55 !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+}
+
+.about-creative-page .about-custom-panel-heading h3 {
+  margin: 0 !important;
+  color: #405942 !important;
+  font-size: 0.76rem !important;
   font-weight: 750 !important;
+  letter-spacing: 0.1em !important;
+  line-height: 1.4 !important;
+}
+
+.about-creative-page .about-custom-idea-list {
+  border-top: 1px solid #e8ebe3 !important;
+}
+
+.about-creative-page .about-custom-idea-row {
+  min-width: 0 !important;
+  display: grid !important;
+  grid-template-columns: 38px minmax(0, 1fr) !important;
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 14px 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid #e8ebe3 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  text-align: left !important;
+}
+
+.about-creative-page .about-custom-idea-row::after {
+  display: none !important;
+  content: none !important;
+}
+
+.about-creative-page .about-custom-idea-icon {
+  width: 36px !important;
+  height: 36px !important;
+  display: grid !important;
+  place-items: center !important;
+  border-radius: 10px !important;
+  background: #f0f2ea !important;
+  color: #58705a !important;
+}
+
+.about-creative-page .about-custom-idea-icon svg {
+  width: 21px !important;
+  height: 21px !important;
+  display: block !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.6 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+}
+
+.about-creative-page .about-custom-idea-copy {
+  min-width: 0 !important;
+}
+
+.about-creative-page .about-custom-idea-copy h4 {
+  margin: 0 !important;
+  color: #3d5541 !important;
+  font-size: 0.92rem !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+}
+
+.about-creative-page .about-custom-idea-copy p {
+  margin: 3px 0 0 !important;
+  color: #707a70 !important;
+  font-size: 0.82rem !important;
+  line-height: 1.45 !important;
+}
+
+.about-creative-page .about-custom-color-dots {
+  display: flex !important;
+  gap: 6px !important;
+  margin-top: 7px !important;
+}
+
+.about-creative-page .about-custom-color-dots span {
+  width: 10px !important;
+  height: 10px !important;
+  display: block !important;
+  border: 1px solid rgba(49, 75, 56, 0.1) !important;
+  border-radius: 50% !important;
+}
+
+.about-creative-page .about-custom-product-image {
+  min-height: 0 !important;
+  height: 196px !important;
+  display: grid !important;
+  place-items: center !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+}
+
+.about-creative-page .about-custom-product-image img {
+  width: auto !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: 196px !important;
+  display: block !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+}
+
+.about-creative-page .about-custom-product-copy {
+  padding-top: 5px !important;
+  text-align: center !important;
+}
+
+.about-creative-page .about-custom-product-copy h3 {
+  margin: 0 !important;
+  color: #314B38 !important;
+  font-size: 1.22rem !important;
+  font-weight: 650 !important;
+  line-height: 1.3 !important;
+}
+
+.about-creative-page .about-custom-product-copy p {
+  margin: 4px 0 0 !important;
+  color: #677567 !important;
+  font-size: 0.82rem !important;
+  line-height: 1.45 !important;
+}
+
+.about-creative-page .about-custom-product-copy p span {
+  padding: 0 3px !important;
+  color: #7d907b !important;
+}
+
+.about-creative-page .about-custom-flow-action {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: 20px auto 0 !important;
+}
+
+.about-creative-page .about-custom-flow-action > a {
+  min-height: 46px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  padding: 0 22px !important;
+  border: 1px solid #314B38 !important;
+  border-radius: 8px !important;
+  background: #314B38 !important;
+  color: #fff !important;
+  font-size: 0.9rem !important;
+  font-weight: 650 !important;
+  line-height: 1.2 !important;
+  text-decoration: none !important;
+  transition: background-color 160ms ease, transform 160ms ease !important;
+}
+
+.about-creative-page .about-custom-flow-action > a:hover {
+  background: #263e2d !important;
+  transform: translateY(-1px) !important;
+}
+
+.about-creative-page .about-custom-flow-action > a svg {
+  width: 17px !important;
+  height: 17px !important;
+  display: block !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.7 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+}
+
+.about-creative-page .about-custom-flow-action > small {
+  color: #788278 !important;
+  font-size: 0.76rem !important;
+  line-height: 1.4 !important;
+  text-align: center !important;
+}
+
+@media (max-width: 860px) {
+  .about-creative-page .about-custom-flow-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    max-width: 620px !important;
+    margin: 0 auto !important;
+  }
+
+  .about-creative-page .about-custom-idea-panel,
+  .about-creative-page .about-custom-product-panel {
+    min-height: 0 !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .about-creative-page .about-custom-flow {
+    padding: 32px 0 38px !important;
+  }
+
+  .about-creative-page .about-custom-flow-heading {
+    margin-bottom: 20px !important;
+  }
+
+  .about-creative-page .about-custom-flow-heading h2 {
+    font-size: clamp(1.55rem, 6vw, 1.9rem) !important;
+    line-height: 1.3 !important;
+  }
+
+  .about-creative-page .about-custom-flow-heading p {
+    font-size: 0.9rem !important;
+  }
+
+  .about-creative-page .about-custom-idea-panel,
+  .about-creative-page .about-custom-product-panel {
+    padding: 18px !important;
+  }
+
+  .about-creative-page .about-custom-product-image {
+    height: 205px !important;
+  }
+
+  .about-creative-page .about-custom-product-image img {
+    max-height: 205px !important;
+  }
+
+  .about-creative-page .about-custom-flow-action {
+    margin-top: 16px !important;
+  }
+
+  .about-creative-page .about-custom-flow-action > a {
+    width: min(100%, 340px) !important;
+    min-height: 48px !important;
+  }
+}
+/* About page section 04: an editorial look at the handmade workspace */
+.about-creative-page .about-imperfect {
+  padding: 34px 0 42px !important;
+  background: #fbfaf5 !important;
+}
+
+.about-creative-page .about-imperfect-grid {
+  width: 100% !important;
+  max-width: min(1160px, calc(100vw - 40px)) !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 48fr) minmax(0, 52fr) !important;
+  align-items: center !important;
+  gap: clamp(40px, 4vw, 56px) !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.about-creative-page .about-imperfect-grid::after {
+  display: none !important;
+  content: none !important;
+}
+
+.about-creative-page .about-imperfect-visual {
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+
+.about-creative-page .about-imperfect-visual img {
+  width: 100% !important;
+  height: auto !important;
+  max-height: 480px !important;
+  display: block !important;
+  object-fit: contain !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+.about-creative-page .about-imperfect-visual figcaption {
+  margin-top: 10px !important;
+  color: #778276 !important;
+  font-size: 0.84rem !important;
+  font-style: italic !important;
+  line-height: 1.5 !important;
+}
+
+.about-creative-page .about-imperfect-copy {
+  min-width: 0 !important;
+  padding: 0 !important;
+}
+
+.about-creative-page .about-imperfect-copy .about-imperfect-kicker {
+  margin: 0 !important;
+  color: #71816f !important;
+  font-size: 0.74rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.12em !important;
+  line-height: 1.5 !important;
+}
+
+.about-creative-page .about-imperfect-kicker::before {
+  content: none !important;
+  display: none !important;
+}
+
+.about-creative-page .about-imperfect-rule::before {
+  content: none !important;
+  display: none !important;
+}
+
+.about-creative-page .about-imperfect-rule {
+  width: 38px !important;
+  height: 2px !important;
+  margin: 14px 0 19px !important;
+  display: block !important;
+  background: #aab7a3 !important;
+}
+
+.about-creative-page .about-imperfect-copy h2 {
+  max-width: 560px !important;
+  margin: 0 !important;
+  color: #314b38 !important;
+  font-size: clamp(2rem, 3vw, 2.375rem) !important;
+  font-weight: 600 !important;
+  line-height: 1.26 !important;
+  letter-spacing: -0.025em !important;
+  text-transform: none !important;
+  text-wrap: pretty !important;
+}
+
+.about-creative-page .about-imperfect-copy > p:not(.about-imperfect-signoff) {
+  max-width: 590px !important;
+  margin: 14px 0 0 !important;
+  color: #687469 !important;
+  font-size: 0.96rem !important;
+  line-height: 1.75 !important;
+}
+
+.about-creative-page .about-imperfect-values {
+  margin-top: 20px !important;
+  border-top: 1px solid #e2e5dc !important;
+}
+
+.about-creative-page .about-imperfect-value {
+  min-height: 47px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  border-bottom: 1px solid #e2e5dc !important;
+  color: #4e624f !important;
+  font-size: 0.9rem !important;
+  line-height: 1.45 !important;
+}
+
+.about-creative-page .about-imperfect-value svg {
+  width: 19px !important;
+  height: 19px !important;
+  flex: 0 0 19px !important;
+  display: block !important;
+  fill: none !important;
+  stroke: #71856f !important;
+  stroke-width: 1.5 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+}
+
+.about-creative-page .about-imperfect-copy > .about-imperfect-signoff {
+  margin: 18px 0 0 !important;
+  color: #68796a !important;
+  font-size: 0.92rem !important;
+  font-style: italic !important;
+  line-height: 1.5 !important;
+}
+
+@media (max-width: 860px) {
+  .about-creative-page .about-imperfect {
+    padding: 28px 0 34px !important;
+  }
+
+  .about-creative-page .about-imperfect-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 24px !important;
+  }
+
+  .about-creative-page .about-imperfect-visual img {
+    max-height: 420px !important;
+  }
+
+  .about-creative-page .about-imperfect-copy h2 {
+    max-width: 680px !important;
+    font-size: clamp(1.9rem, 4vw, 2.25rem) !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .about-creative-page .about-imperfect {
+    padding: 24px 0 30px !important;
+  }
+
+  .about-creative-page .about-imperfect-grid {
+    max-width: calc(100vw - 28px) !important;
+    gap: 18px !important;
+  }
+
+  .about-creative-page .about-imperfect-visual img {
+    max-height: 320px !important;
+    border-radius: 8px !important;
+  }
+
+  .about-creative-page .about-imperfect-copy h2 {
+    font-size: clamp(1.8rem, 7vw, 2rem) !important;
+  }
+
+  .about-creative-page .about-imperfect-rule {
+    margin: 11px 0 15px !important;
+  }
+
+  .about-creative-page .about-imperfect-copy > p:not(.about-imperfect-signoff) {
+    margin-top: 11px !important;
+    font-size: 0.93rem !important;
+  }
+}
+
+/* About page section 05: Polaroid album gallery */
+.about-creative-page .about-scrapbook-gallery {
+  padding: 24px 0 28px !important;
+  background: #fbfaf5 !important;
+  text-align: center !important;
+}
+
+.about-creative-page .about-scrapbook-gallery > .container {
+  width: 100% !important;
+  max-width: min(1200px, calc(100vw - 40px)) !important;
+}
+
+.about-creative-page .about-scrapbook-gallery .about-creative-head {
+  max-width: 780px !important;
+  margin: 0 auto 22px !important;
+  text-align: center !important;
+}
+
+.about-creative-page .about-scrapbook-gallery .about-creative-head > span {
+  margin: 0 0 6px !important;
+  color: #71816f !important;
+  font-size: 0.74rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.12em !important;
+}
+
+.about-creative-page .about-scrapbook-gallery .about-creative-head > span::before,
+.about-creative-page .about-scrapbook-gallery .about-creative-head::after {
+  content: none !important;
+  display: none !important;
+}
+
+.about-creative-page .about-scrapbook-gallery .about-creative-head h2 {
+  margin: 0 !important;
+  color: #314b38 !important;
+  font-size: clamp(1.75rem, 2.5vw, 2rem) !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  letter-spacing: -0.02em !important;
+  text-transform: none !important;
+}
+
+.about-creative-page .about-gallery-intro {
+  margin: 7px 0 0 !important;
+  color: #727c71 !important;
+  font-size: 0.94rem !important;
+  line-height: 1.55 !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+}
+
+.about-creative-page .about-scrapbook-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-template-rows: none !important;
+  grid-template-areas: none !important;
+  grid-auto-rows: auto !important;
+  grid-auto-flow: row !important;
+  align-items: start !important;
+  gap: 20px !important;
+  margin: 0 !important;
+  text-align: center !important;
+}
+
+.about-creative-page .about-gallery-item {
+  min-width: 0 !important;
+  align-self: start !important;
+  display: flex !important;
+  flex-direction: column !important;
+  margin: 0 !important;
+  padding: 8px 8px 12px !important;
+  overflow: hidden !important;
+  border-radius: 16px !important;
+  background: #fff !important;
+  box-shadow: 0 5px 16px rgb(43 59 47 / 11%) !important;
+  transform: translateY(0) !important;
+  transition: transform 220ms ease, box-shadow 220ms ease !important;
+}
+
+.about-creative-page .about-gallery-item:nth-child(2),
+.about-creative-page .about-gallery-item:nth-child(4) {
+  transform: translateY(15px) !important;
+}
+
+.about-creative-page .about-gallery-item:nth-child(2):hover,
+.about-creative-page .about-gallery-item:nth-child(4):hover {
+  transform: translateY(11px) !important;
+}
+
+.about-creative-page .about-gallery-item:hover {
+  transform: translateY(-4px) !important;
+  box-shadow: 0 8px 20px rgb(43 59 47 / 14%) !important;
+}
+
+.about-creative-page .about-gallery-image-wrap {
+  width: 100% !important;
+  position: relative !important;
+  overflow: hidden !important;
+  aspect-ratio: 3 / 4 !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.about-creative-page .about-gallery-image-wrap img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  display: block !important;
+  object-fit: cover !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.about-creative-page .about-gallery-item-1 .about-gallery-image-wrap img { object-position: 50% 60% !important; }
+.about-creative-page .about-gallery-item-2 .about-gallery-image-wrap img { object-position: 50% 50% !important; }
+.about-creative-page .about-gallery-item-3 .about-gallery-image-wrap img { object-position: 50% 48% !important; }
+.about-creative-page .about-gallery-item-4 .about-gallery-image-wrap img { object-position: 50% 48% !important; }
+
+.about-creative-page .about-gallery-item figcaption {
+  flex: 1 0 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  margin: 9px 2px 0 !important;
+  color: #596a58 !important;
+  font-size: 0.84rem !important;
+  font-weight: 400 !important;
+  line-height: 1.4 !important;
+  text-align: center !important;
+}
+
+.about-creative-page .about-gallery-item-number {
+  flex: 0 0 auto !important;
+  color: #9aa994 !important;
+  font-size: 0.74rem !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: 0.06em !important;
+}
+
+.about-creative-page .about-gallery-signoff {
+  margin: 24px 0 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.about-creative-page .about-gallery-flourish {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+}
+
+.about-creative-page .about-gallery-flourish span {
+  width: 25px !important;
+  height: 1px !important;
+  display: block !important;
+  background: #a8b5a2 !important;
+}
+
+.about-creative-page .about-gallery-flourish svg {
+  width: 14px !important;
+  height: 14px !important;
+  display: block !important;
+  fill: none !important;
+  stroke: #788a75 !important;
+  stroke-width: 1.5 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+}
+
+.about-creative-page .about-gallery-signoff p {
+  margin: 0 !important;
+  color: #526752 !important;
+  font-family: inherit !important;
+  font-size: 1rem !important;
+  font-style: italic !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.01em !important;
+  line-height: 1.5 !important;
+}
+
+@media (max-width: 860px) {
+  .about-creative-page .about-scrapbook-gallery {
+    padding: 22px 0 24px !important;
+  }
+
+  .about-creative-page .about-scrapbook-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 20px !important;
+  }
+
+  .about-creative-page .about-gallery-item:nth-child(2),
+  .about-creative-page .about-gallery-item:nth-child(4) {
+    transform: none !important;
+  }
+
+  .about-creative-page .about-gallery-item:nth-child(2):hover,
+  .about-creative-page .about-gallery-item:nth-child(4):hover {
+    transform: translateY(-4px) !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .about-creative-page .about-scrapbook-gallery {
+    padding: 20px 0 22px !important;
+  }
+
+  .about-creative-page .about-scrapbook-gallery > .container {
+    max-width: calc(100vw - 28px) !important;
+  }
+
+  .about-creative-page .about-scrapbook-gallery .about-creative-head {
+    margin-bottom: 16px !important;
+  }
+
+  .about-creative-page .about-scrapbook-grid {
+    gap: 14px !important;
+  }
+
+  .about-creative-page .about-gallery-item {
+    padding: 6px 6px 10px !important;
+  }
+
+  .about-creative-page .about-gallery-item figcaption {
+    gap: 5px !important;
+    margin-top: 7px !important;
+    font-size: 0.82rem !important;
+  }
+
+  .about-creative-page .about-gallery-signoff {
+    margin-top: 16px !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .about-creative-page .about-scrapbook-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 18px !important;
+  }
+}
+
+/* About page section 02: editorial three-step handmade story */
+.about-creative-page .about-process-editorial {
+  padding: 30px 0 28px !important;
+  background: #fbfaf5 !important;
+}
+
+.about-creative-page .about-process-editorial > .container {
+  width: 100% !important;
+  max-width: min(1160px, calc(100vw - 40px)) !important;
+}
+
+.about-creative-page .about-process-heading {
+  max-width: 760px !important;
+  margin: 0 auto 28px !important;
+  text-align: center !important;
+}
+
+.about-creative-page .about-process-heading > span {
+  margin: 0 0 8px !important;
+  color: #71816f !important;
+  font-size: 0.74rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.12em !important;
+}
+
+.about-creative-page .about-process-heading > span::before {
+  content: none !important;
+  display: none !important;
+}
+
+.about-creative-page .about-process-heading h2 {
+  margin: 0 !important;
+  color: #314b38 !important;
+  font-size: clamp(1.9rem, 3vw, 2.35rem) !important;
+  font-weight: 600 !important;
   line-height: 1.25 !important;
   letter-spacing: -0.02em !important;
   text-transform: none !important;
 }
 
-.about-creative-page .about-quote-panel p {
-  grid-column: 2 !important;
-  grid-row: 2 !important;
-  margin: 0 !important;
-  color: #69796e !important;
-  font-size: 0.92rem !important;
-  line-height: 1.55 !important;
+.about-creative-page .about-process-heading p {
+  margin: 9px 0 0 !important;
+  color: #727c71 !important;
+  font-size: 0.94rem !important;
+  line-height: 1.6 !important;
 }
 
-@media (max-width: 600px) {
-  .about-creative-page .about-quote-panel {
-    grid-template-columns: 44px minmax(0, 1fr) !important;
-    column-gap: 14px !important;
-    padding: 22px 18px !important;
-    border-radius: 16px !important;
+.about-creative-page .about-process-heading::after {
+  display: none !important;
+  content: none !important;
+}
+
+.about-creative-page .about-process-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  align-items: stretch !important;
+  gap: 28px !important;
+  position: static !important;
+  background: transparent !important;
+}
+
+.about-creative-page .about-process-grid::before {
+  display: none !important;
+  content: none !important;
+}
+
+.about-creative-page .about-process-step {
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 0 !important;
+  position: static !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.about-creative-page .about-process-step::before,
+.about-creative-page .about-process-step::after,
+.about-creative-page .about-process-step div::before,
+.about-creative-page .about-process-step div::after {
+  display: none !important;
+  content: none !important;
+}
+
+.about-creative-page .about-process-image {
+  width: max-content !important;
+  max-width: 100% !important;
+  aspect-ratio: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  position: relative !important;
+  display: block !important;
+  margin: 0 auto !important;
+  padding: 8px !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  border-radius: 18px !important;
+  background: #fff !important;
+  box-shadow: 0 5px 16px rgb(43 59 47 / 12%) !important;
+}
+
+.about-creative-page .about-process-image img {
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  max-height: 310px !important;
+  display: block !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  order: 0 !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.about-creative-page .about-process-step-copy {
+  min-width: 0 !important;
+  position: static !important;
+  padding: 15px 0 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.about-creative-page .about-process-number {
+  position: static !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.about-creative-page .about-process-number span {
+  margin: 0 !important;
+  color: #aab7a3 !important;
+  font-family: Georgia, "Times New Roman", serif !important;
+  font-size: clamp(1.75rem, 2.5vw, 2.25rem) !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  line-height: 1 !important;
+  text-transform: none !important;
+}
+
+.about-creative-page .about-process-number span::before {
+  content: none !important;
+  display: none !important;
+}
+
+.about-creative-page .about-process-number i {
+  height: 1px !important;
+  flex: 1 1 auto !important;
+  display: block !important;
+  background: #dce2d8 !important;
+}
+
+.about-creative-page .about-process-step h3 {
+  margin: 0 !important;
+  color: #314b38 !important;
+  font-size: clamp(1.15rem, 1.7vw, 1.45rem) !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  letter-spacing: -0.01em !important;
+}
+
+.about-creative-page .about-process-step p {
+  margin: 7px 0 0 !important;
+  color: #6e786e !important;
+  font-size: 0.9rem !important;
+  line-height: 1.6 !important;
+}
+
+.about-creative-page .about-process-signoff {
+  margin: 22px 0 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+
+.about-creative-page .about-process-flourish {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.about-creative-page .about-process-flourish span {
+  width: 24px !important;
+  height: 1px !important;
+  display: block !important;
+  background: #a8b5a2 !important;
+}
+
+.about-creative-page .about-process-flourish svg {
+  width: 14px !important;
+  height: 14px !important;
+  display: block !important;
+  fill: none !important;
+  stroke: #788a75 !important;
+  stroke-width: 1.5 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+}
+
+.about-creative-page .about-process-signoff p {
+  margin: 0 !important;
+  color: #68796a !important;
+  font-size: 0.92rem !important;
+  font-style: italic !important;
+  font-weight: 400 !important;
+  line-height: 1.5 !important;
+  text-align: center !important;
+}
+
+@media (max-width: 860px) {
+  .about-creative-page .about-process-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 24px !important;
   }
 
-  .about-creative-page .about-quote-panel > span {
-    width: 42px !important;
-    height: 42px !important;
-    font-size: 1.1rem !important;
+  .about-creative-page .about-process-image {
+    border-radius: 18px !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .about-creative-page .about-process-editorial {
+    padding: 26px 0 24px !important;
   }
 
-  .about-creative-page .about-quote-panel h2 {
-    font-size: 1.2rem !important;
-    line-height: 1.3 !important;
+  .about-creative-page .about-process-editorial > .container {
+    max-width: calc(100vw - 28px) !important;
   }
 
-  .about-creative-page .about-quote-panel p {
-    font-size: 0.84rem !important;
+  .about-creative-page .about-process-heading {
+    margin-bottom: 20px !important;
+  }
+
+  .about-creative-page .about-process-heading h2 {
+    font-size: clamp(1.7rem, 7vw, 2rem) !important;
+  }
+
+  .about-creative-page .about-process-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 22px !important;
+  }
+
+  .about-creative-page .about-process-image {
+    border-radius: 18px !important;
+  }
+
+  .about-creative-page .about-process-signoff {
+    margin-top: 18px !important;
+  }
+}
+
+/* About page final CTA: warm invitation above the footer */
+.about-creative-page .about-editorial-cta {
+  min-height: 0 !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 16px 0 4px !important;
+  background: #fbfaf5 !important;
+}
+
+.about-creative-page .about-editorial-cta-panel {
+  width: 100% !important;
+  max-width: min(1000px, calc(100vw - 40px)) !important;
+  margin: 0 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 27px 36px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  border: 1px solid #e0e6dc !important;
+  border-radius: 18px !important;
+  background: #e9ede4 !important;
+  box-shadow: none !important;
+  text-align: center !important;
+}
+
+.about-creative-page .about-editorial-cta-yarn {
+  width: 70px !important;
+  height: 26px !important;
+  margin: 0 0 5px !important;
+  display: block !important;
+  fill: none !important;
+  stroke: #81927d !important;
+  stroke-width: 1.25 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+}
+
+.about-creative-page .about-editorial-cta-eyebrow {
+  display: block !important;
+  margin: 0 0 4px !important;
+  color: #70816d !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.14em !important;
+  line-height: 1.5 !important;
+}
+
+.about-creative-page .about-editorial-cta-eyebrow::before {
+  content: none !important;
+  display: none !important;
+}
+
+.about-creative-page .about-editorial-cta h2 {
+  margin: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  color: #314b38 !important;
+  font-size: clamp(1.875rem, 2.5vw, 2rem) !important;
+  font-weight: 600 !important;
+  line-height: 1.15 !important;
+  letter-spacing: -0.02em !important;
+  text-transform: none !important;
+}
+
+.about-creative-page .about-editorial-cta h2 span {
+  margin: 0 !important;
+  color: inherit !important;
+  font: inherit !important;
+}
+
+.about-creative-page .about-editorial-cta h2 em {
+  color: #526a54 !important;
+  font-family: "Noto Serif", "Times New Roman", Georgia, serif !important;
+  font-size: 0.94em !important;
+  font-style: italic !important;
+  font-weight: 400 !important;
+  line-height: inherit !important;
+  letter-spacing: -0.025em !important;
+  text-transform: none !important;
+}
+
+.about-creative-page .about-editorial-cta-copy {
+  max-width: 560px !important;
+  margin: 8px auto 0 !important;
+  color: #657266 !important;
+  font-size: 0.92rem !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+  text-align: center !important;
+}
+
+.about-creative-page .about-editorial-cta-signoff {
+  margin: 6px 0 0 !important;
+  color: #617260 !important;
+  font-size: 0.9rem !important;
+  font-style: italic !important;
+  line-height: 1.5 !important;
+}
+
+.about-creative-page .about-editorial-cta .about-final-actions {
+  margin-top: 10px !important;
+  gap: 10px !important;
+}
+
+.about-creative-page .about-editorial-cta .about-final-actions a {
+  min-height: 42px !important;
+  padding: 0 20px !important;
+  border: 1px solid #3e5942 !important;
+  border-radius: 12px !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+  text-decoration: none !important;
+  transition: background-color 180ms ease, color 180ms ease, transform 180ms ease !important;
+}
+
+.about-creative-page .about-editorial-cta .about-cta-primary {
+  background: #314b38 !important;
+  color: #fff !important;
+}
+
+.about-creative-page .about-editorial-cta .about-cta-primary:hover {
+  background: #263d2e !important;
+  transform: translateY(-1px) !important;
+}
+
+.about-creative-page .about-editorial-cta .about-cta-secondary {
+  background: transparent !important;
+  color: #314b38 !important;
+}
+
+.about-creative-page .about-editorial-cta .about-cta-secondary:hover {
+  background: rgba(255, 255, 255, 0.5) !important;
+  transform: translateY(-1px) !important;
+}
+
+.about-creative-page .about-editorial-cta::after {
+  display: none !important;
+  content: none !important;
+}
+
+@media (max-width: 560px) {
+  .about-creative-page .about-editorial-cta {
+    padding: 14px 0 4px !important;
+  }
+
+  .about-creative-page .about-editorial-cta-panel {
+    max-width: calc(100vw - 28px) !important;
+    padding: 26px 20px !important;
+    border-radius: 15px !important;
+  }
+
+  .about-creative-page .about-editorial-cta h2 {
+    font-size: clamp(1.7rem, 7vw, 1.875rem) !important;
+  }
+
+  .about-creative-page .about-editorial-cta-copy {
+    margin-top: 11px !important;
+    font-size: 0.92rem !important;
+  }
+
+  .about-creative-page .about-editorial-cta .about-final-actions {
+    width: 100% !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+
+  .about-creative-page .about-editorial-cta .about-final-actions a {
+    width: 100% !important;
   }
 }
 
@@ -38670,4 +39961,692 @@ select:focus {
 
 /* Footer brand contrast: keep the store name readable on the dark footer. */
 .site-footer .footer-brand strong { color: #f6f1e6 !important; }
+
+/* About page compact pass: reduce real section dimensions without scaling the page. */
+.about-creative-page {
+  width: 100%;
+  overflow-x: clip !important;
+}
+
+.about-creative-page > section {
+  padding-block: 26px !important;
+}
+
+.about-creative-page > section > .container,
+.about-creative-page .about-imperfect-grid {
+  width: min(1160px, calc(100% - 40px)) !important;
+  max-width: 1160px !important;
+  margin-inline: auto !important;
+}
+
+.about-creative-page .about-creative-hero {
+  padding-top: 20px !important;
+  padding-bottom: 26px !important;
+}
+
+.about-creative-page .about-breadcrumb {
+  margin-bottom: 12px !important;
+}
+
+.about-creative-page .about-creative-hero-copy > span,
+.about-creative-page .about-thread-copy > span,
+.about-creative-page .about-creative-head > span,
+.about-creative-page .about-custom-flow-heading > span,
+.about-creative-page .about-imperfect-kicker {
+  margin-bottom: 7px !important;
+  font-size: 0.72rem !important;
+}
+
+.about-creative-page .about-creative-hero-copy h1 {
+  max-width: 660px !important;
+  margin-bottom: 10px !important;
+  font-size: clamp(2.25rem, 3vw, 2.5rem) !important;
+  line-height: 1.12 !important;
+}
+
+.about-creative-page .about-creative-hero-copy p {
+  margin-bottom: 13px !important;
+  font-size: 0.94rem !important;
+  line-height: 1.55 !important;
+}
+
+.about-creative-page .about-hero-collage {
+  width: min(560px, 100%) !important;
+  height: 270px !important;
+  min-height: 270px !important;
+  margin: 18px auto 8px !important;
+}
+
+.about-creative-page .about-collage-main {
+  width: 290px !important;
+  height: 270px !important;
+}
+
+.about-creative-page .about-collage-small {
+  width: 155px !important;
+  height: 130px !important;
+}
+
+.about-creative-page .about-hero-signature {
+  font-size: 0.8rem !important;
+}
+
+.about-creative-page .about-thread-grid {
+  grid-template-columns: minmax(0, 0.9fr) 56px minmax(0, 1fr) !important;
+  gap: 20px !important;
+}
+
+.about-creative-page .about-thread-grid > img {
+  height: 260px !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+.about-creative-page .about-thread-copy h2,
+.about-creative-page .about-imperfect-copy h2 {
+  font-size: clamp(1.75rem, 2.5vw, 2rem) !important;
+  line-height: 1.3 !important;
+}
+
+.about-creative-page .about-thread-copy p,
+.about-creative-page .about-process-step p,
+.about-creative-page .about-custom-flow-heading p,
+.about-creative-page .about-imperfect-copy > p:not(.about-imperfect-signoff),
+.about-creative-page .about-gallery-intro {
+  font-size: 0.94rem !important;
+  line-height: 1.55 !important;
+}
+
+.about-creative-page .about-process-heading {
+  margin-bottom: 20px !important;
+}
+
+.about-creative-page .about-process-heading h2,
+.about-creative-page .about-custom-flow-heading h2,
+.about-creative-page .about-scrapbook-gallery .about-creative-head h2 {
+  font-size: clamp(1.75rem, 2.5vw, 2rem) !important;
+  line-height: 1.3 !important;
+}
+
+.about-creative-page .about-process-grid {
+  gap: 20px !important;
+}
+
+.about-creative-page .about-process-step-copy {
+  padding-top: 11px !important;
+}
+
+.about-creative-page .about-process-number {
+  margin-bottom: 6px !important;
+}
+
+.about-creative-page .about-process-number span {
+  font-size: 1.9rem !important;
+}
+
+.about-creative-page .about-process-step h3 {
+  font-size: 1.2rem !important;
+}
+
+.about-creative-page .about-process-signoff {
+  margin-top: 16px !important;
+}
+
+.about-creative-page .about-quote-block {
+  padding: 10px 0 20px !important;
+}
+
+.about-creative-page .about-quote-panel {
+  width: min(840px, 100%) !important;
+  padding: 28px 32px !important;
+}
+
+.about-creative-page .about-quote-mark {
+  width: 28px !important;
+  height: 21px !important;
+  margin-bottom: 6px !important;
+}
+
+.about-creative-page .about-quote-eyebrow {
+  margin-bottom: 6px !important;
+  font-size: 0.7rem !important;
+}
+
+.about-creative-page .about-quote-panel h2 {
+  font-size: clamp(1.875rem, 2.5vw, 2rem) !important;
+  line-height: 1.38 !important;
+}
+
+.about-creative-page .about-quote-panel > p.about-quote-letter-copy {
+  margin-top: 8px !important;
+  font-size: 0.94rem !important;
+  line-height: 1.55 !important;
+}
+
+.about-creative-page .about-quote-panel > p.about-quote-signature {
+  margin-top: 10px !important;
+  font-size: 1.65rem !important;
+}
+
+.about-creative-page .about-quote-signature-mark {
+  width: 108px !important;
+  height: 18px !important;
+}
+
+.about-creative-page .about-custom-flow {
+  padding: 28px 0 30px !important;
+}
+
+.about-creative-page .about-custom-flow-heading {
+  margin-bottom: 18px !important;
+}
+
+.about-creative-page .about-custom-flow-grid {
+  gap: 16px !important;
+}
+
+.about-creative-page .about-custom-idea-panel,
+.about-creative-page .about-custom-product-panel {
+  min-height: 0 !important;
+  padding: 18px 20px !important;
+}
+
+.about-creative-page .about-custom-idea-row {
+  gap: 10px !important;
+  padding: 10px 0 !important;
+}
+
+.about-creative-page .about-custom-idea-icon {
+  width: 32px !important;
+  height: 32px !important;
+}
+
+.about-creative-page .about-custom-idea-icon svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+.about-creative-page .about-custom-product-image {
+  height: 168px !important;
+}
+
+.about-creative-page .about-custom-product-image img {
+  max-height: 168px !important;
+}
+
+.about-creative-page .about-custom-flow-action {
+  margin-top: 14px !important;
+  gap: 6px !important;
+}
+
+.about-creative-page .about-custom-flow-action > a {
+  min-height: 42px !important;
+}
+
+.about-creative-page .about-imperfect {
+  padding: 28px 0 !important;
+}
+
+.about-creative-page .about-imperfect-grid {
+  gap: 28px !important;
+}
+
+.about-creative-page .about-imperfect-visual img {
+  max-height: 360px !important;
+  border-radius: 9px !important;
+}
+
+.about-creative-page .about-imperfect-visual figcaption {
+  margin-top: 7px !important;
+  font-size: 0.82rem !important;
+}
+
+.about-creative-page .about-imperfect-rule {
+  margin: 10px 0 14px !important;
+}
+
+.about-creative-page .about-imperfect-values {
+  margin-top: 14px !important;
+}
+
+.about-creative-page .about-imperfect-value {
+  min-height: 40px !important;
+  gap: 10px !important;
+  font-size: 0.9rem !important;
+}
+
+.about-creative-page .about-imperfect-copy > .about-imperfect-signoff {
+  margin-top: 12px !important;
+}
+
+.about-creative-page .about-scrapbook-gallery {
+  padding: 26px 0 28px !important;
+}
+
+.about-creative-page .about-scrapbook-gallery .about-creative-head {
+  margin-bottom: 18px !important;
+}
+
+.about-creative-page .about-scrapbook-grid {
+  gap: 20px !important;
+}
+
+.about-creative-page .about-gallery-image-wrap {
+  aspect-ratio: 3 / 4 !important;
+}
+
+.about-creative-page .about-gallery-item:nth-child(2),
+.about-creative-page .about-gallery-item:nth-child(4) {
+  margin-top: 0 !important;
+}
+
+.about-creative-page .about-gallery-item figcaption {
+  gap: 7px !important;
+  margin-top: 7px !important;
+  font-size: 0.82rem !important;
+}
+
+.about-creative-page .about-gallery-signoff {
+  margin-top: 18px !important;
+}
+
+.about-creative-page .about-editorial-cta {
+  padding: 12px 0 0 !important;
+}
+
+.about-creative-page .about-editorial-cta-panel {
+  max-width: min(960px, calc(100vw - 40px)) !important;
+  padding: 28px 32px !important;
+}
+
+@media (max-width: 860px) {
+  .about-creative-page > section {
+    padding-block: 22px !important;
+  }
+
+  .about-creative-page .about-thread-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 16px !important;
+  }
+
+  .about-creative-page .about-thread-line {
+    display: none !important;
+  }
+
+  .about-creative-page .about-thread-grid > img {
+    height: 240px !important;
+  }
+
+  .about-creative-page .about-process-grid {
+    gap: 18px !important;
+  }
+
+  .about-creative-page .about-process-image img {
+    max-height: 280px !important;
+  }
+
+  .about-creative-page .about-imperfect-grid {
+    gap: 20px !important;
+  }
+
+  .about-creative-page .about-imperfect-visual img {
+    max-height: 320px !important;
+  }
+
+  .about-creative-page .about-scrapbook-grid {
+    gap: 20px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .about-creative-page > section > .container,
+  .about-creative-page .about-imperfect-grid {
+    width: calc(100% - 28px) !important;
+  }
+
+  .about-creative-page .about-creative-hero {
+    padding-top: 16px !important;
+    padding-bottom: 20px !important;
+  }
+
+  .about-creative-page .about-breadcrumb {
+    margin-bottom: 10px !important;
+  }
+
+  .about-creative-page .about-creative-hero-copy h1 {
+    font-size: clamp(2rem, 8vw, 2.3rem) !important;
+  }
+
+  .about-creative-page .about-hero-collage {
+    width: min(430px, 100%) !important;
+    height: 230px !important;
+    min-height: 230px !important;
+    margin-top: 16px !important;
+  }
+
+  .about-creative-page .about-collage-main {
+    width: 245px !important;
+    height: 230px !important;
+  }
+
+  .about-creative-page .about-collage-small {
+    width: 128px !important;
+    height: 108px !important;
+  }
+
+  .about-creative-page .about-collage-small.left {
+    left: 7px !important;
+    top: 38px !important;
+  }
+
+  .about-creative-page .about-collage-small.right {
+    right: 7px !important;
+    bottom: 18px !important;
+  }
+
+  .about-creative-page .about-thread-grid > img {
+    height: 215px !important;
+  }
+
+  .about-creative-page .about-process-heading,
+  .about-creative-page .about-custom-flow-heading,
+  .about-creative-page .about-scrapbook-gallery .about-creative-head {
+    margin-bottom: 16px !important;
+  }
+
+  .about-creative-page .about-process-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 18px !important;
+  }
+
+  .about-creative-page .about-process-image {
+    width: max-content !important;
+    max-width: 100% !important;
+    aspect-ratio: auto !important;
+  }
+
+  .about-creative-page .about-process-image img {
+    max-height: 280px !important;
+  }
+
+  .about-creative-page .about-process-signoff {
+    margin-top: 14px !important;
+  }
+
+  .about-creative-page .about-quote-block {
+    padding: 8px 0 16px !important;
+  }
+
+  .about-creative-page .about-quote-panel {
+    padding: 24px 20px !important;
+  }
+
+  .about-creative-page .about-quote-panel h2 {
+    font-size: clamp(1.65rem, 7vw, 1.9rem) !important;
+  }
+
+  .about-creative-page .about-quote-panel > p.about-quote-signature {
+    margin-top: 8px !important;
+  }
+
+  .about-creative-page .about-custom-flow {
+    padding: 22px 0 24px !important;
+  }
+
+  .about-creative-page .about-custom-idea-panel,
+  .about-creative-page .about-custom-product-panel {
+    padding: 15px 16px !important;
+  }
+
+  .about-creative-page .about-custom-idea-row {
+    padding: 8px 0 !important;
+  }
+
+  .about-creative-page .about-custom-product-image,
+  .about-creative-page .about-custom-product-image img {
+    height: 160px !important;
+    max-height: 160px !important;
+  }
+
+  .about-creative-page .about-custom-flow-action {
+    margin-top: 12px !important;
+  }
+
+  .about-creative-page .about-imperfect {
+    padding: 22px 0 !important;
+  }
+
+  .about-creative-page .about-imperfect-visual img {
+    max-height: 260px !important;
+  }
+
+  .about-creative-page .about-imperfect-copy h2 {
+    font-size: 1.75rem !important;
+  }
+
+  .about-creative-page .about-scrapbook-gallery {
+    padding: 20px 0 22px !important;
+  }
+
+  .about-creative-page .about-scrapbook-grid {
+    gap: 14px !important;
+  }
+
+  .about-creative-page .about-gallery-item:nth-child(2),
+  .about-creative-page .about-gallery-item:nth-child(4) {
+    margin-top: 0 !important;
+  }
+
+  .about-creative-page .about-gallery-item figcaption {
+    font-size: 0.82rem !important;
+  }
+
+  .about-creative-page .about-gallery-signoff {
+    margin-top: 14px !important;
+  }
+
+  .about-creative-page .about-editorial-cta {
+    padding: 10px 0 0 !important;
+  }
+
+  .about-creative-page .about-editorial-cta-panel {
+    max-width: calc(100% - 28px) !important;
+    padding: 24px 18px !important;
+  }
+}
+
+@media (min-width: 601px) and (max-width: 650px) {
+  .about-creative-page .about-process-image img {
+    max-height: 250px !important;
+  }
+}
+
+/* About section 04: workspace feature, scoped overrides. */
+.about-creative-page .about-imperfect {
+  padding: 44px 0 !important;
+  background: #fbfaf5 !important;
+}
+
+.about-creative-page .about-imperfect-grid {
+  width: min(1100px, calc(100% - 40px)) !important;
+  max-width: 1100px !important;
+  margin-inline: auto !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr) !important;
+  gap: 48px !important;
+  align-items: center !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.about-creative-page .about-imperfect-visual {
+  width: fit-content !important;
+  max-width: 100% !important;
+  justify-self: center !important;
+  margin: 0 !important;
+}
+
+.about-creative-page .about-imperfect-frame {
+  width: min(100%, 380px) !important;
+  padding: 8px !important;
+  border: 1px solid rgba(66, 85, 68, 0.1) !important;
+  border-radius: 18px !important;
+  background: #fff !important;
+  box-shadow: 0 8px 22px rgba(49, 75, 56, 0.1) !important;
+}
+
+.about-creative-page .about-imperfect-frame img {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  object-fit: contain !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+.about-creative-page .about-imperfect-visual figcaption {
+  margin: 10px 0 0 !important;
+  color: #68796a !important;
+  font-size: 0.9rem !important;
+  font-style: italic !important;
+  line-height: 1.5 !important;
+  text-align: center !important;
+}
+
+.about-creative-page .about-imperfect-copy {
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+
+.about-creative-page .about-imperfect-copy .about-imperfect-kicker {
+  margin: 0 !important;
+  color: #71816f !important;
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.12em !important;
+  line-height: 1.5 !important;
+  text-transform: uppercase !important;
+}
+
+.about-creative-page .about-imperfect-kicker::before,
+.about-creative-page .about-imperfect-value span::before {
+  content: none !important;
+  display: none !important;
+}
+
+.about-creative-page .about-imperfect-copy h2 {
+  max-width: 560px !important;
+  margin: 0 !important;
+  color: #314b38 !important;
+  font-size: clamp(30px, 2.5vw, 34px) !important;
+  font-weight: 600 !important;
+  line-height: 1.32 !important;
+  letter-spacing: -0.02em !important;
+  text-transform: none !important;
+}
+
+.about-creative-page .about-imperfect-copy > p:not(.about-imperfect-signoff) {
+  max-width: 560px !important;
+  margin: 12px 0 0 !important;
+  color: #687469 !important;
+  font-size: 1rem !important;
+  line-height: 1.6 !important;
+}
+
+.about-creative-page .about-imperfect-rule {
+  width: 38px !important;
+  height: 2px !important;
+  margin: 12px 0 14px !important;
+  background: #aab7a3 !important;
+}
+
+.about-creative-page .about-imperfect-values {
+  margin-top: 16px !important;
+  border-top: 1px solid #e2e5dc !important;
+}
+
+.about-creative-page .about-imperfect-value {
+  min-height: 44px !important;
+  gap: 11px !important;
+  color: #4e624f !important;
+  font-size: 0.96rem !important;
+  font-weight: 500 !important;
+  line-height: 1.5 !important;
+  text-transform: none !important;
+}
+
+.about-creative-page .about-imperfect-value svg {
+  width: 19px !important;
+  height: 19px !important;
+  flex: 0 0 19px !important;
+  fill: none !important;
+  stroke: #71856f !important;
+  stroke-width: 1.5 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+}
+
+.about-creative-page .about-imperfect-value span {
+  margin: 0 !important;
+  color: inherit !important;
+  font-size: inherit !important;
+  font-weight: inherit !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+.about-creative-page .about-imperfect-copy > .about-imperfect-signoff {
+  margin: 14px 0 0 !important;
+  color: #68796a !important;
+  font-size: 0.96rem !important;
+  font-style: italic !important;
+  line-height: 1.5 !important;
+}
+
+@media (max-width: 860px) {
+  .about-creative-page .about-imperfect {
+    padding: 42px 0 !important;
+  }
+
+  .about-creative-page .about-imperfect-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 28px !important;
+  }
+
+  .about-creative-page .about-imperfect-frame {
+    width: min(100%, 380px) !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .about-creative-page .about-imperfect {
+    padding: 40px 0 !important;
+  }
+
+  .about-creative-page .about-imperfect-grid {
+    width: calc(100% - 28px) !important;
+    gap: 22px !important;
+  }
+
+  .about-creative-page .about-imperfect-frame {
+    width: min(100%, 340px) !important;
+  }
+
+  .about-creative-page .about-imperfect-copy h2 {
+    font-size: 30px !important;
+  }
+
+  .about-creative-page .about-imperfect-copy > p:not(.about-imperfect-signoff) {
+    font-size: 0.96rem !important;
+  }
+}
 

@@ -30,3 +30,12 @@ test('SePay event endpoint requires both JWT authentication and Admin authorizat
   assert.equal(route.methods.get, true)
   assert.deepEqual(route.stack.slice(0, 2).map((layer) => layer.handle), [verifyToken, requireAdmin])
 })
+
+test('global unresolved event review endpoints require Admin auth and expose no-code resolution only via explicit PATCH', () => {
+  const listRoute = orderRoutes.stack.find((layer) => layer.route?.path === '/admin/sepay-events/unresolved')?.route
+  const resolveRoute = orderRoutes.stack.find((layer) => layer.route?.path === '/admin/sepay-events/:eventId/personal-transfer')?.route
+  assert.ok(listRoute)
+  assert.ok(resolveRoute)
+  assert.deepEqual(listRoute.stack.slice(0, 2).map((layer) => layer.handle), [verifyToken, requireAdmin])
+  assert.deepEqual(resolveRoute.stack.slice(0, 2).map((layer) => layer.handle), [verifyToken, requireAdmin])
+})

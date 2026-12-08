@@ -54,6 +54,15 @@ select {
   min-height: 100vh;
 }
 
+.route-loading {
+  display: grid;
+  min-height: 40vh;
+  place-items: center;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 h1,
 h2,
 h3,

@@ -372,3 +372,49 @@ test('repeated deliberate searches strengthen a category signal while remaining 
     const repeated = getInterestCategoryScores({ searches: [{ query: 'hoa len', search_count: 3 }], candidates, now: Date.parse('2026-11-27T12:00:00Z') });
     assert.equal(repeated[0].score, once[0].score * 3);
 });
+
+test('distinctive search terms prevent the generic word len from spreading a specific category interest', () => {
+    const candidates = [
+        item(1, { category_id: 1, category_name: 'Hoa len', name: 'Bó hoa len', description: 'Hoa len thủ công' }),
+        item(2, { category_id: 2, category_name: 'Thú len', name: 'Gấu len', description: 'Thú bông len' }),
+        item(3, { category_id: 3, category_name: 'Túi len', name: 'Túi len nhỏ', description: 'Túi móc len' }),
+    ];
+    const categoryScores = getInterestCategoryScores({
+        searches: [{ query: 'hoa len', search_count: 1 }],
+        candidates,
+        now: Date.parse('2026-11-27T12:00:00Z'),
+    });
+
+    assert.deepEqual(categoryScores.map(({ category_name, score }) => [category_name, score]), [['Hoa len', 4]]);
+});
+
+test('search-only recommendations handle accent, case, order, and retain broad len-only discovery', () => {
+    const now = Date.parse('2026-11-27T12:00:00Z');
+    const candidates = [
+        item(1, { category_id: 1, category_name: 'Hoa len', name: 'Bó hoa len' }),
+        item(2, { category_id: 2, category_name: 'Thú len', name: 'Gấu len' }),
+        item(3, { category_id: 3, category_name: 'Túi len', name: 'Túi len nhỏ' }),
+    ];
+    const query = (value) => rankForYouProductsWithMeta({
+        searches: [{ query: value, event_at: new Date(now).toISOString(), search_count: 1 }],
+        candidates,
+        limit: 1,
+        now,
+    });
+
+    assert.equal(query('hoa len').data[0].id, 1);
+    assert.equal(query('LEN HOA').data[0].id, 1);
+    assert.equal(query('gấu len').data[0].id, 2);
+    assert.equal(query('gau len').data[0].id, 2);
+
+    const broad = rankForYouProductsWithMeta({
+        searches: [{ query: 'len', event_at: new Date(now).toISOString(), search_count: 1 }],
+        candidates,
+        limit: 3,
+        now,
+    });
+    assert.equal(broad.mode, 'personalized');
+    assert.equal(broad.data.length, 3);
+    assert.equal(new Set(broad.data.map(({ id }) => id)).size, 3);
+    assert.deepEqual(new Set(broad.allocation.by_category.map(({ category_name }) => category_name)), new Set(['Hoa len', 'Thú len', 'Túi len']));
+});

@@ -8,6 +8,7 @@ const menuItems = [
   { path: '/admin/categories', label: 'Danh mục', icon: 'grid' },
   { path: '/admin/vouchers', label: 'Mã giảm giá', icon: 'tag' },
   { path: '/admin/orders', label: 'Đơn hàng', icon: 'bag' },
+  { path: '/admin/sepay-events', label: 'Đối soát SePay', icon: 'file' },
   { path: '/admin/custom-requests', label: 'Yêu cầu Handmade', icon: 'file' },
   { path: '/admin/ai-image-test', label: 'Thử ảnh AI', icon: 'sparkles' },
   { path: '/admin/customers', label: 'Khách hàng', icon: 'users' },
@@ -17,7 +18,7 @@ function AdminSidebar({ open, onLogout }) {
   return (
     <aside className={open ? 'admin-sidebar open' : 'admin-sidebar'}>
       <Link className="admin-sidebar-brand admin-sidebar-brand--image" to="/admin" aria-label="Len Nhà Mình - Tổng quan quản trị">
-        <img className="admin-sidebar-brand-logo" src="/images/logo-len-nha-minh.png" alt="Len Nhà Mình · Handmade with love" />
+        <img className="admin-sidebar-brand-logo" src="/images/logo-len-nha-minh.webp" alt="Len Nhà Mình · Handmade with love" width="2172" height="724" />
       </Link>
 
       <nav className="admin-sidebar-menu" aria-label="Admin menu">

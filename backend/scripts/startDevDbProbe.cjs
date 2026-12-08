@@ -1,5 +1,6 @@
 const db = require('../src/config/database');
 const { assertTierSchemaReady } = require('../src/services/loyaltyService');
+const { summarizeSePayEventGroups } = require('../src/services/sepayEventAuditPolicy');
 
 (async () => {
   let connection;
@@ -19,26 +20,28 @@ const { assertTierSchemaReady } = require('../src/services/loyaltyService');
     let sepayEventAudit = { available: false, errorCode: null, groups: [], unresolvedCount: null };
     try {
       const [eventGroups] = await connection.query(
-        `SELECT environment, processing_status, review_status, COUNT(*) AS event_count
+        `SELECT environment, transfer_type, processing_status, review_status, review_reason,
+                (payment_code IS NULL OR TRIM(payment_code) = '') AS has_no_order_code,
+                (order_id_snapshot IS NULL AND order_code_snapshot IS NULL AND payment_id IS NULL) AS is_unlinked,
+                COUNT(*) AS event_count
          FROM payment_provider_events
          WHERE provider = ?
-         GROUP BY environment, processing_status, review_status`,
+         GROUP BY environment, transfer_type, processing_status, review_status, review_reason,
+                  has_no_order_code, is_unlinked`,
         ['sepay'],
       );
       const groups = eventGroups.map((row) => ({
         environment: row.environment,
+        transferType: row.transfer_type,
         processingStatus: row.processing_status,
         reviewStatus: row.review_status,
+        reviewReason: row.review_reason,
+        hasNoOrderCode: Number(row.has_no_order_code) === 1,
+        isUnlinked: Number(row.is_unlinked) === 1,
         count: Number(row.event_count),
       }));
-      const unresolvedCount = groups.reduce((total, row) => {
-        const isUnresolved = row.reviewStatus === 'open'
-          || row.processingStatus === 'received'
-          || (row.processingStatus === 'needs_review' && row.reviewStatus !== 'resolved')
-          || row.processingStatus === 'failed';
-        return total + (isUnresolved ? row.count : 0);
-      }, 0);
-      sepayEventAudit = { available: true, errorCode: null, groups, unresolvedCount };
+      const counts = summarizeSePayEventGroups(groups);
+      sepayEventAudit = { available: true, errorCode: null, groups, ...counts };
     } catch (error) {
       sepayEventAudit = {
         available: false,

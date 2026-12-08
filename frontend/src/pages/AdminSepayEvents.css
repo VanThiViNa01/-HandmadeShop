@@ -1,0 +1,38 @@
+.admin-sepay-events { max-width: 1380px; margin: 0 auto; color: #26382b; }
+.admin-sepay-events__header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
+.admin-sepay-events__breadcrumb { color: #718073; font-size: 13px; margin-bottom: 8px; }
+.admin-sepay-events__breadcrumb span { margin: 0 7px; color: #a5afa5; }
+.admin-sepay-events__header h1 { margin: 0; font-size: 27px; line-height: 1.2; color: #314b38; }
+.admin-sepay-events__header p { margin: 8px 0 0; color: #68776b; font-size: 14px; }
+.admin-sepay-events__refresh,.admin-sepay-events__resolve { min-height: 38px; padding: 8px 14px; border: 1px solid #c8d3c8; border-radius: 7px; background: #fff; color: #314b38; font-weight: 600; cursor: pointer; }
+.admin-sepay-events__refresh:disabled,.admin-sepay-events__resolve:disabled { opacity: .6; cursor: wait; }
+.admin-sepay-events__table-wrap { width: 100%; overflow-x: auto; border: 1px solid #e1e7e0; border-radius: 10px; background: #fff; }
+.admin-sepay-events table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.admin-sepay-events th,.admin-sepay-events td { padding: 13px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid #edf0eb; overflow-wrap: anywhere; }
+.admin-sepay-events th { background: #f7f8f5; color: #536456; font-size: 12px; font-weight: 700; }
+.admin-sepay-events td { font-size: 13px; }
+.admin-sepay-events td strong,.admin-sepay-events td span { display: block; }
+.admin-sepay-events td strong { color: #2f4434; font-weight: 650; }
+.admin-sepay-events td span { margin-top: 4px; color: #728074; }
+.admin-sepay-events th:nth-child(1),.admin-sepay-events td:nth-child(1) { width: 25%; }
+.admin-sepay-events th:nth-child(2),.admin-sepay-events td:nth-child(2) { width: 25%; }
+.admin-sepay-events th:nth-child(3),.admin-sepay-events td:nth-child(3) { width: 23%; }
+.admin-sepay-events th:nth-child(4),.admin-sepay-events td:nth-child(4) { width: 27%; }
+.admin-sepay-events__resolve { background: #314b38; border-color: #314b38; color: #fff; }
+.admin-sepay-events__locked { font-size: 12px; }
+.admin-sepay-events__empty { text-align: center !important; padding: 28px !important; color: #718073; }
+.admin-sepay-events__notice,.admin-sepay-events__error { padding: 11px 14px; border-radius: 7px; margin: 0 0 14px; font-size: 14px; }
+.admin-sepay-events__notice { background: #edf5ee; color: #294b31; }
+.admin-sepay-events__error { background: #fff0ed; color: #8b3024; }
+.admin-sepay-events__footnote { color: #778279; font-size: 12px; line-height: 1.5; margin: 12px 2px; }
+@media (max-width: 760px) {
+  .admin-sepay-events__header { align-items: flex-start; flex-direction: column; }
+  .admin-sepay-events__table-wrap { overflow: visible; border: 0; background: transparent; }
+  .admin-sepay-events table,.admin-sepay-events tbody,.admin-sepay-events tr,.admin-sepay-events td { display: block; width: 100%; }
+  .admin-sepay-events thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  .admin-sepay-events tbody tr { margin-bottom: 12px; border: 1px solid #e1e7e0; border-radius: 9px; background: #fff; }
+  .admin-sepay-events td { padding: 10px 12px; border-bottom: 1px solid #edf0eb; }
+  .admin-sepay-events td:last-child { border-bottom: 0; }
+  .admin-sepay-events th:nth-child(n),.admin-sepay-events td:nth-child(n) { width: 100%; }
+  .admin-sepay-events__resolve { width: 100%; }
+}

@@ -3,13 +3,14 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import api from '../services/api'
 import { getImageSrc } from '../utils/imageUrl'
 import { applyFavoriteChange, getProductBadge, getProductRatingText, toggleProductFavorite } from '../utils/productCard'
-import { recordRecommendationInteraction } from '../utils/recommendationContext'
+import { getProductSearchScore } from '../utils/productSearch'
+import { recordRecommendationInteraction, recordRecommendationSearch } from '../utils/recommendationContext'
 import './Products.css'
 
 const formatCurrency = (value) => Number(value || 0).toLocaleString('vi-VN') + 'đ'
 
 const fallbackCategoryImages = [
-  '/images/home-hero-len.png',
+  '/images/home-hero-len.webp',
   'https://images.unsplash.com/photo-1676097880772-63b75f95c1c0?auto=format&fit=crop&w=700&q=85',
   'https://images.unsplash.com/photo-1618354691373-d851c5c3a990?auto=format&fit=crop&w=700&q=85',
   'https://i.etsystatic.com/56004773/r/il/2788dc/6483994068/il_1080xN.6483994068_ljqi.jpg',
@@ -39,6 +40,7 @@ const vibeOptions = [
 ]
 
 const sortOptions = [
+  { label: 'Liên quan nhất', value: 'relevance' },
   { label: 'Mới nhất', value: 'newest' },
   { label: 'Bán chạy', value: 'popular' },
   { label: 'Giá thấp → cao', value: 'price-asc' },
@@ -55,7 +57,7 @@ function Products() {
   const [colorFilter, setColorFilter] = useState('')
   const [vibeFilter, setVibeFilter] = useState('')
   const [inStockOnly, setInStockOnly] = useState(false)
-  const [sortBy, setSortBy] = useState('newest')
+  const [sortBy, setSortBy] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [searchParams, setSearchParams] = useSearchParams()
   const [isLoading, setIsLoading] = useState(true)
@@ -105,7 +107,7 @@ function Products() {
     setColorFilter('')
     setVibeFilter('')
     setInStockOnly(false)
-    setSortBy('newest')
+    setSortBy('')
     setSearchParams({})
   }
 
@@ -175,11 +177,12 @@ function Products() {
     const selectedRange = priceRanges.find((range) => range.value === priceRange)
     const selectedColor = colorOptions.find((option) => option.value === colorFilter)
     const selectedVibe = vibeOptions.find((option) => option.value === vibeFilter)
+    const searchScores = new Map(products.map((product) => [Number(product.id), getProductSearchScore(product, keyword)]))
 
     const filtered = products.filter((product) => {
       const searchableText = `${product.name || ''} ${product.description || ''} ${product.category_name || ''}`.toLowerCase()
       const price = Number(product.price || 0)
-      const matchesKeyword = searchableText.includes(keyword.trim().toLowerCase())
+      const matchesKeyword = !keyword.trim() || searchScores.get(Number(product.id)) > 0
       const matchesCategory = !category || String(product.category_id) === category
       const matchesPrice = !selectedRange || selectedRange.test(price)
       const matchesColor = !selectedColor || selectedColor.aliases.some((alias) => searchableText.includes(alias))
@@ -189,10 +192,18 @@ function Products() {
       return matchesKeyword && matchesCategory && matchesPrice && matchesColor && matchesVibe && matchesStock
     })
 
+    const activeSortBy = sortBy || (keyword.trim() ? 'relevance' : 'newest')
     return filtered.sort((first, second) => {
-      if (sortBy === 'price-asc') return Number(first.price || 0) - Number(second.price || 0)
-      if (sortBy === 'price-desc') return Number(second.price || 0) - Number(first.price || 0)
-      if (sortBy === 'popular') return Number(second.total_sold || 0) - Number(first.total_sold || 0)
+      if (activeSortBy === 'relevance') {
+        return searchScores.get(Number(second.id)) - searchScores.get(Number(first.id))
+          || new Date(second.created_at || 0) - new Date(first.created_at || 0)
+          || Number(second.total_sold || 0) - Number(first.total_sold || 0)
+          || Number(second.favorite_count || 0) - Number(first.favorite_count || 0)
+          || Number(first.id) - Number(second.id)
+      }
+      if (activeSortBy === 'price-asc') return Number(first.price || 0) - Number(second.price || 0)
+      if (activeSortBy === 'price-desc') return Number(second.price || 0) - Number(first.price || 0)
+      if (activeSortBy === 'popular') return Number(second.total_sold || 0) - Number(first.total_sold || 0)
       return new Date(second.created_at || 0) - new Date(first.created_at || 0)
     })
   }, [products, category, keyword, priceRange, colorFilter, vibeFilter, inStockOnly, sortBy])
@@ -228,7 +239,7 @@ function Products() {
                 key={item.id}
                 to={`/products?${new URLSearchParams({ ...(keyword ? { search: keyword } : {}), category: String(item.id) })}`}
               >
-                <img src={getCategoryImage(item, index)} alt={item.name} />
+                <img src={getCategoryImage(item, index)} alt={item.name} width="480" height="480" loading="lazy" decoding="async" />
                 <strong>{item.name}</strong>
               </Link>
             ))}
@@ -241,6 +252,11 @@ function Products() {
             type="search"
             placeholder="Tìm sản phẩm len..."
             value={keyword}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                recordRecommendationSearch(keyword, { notify: false })
+              }
+            }}
             onChange={(event) => {
               const value = event.target.value
               setSearchParams((current) => {
@@ -251,7 +267,7 @@ function Products() {
               }, { replace: true })
             }}
           />
-          <select className="form-select" value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+          <select className="form-select" value={sortBy || (keyword.trim() ? 'relevance' : 'newest')} onChange={(event) => setSortBy(event.target.value)}>
             {sortOptions.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
@@ -321,13 +337,13 @@ function Products() {
             )}
 
             <div className="catalog-grid catalog-hover-grid">
-              {visibleProducts.map((product) => {
+              {visibleProducts.map((product, productIndex) => {
                 const badge = getProductBadge(product)
 
                 return (
                 <article className="catalog-hover-card" key={product.id}>
                   <Link className="catalog-hover-image" to={`/products/${product.id}`}>
-                    {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} /> : <span>Len Handmade</span>}
+                    {product.image_url ? <img src={getImageSrc(product.image_url)} alt={product.name} width="480" height="480" loading={productIndex < 4 ? 'eager' : 'lazy'} fetchPriority={productIndex === 0 ? 'high' : 'auto'} decoding="async" /> : <span>Len Handmade</span>}
                     <button aria-label={product.is_favorited ? 'Bỏ yêu thích' : 'Yêu thích'} className={`catalog-heart ${product.is_favorited ? 'is-favorited' : ''}`} type="button" disabled={favoritingProductId === product.id} onClick={(event) => handleToggleFavorite(event, product)}>{product.is_favorited ? '♥' : '♡'}</button>
                     {badge && <small>{badge}</small>}
                     <div className="catalog-hover-actions">
