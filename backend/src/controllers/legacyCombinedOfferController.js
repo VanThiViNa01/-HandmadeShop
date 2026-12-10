@@ -129,7 +129,11 @@ function createLegacyCombinedOfferController({ db = defaultDb, notifications = {
       try {
         if (req.user?.role !== 'admin') throw fail('FORBIDDEN', 'Chỉ admin mới được gửi đề xuất.', 403)
         const price = validateOffer(req.body || {})
-        if (!req.file) throw fail('SAMPLE_IMAGE_REQUIRED', 'Vui lòng tải ảnh mẫu thiết kế lên.', 400)
+        const referenceImageId = typeof req.body?.reference_image_id === 'string' ? req.body.reference_image_id.trim() : ''
+        if (req.file && referenceImageId) throw fail('AMBIGUOUS_SAMPLE_SOURCE', 'Chỉ chọn một mẫu thực hiện hoặc tải một mẫu thay thế.', 400)
+        if (!req.file && !/^[1-9][0-9]*$/.test(referenceImageId)) {
+          throw fail('SAMPLE_IMAGE_REQUIRED', 'Hãy chọn ảnh tham khảo của yêu cầu hoặc tải mẫu thay thế.', 400)
+        }
         connection = await db.getConnection()
         if (!await schemaSupport(connection)) throw fail('LEGACY_COMBINED_SCHEMA_REQUIRED', 'Database chưa có liên kết mẫu-báo giá cần thiết; không có dữ liệu nào được lưu.', 503)
         await connection.beginTransaction()
@@ -151,11 +155,30 @@ function createLegacyCombinedOfferController({ db = defaultDb, notifications = {
         )
         if (activeQuotes.length || pendingSamples.length) throw fail('ACTIVE_OFFER_EXISTS', 'Đã có đề xuất đang chờ khách phản hồi; không tạo bản trùng.', 409)
 
+        let imageUrl
+        if (req.file) {
+          imageUrl = `/uploads/design-samples/${req.file.filename}`
+        } else {
+          // The selected image ID is resolved under both the request lock and its
+          // request_id scope. The design sample keeps an immutable URL snapshot;
+          // no file is copied and another customer's attachment cannot be used.
+          const [images] = await connection.execute(
+            `SELECT id, image_url FROM custom_request_images
+             WHERE id = ? AND custom_request_id = ? LIMIT 1 FOR UPDATE`,
+            [referenceImageId, request.id]
+          )
+          const selectedImage = images[0]
+          if (!selectedImage) throw fail('REQUEST_IMAGE_NOT_FOUND', 'Ảnh này không thuộc yêu cầu hiện tại. Hãy tải lại trang và chọn lại mẫu.', 400)
+          if (typeof selectedImage.image_url !== 'string' || !/^\/uploads\/custom-requests\/[A-Za-z0-9._-]+$/.test(selectedImage.image_url)) {
+            throw fail('REQUEST_IMAGE_UNAVAILABLE', 'Ảnh tham khảo hiện không thể dùng làm mẫu. Hãy tải mẫu thay thế.', 400)
+          }
+          imageUrl = selectedImage.image_url
+        }
+
         const [versionRows] = await connection.execute(
           'SELECT COALESCE(MAX(version), 0) + 1 AS next_version FROM design_samples WHERE custom_request_id = ?', [request.id]
         )
         const version = Number(versionRows[0].next_version)
-        const imageUrl = `/uploads/design-samples/${req.file.filename}`
         const [sampleResult] = await connection.execute(
           `INSERT INTO design_samples (custom_request_id, version, image_url, note, status, created_by)
            VALUES (?, ?, ?, ?, 'pending', ?)`, [request.id, version, imageUrl, price.note || null, req.user.id]

@@ -874,30 +874,38 @@ const rejectAdminCustomRequest = async (req, res) => {
 
         if (request.order_id || request.status === "converted_to_order") {
             await connection.rollback();
-            return res.status(400).json({
+            return res.status(409).json({
                 success: false,
                 message: "Yêu cầu đã chuyển thành đơn hàng, không thể từ chối ở trang yêu cầu."
             });
         }
 
-        if (terminalRequestStatuses.includes(request.status)) {
+        if (request.status !== "pending") {
             await connection.rollback();
-            return res.status(400).json({
+            return res.status(409).json({
                 success: false,
-                message: "Yêu cầu này đã kết thúc xử lý"
+                message: "Chỉ yêu cầu đang chờ tiếp nhận mới có thể bị từ chối. Trạng thái yêu cầu đã thay đổi."
             });
         }
 
-        await connection.execute(
+        const [updated] = await connection.execute(
             `UPDATE custom_requests
              SET status = 'rejected',
                  admin_note = COALESCE(?, admin_note),
                  reject_reason = ?,
                  rejected_at = NOW(),
                  rejected_by = ?
-             WHERE id = ?`,
+             WHERE id = ? AND status = 'pending'`,
             [adminNote || null, reason, req.user.id, request.id]
         );
+
+        if (!updated.affectedRows) {
+            await connection.rollback();
+            return res.status(409).json({
+                success: false,
+                message: "Yêu cầu vừa được cập nhật. Vui lòng tải lại trước khi từ chối."
+            });
+        }
 
         await connection.execute(
             `UPDATE quotations

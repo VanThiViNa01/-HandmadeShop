@@ -20,13 +20,14 @@ const controllerWithNotifications = (db) => createLegacyCombinedOfferController(
 } })
 
 function fakeDb(options = {}) {
-  const log = { begin: 0, commit: 0, rollback: 0, release: 0, inserts: 0 }
+  const log = { begin: 0, commit: 0, rollback: 0, release: 0, inserts: 0, calls: [] }
   const connection = {
     async beginTransaction() { log.begin += 1 },
     async commit() { log.commit += 1 },
     async rollback() { log.rollback += 1 },
     release() { log.release += 1 },
-    async execute(sql) {
+    async execute(sql, params = []) {
+      log.calls.push([sql, params])
       if (sql.includes('information_schema.COLUMNS')) return [options.schemaReady === false ? [] : [
         { TABLE_NAME: 'quotations', COLUMN_NAME: 'design_sample_id', COLUMN_TYPE: 'bigint(20)', IS_NULLABLE: 'YES' },
         { TABLE_NAME: 'quotations', COLUMN_NAME: 'custom_request_id', COLUMN_TYPE: 'bigint(20)', IS_NULLABLE: 'NO' },
@@ -47,6 +48,7 @@ function fakeDb(options = {}) {
         if (Object.hasOwn(options, 'request')) return [options.request ? [options.request] : []]
         return [[{ id: 22, user_id: 7, status: 'design_approved' }]]
       }
+      if (sql.includes('FROM custom_request_images')) return [options.requestImages || [{ id: 62, image_url: '/uploads/custom-requests/customer-reference.png' }]]
       if (sql.includes('FROM quotations WHERE custom_request_id')) return [options.activeQuotes || []]
       if (sql.includes('FROM design_samples WHERE custom_request_id') && sql.includes("status = 'pending'")) return [options.pendingSamples || []]
       if (sql.includes('FROM quotations q JOIN design_samples')) return [options.offer ? [options.offer] : []]
@@ -96,7 +98,7 @@ test('saves sample and quotation in one transaction', async () => {
 })
 
 test('does not send an offer without a design image', async () => {
-  const { db, log } = fakeDb()
+  const { db, log } = fakeDb({ requestImages: [] })
   const req = validRequest()
   req.file = null
   const res = response()
@@ -105,6 +107,67 @@ test('does not send an offer without a design image', async () => {
   assert.equal(res.body.code, 'SAMPLE_IMAGE_REQUIRED')
   assert.equal(log.begin, 0)
   assert.equal(log.inserts, 0)
+})
+
+test('uses a reference image owned by the same request without copying a file', async () => {
+  const { db, log } = fakeDb({ requestImages: [{ id: 62, image_url: '/uploads/custom-requests/customer-reference.png' }] })
+  const req = validRequest()
+  req.file = null
+  req.body.reference_image_id = '62'
+  const res = response()
+  await controllerWithNotifications(db).sendOffer(req, res)
+  assert.equal(res.statusCode, 201, JSON.stringify(res.body))
+  const sourceLookup = log.calls.find(([sql]) => sql.includes('FROM custom_request_images'))
+  assert.deepEqual(sourceLookup[1], ['62', 22])
+  const sampleInsert = log.calls.find(([sql]) => sql.includes('INSERT INTO design_samples'))
+  assert.equal(sampleInsert[1][2], '/uploads/custom-requests/customer-reference.png')
+  assert.equal(res.body.data.sample.image_url, '/uploads/custom-requests/customer-reference.png')
+  assert.equal(log.commit, 1)
+})
+
+test('rejects a reference image that does not belong to the current request', async () => {
+  const { db, log } = fakeDb({ requestImages: [] })
+  const req = validRequest()
+  req.file = null
+  req.body.reference_image_id = '999'
+  const res = response()
+  await controllerWithNotifications(db).sendOffer(req, res)
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.body.code, 'REQUEST_IMAGE_NOT_FOUND')
+  assert.equal(log.rollback, 1)
+  assert.equal(log.inserts, 0)
+})
+
+test('rejects unsafe stored reference URLs instead of persisting them as designs', async () => {
+  const { db, log } = fakeDb({ requestImages: [{ id: 62, image_url: 'https://other.example/private.png' }] })
+  const req = validRequest()
+  req.file = null
+  req.body.reference_image_id = '62'
+  const res = response()
+  await controllerWithNotifications(db).sendOffer(req, res)
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.body.code, 'REQUEST_IMAGE_UNAVAILABLE')
+  assert.equal(log.inserts, 0)
+})
+
+test('requires exactly one source and validates reference image identifiers', async () => {
+  const { db, log } = fakeDb()
+  const req = validRequest()
+  req.body.reference_image_id = '../62'
+  const res = response()
+  await controllerWithNotifications(db).sendOffer(req, res)
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.body.code, 'AMBIGUOUS_SAMPLE_SOURCE')
+  assert.equal(log.begin, 0)
+
+  const withoutFile = validRequest()
+  withoutFile.file = null
+  withoutFile.body.reference_image_id = '../62'
+  const invalid = response()
+  await controllerWithNotifications(db).sendOffer(withoutFile, invalid)
+  assert.equal(invalid.statusCode, 400)
+  assert.equal(invalid.body.code, 'SAMPLE_IMAGE_REQUIRED')
+  assert.equal(log.begin, 0)
 })
 
 test('does not send an offer without valid quotation data', async () => {
